@@ -57,6 +57,11 @@ export const NAV_COUNT_MEANING: Record<NavCountKey, CountMeaning> = {
     phrase: (count) => `${compactCount(count)} waiting for review`,
     attention: false,
   },
+  // Shops waiting on a template or a product setup; no order waits: monochrome.
+  "product-setup-waiting": {
+    phrase: (count) => `${compactCount(count)} waiting for the GRIDGO team`,
+    attention: false,
+  },
   // A client's cart, not an order, waits on the shop's price: monochrome.
   "colour-price-checks-waiting": {
     phrase: (count) => `${compactCount(count)} waiting on a shop price`,
@@ -85,6 +90,11 @@ export const NAV_COUNT_MEANING: Record<NavCountKey, CountMeaning> = {
   // Rider top-ups waiting for a bank check. No order waits: monochrome.
   "cash-topups-waiting": {
     phrase: (count) => `${compactCount(count)} ${count === 1 ? "top-up" : "top-ups"} to check`,
+    attention: false,
+  },
+  // Prepared or unknown shop transfers: money may be in flight. No order waits: monochrome.
+  "shop-money-open": {
+    phrase: (count) => `${compactCount(count)} ${count === 1 ? "transfer" : "transfers"} to record`,
     attention: false,
   },
   "tracker-needs-decision": {

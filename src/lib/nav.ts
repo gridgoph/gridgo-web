@@ -46,6 +46,7 @@ export type NavIconKey =
   | "settings"
   | "audit"
   | "verification"
+  | "shop-verification"
   | "roles"
   | "zones"
   | "credits"
@@ -67,6 +68,7 @@ export type NavIconKey =
   | "hub"
   | "staff"
   | "listing-reviews"
+  | "product-setup"
   | "colour-price-checks"
   | "featured-prints"
   | "vouchers"
@@ -76,6 +78,7 @@ export type NavIconKey =
   | "play-testers"
   | "early-access"
   | "cash"
+  | "shop-money"
   | "legal"
   | "acceptances"
   | "privacy"
@@ -148,12 +151,14 @@ export type NavCountKey =
   | "refunds-waiting"
   | "shop-changes-needs-ops"
   | "listing-reviews-waiting"
+  | "product-setup-waiting"
   | "colour-price-checks-waiting"
   | "privacy-requests-open"
   | "finished-work-waiting"
   | "quotes-waiting"
   | "early-access-waiting"
-  | "cash-topups-waiting";
+  | "cash-topups-waiting"
+  | "shop-money-open";
 
 /**
  * One rail section. A missing `label` is a top-level cluster (Overview / Jobs)
@@ -518,6 +523,18 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           count: "listing-reviews-waiting",
         },
         {
+          // GRIDGO product templates: shops' requests, the template list, and
+          // products prepared or matched for one shop (gridgo-supplier#268).
+          id: "ops-product-setup",
+          href: "/ops/product-setup",
+          label: "Product setup",
+          title: "Product setup",
+          icon: "product-setup",
+          ready: true,
+          placeholderBody: "",
+          count: "product-setup-waiting",
+        },
+        {
           // Draft carts whose pages fall in a colour tier the shop left blank.
           id: "ops-colour-price-checks",
           href: "/ops/colour-price-checks",
@@ -619,6 +636,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
       icon: "group-people",
       items: [
         {
+          // Shops taking jobs before GRIDGO checks their papers (gridgo-api#411).
+          id: "ops-shop-verification",
+          href: "/ops/shop-verification",
+          label: "Shop verification",
+          title: "Shop verification",
+          icon: "shop-verification",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "ops-rankings",
           href: "/ops/rankings",
           label: "Shop rankings",
@@ -719,6 +746,17 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "payouts",
           ready: true,
           placeholderBody: "",
+        },
+        {
+          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416).
+          id: "ops-shop-money",
+          href: "/ops/shop-money",
+          label: "Shop balances",
+          title: "Shop balances and daily payouts",
+          icon: "shop-money",
+          ready: true,
+          placeholderBody: "",
+          count: "shop-money-open",
         },
         {
           id: "ops-supplier-invoices",
@@ -1049,6 +1087,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           count: "signups-waiting",
         },
         {
+          // Shops taking jobs before GRIDGO checks their papers (gridgo-api#411).
+          id: "admin-shop-verification",
+          href: "/admin/shop-verification",
+          label: "Shop verification",
+          title: "Shop verification",
+          icon: "shop-verification",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "admin-roles",
           href: "/admin/roles",
           label: "Roles",
@@ -1160,6 +1208,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           count: "listing-reviews-waiting",
         },
         {
+          id: "admin-product-setup",
+          href: "/admin/product-setup",
+          label: "Product setup",
+          title: "Product setup",
+          icon: "product-setup",
+          ready: true,
+          placeholderBody: "",
+          count: "product-setup-waiting",
+        },
+        {
           id: "admin-supplier-products",
           href: "/admin/supplier-products",
           label: "Supplier products",
@@ -1193,6 +1251,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "pricing",
           ready: true,
           placeholderBody: "",
+        },
+        {
+          id: "admin-shop-money",
+          href: "/admin/shop-money",
+          label: "Shop balances",
+          title: "Shop balances and daily payouts",
+          icon: "shop-money",
+          ready: true,
+          placeholderBody: "",
+          count: "shop-money-open",
         },
         {
           id: "admin-supplier-invoices",
@@ -1488,6 +1556,12 @@ const SHOP_STAFF_EXTRA_PATHS: readonly string[] = [
   "/supplier/notice",
 ];
 
+/**
+ * Guided setup after sign-up (gridgoph/gridgo-web#328): a Manager sets hours
+ * and staff there and sends the owner the claim link. Never Staff.
+ */
+const SHOP_MANAGER_EXTRA_PATHS: readonly string[] = ["/supplier/setup"];
+
 /** Where a Staff login lands, and where the logo and refusals send them. */
 export const SHOP_STAFF_HOME = "/supplier/dashboard";
 
@@ -1502,6 +1576,7 @@ export function shopStaffAllowsPath(pathname: string, manager = false): boolean 
   const allowed = [
     ...navForRole("supplier", { shopStaff: true, shopManager: manager }).map((item) => item.href),
     ...SHOP_STAFF_EXTRA_PATHS,
+    ...(manager ? SHOP_MANAGER_EXTRA_PATHS : []),
   ];
   return allowed.some((href) => path === href || path.startsWith(`${href}/`));
 }
@@ -1596,10 +1671,16 @@ export function contextTitleForPath(
   // Nested workspaces that share a list parent
   if (/^\/supplier\/jobs\/[^/]+\/files$/.test(pathname)) return "Job files";
   if (pathname.startsWith("/supplier/jobs/")) return "Order workspace";
-  if (pathname === "/supplier/catalogue/new") return "New listing";
+  if (pathname === "/supplier/catalogue/new") return "Custom product";
+  if (pathname === "/supplier/catalogue/add") return "Add a product";
+  if (pathname === "/supplier/catalogue/ask") return "Ask GRIDGO";
+  if (pathname === "/supplier/catalogue/setup") return "Let GRIDGO set it up";
+  if (pathname === "/supplier/catalogue/check") return "Check your products";
+  if (pathname === "/supplier/setup/ready") return "Setup done";
+  if (pathname === "/supplier/setup") return "Set up your shop";
   if (pathname === "/supplier/phone-app") return "Phone app";
   if (pathname === "/supplier/notice") return "Opening update";
-  if (pathname.startsWith("/supplier/catalogue/")) return "Listing";
+  if (pathname.startsWith("/supplier/catalogue/")) return "Product";
   if (pathname === "/admin/catalogue/jobs/new") return "Add print job";
   if (pathname.startsWith("/admin/catalogue/jobs/")) return "Print job";
   if (pathname === "/admin/catalogue/categories/new") return "Add category";
@@ -1613,6 +1694,9 @@ export function contextTitleForPath(
   }
   if (/^\/(ops|admin)\/supplier-products\/[^/]+/.test(pathname))
     return "Supplier product";
+  if (/^\/(ops|admin)\/product-setup\/templates\/new$/.test(pathname)) return "New template";
+  if (/^\/(ops|admin)\/product-setup\/templates\/[^/]+/.test(pathname)) return "Product template";
+  if (/^\/(ops|admin)\/product-setup\/shops\/[^/]+/.test(pathname)) return "Shop products";
   if (/^\/(ops|admin)\/quotes\/[^/]+/.test(pathname)) return "Quote request";
   if (/^\/(ops|admin)\/sample-batches\/[^/]+/.test(pathname)) return "Sample batch";
   if (pathname.startsWith("/admin/vouchers/")) return "Voucher campaign";

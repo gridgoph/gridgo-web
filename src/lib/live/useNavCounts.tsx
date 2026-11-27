@@ -15,6 +15,7 @@ import { waitingOnOperationsCount, type QueueContext } from "@/app/ops/_lib/pipe
 import { useQueueContext } from "@/lib/live/useQueueContext";
 import { isAwaitingSignupReview } from "@/components/approvals/signup-queue";
 import {
+  getShopMoneyDesk,
   getTracker,
   getWorkspaceRole,
   listApprovalCases,
@@ -48,11 +49,14 @@ import type { NavCountKey } from "@/lib/nav";
 import type { NavCounts } from "@/lib/nav-counts";
 import { refundNeedsStaff } from "@/lib/refunds";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
+import { shopMoneyNeedsAction } from "@/lib/shop-money";
 import { buildNeedsOperations } from "@/lib/shop-changes";
 import { needsSupplierAction } from "@/lib/supplier-actions";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { readColourPriceChecks } from "@/lib/colour-pricing";
 import { listQuoteRequests } from "@/lib/api/quote-requests";
+import { listStaffProductSetupRequests } from "@/lib/api/product-templates";
+import { normalizeSetupRequests } from "@/lib/product-templates";
 import { quotesWaitingOnOperations } from "@/lib/quote-requests";
 
 type CountSource = {
@@ -207,6 +211,15 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
       return listings.entries.length + requests.requests.length;
     },
   },
+  // Template and setup requests waiting on the GRIDGO team (last 100). An API
+  // without templates answers 404, and the rail simply shows no count. Every
+  // template notice also invalidates "catalog".
+  "product-setup-waiting": {
+    resources: ["catalog"],
+    refreshOnNavigate: true,
+    load: async () =>
+      normalizeSetupRequests(await listStaffProductSetupRequests("pending")).length,
+  },
   // Draft cart pages in a colour tier their shop left blank (up to 100). No
   // stream covers carts for staff, so the count is re-read on each page move,
   // when an analysis files a price-check notice, and when listings change.
@@ -252,6 +265,11 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
   "early-access-waiting": {
     resources: ["early-access"],
     load: async () => (await listEarlyAccess({ status: "pending", limit: 1 })).counts.pending,
+  },
+  // The desk's own list; shop money writes ping `payouts`.
+  "shop-money-open": {
+    resources: ["payouts"],
+    load: async () => shopMoneyNeedsAction(await getShopMoneyDesk()),
   },
   // Top-up notices carry no order, so the inbox ping is the signal.
   "cash-topups-waiting": {
