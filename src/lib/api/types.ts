@@ -2654,6 +2654,38 @@ export type PlatformSettings = {
    * object. Absent on an API that predates colour pricing.
    */
   colourDetection?: ColourThresholds;
+  /**
+   * Accept-first Express fee and QR confirmation (EXPRESS_API.md). Super Admin
+   * writes it. Absent on an API from before those settings.
+   */
+  expressCheckout?: {
+    feeMinimumMinor: number;
+    feeRateBps: number;
+    paymentConfirmation: "manual" | "gateway";
+    manualQrInstantMaxMinor: number;
+    manualQrReviewMinutes: number;
+    manualQrReviewOpens: string;
+    manualQrReviewCloses: string;
+  };
+  /**
+   * Local shop ranking and the monthly Top Shop count (SHOP_LEADERBOARDS_API.md).
+   * Super Admin only. Absent for every other role, and on an older API.
+   */
+  shopLeaderboard?: {
+    weights: { stars: number; acceptance: number; onTime: number; answerSpeed: number };
+    minimumOrders: number;
+    radiusKm: number;
+    monthlyTopCount: number;
+  };
+  /** Light colour on an Express page, in basis points. Absent on an older API. */
+  expressLightColourMaxBps?: number;
+  /** How often a shop's join QR changes, whole seconds. */
+  shopTeamJoinQrRefreshSeconds?: number;
+  /**
+   * Payout cap and verification window for a shop that is not verified yet.
+   * Absent on an API from before supplier verification settings.
+   */
+  supplierVerification?: { payoutCapMinor: number; windowDays: number };
 };
 
 export type UpdateSettingsInput = {
@@ -2723,6 +2755,21 @@ export type UpdateSettingsInput = {
   artworkGuidance?: ArtworkGuidanceSettings;
   /** Super Admin only, always the complete object, with a reason. */
   colourDetection?: ColourThresholds;
+  /** Super Admin. Partial. New Express orders only; a sent order keeps its fee. */
+  expressCheckout?: Partial<NonNullable<PlatformSettings["expressCheckout"]>>;
+  /** Super Admin. Partial. A closed month's badges stay as they were. */
+  shopLeaderboard?: {
+    weights?: Partial<NonNullable<PlatformSettings["shopLeaderboard"]>["weights"]>;
+    minimumOrders?: number;
+    radiusKm?: number;
+    monthlyTopCount?: number;
+  };
+  /** Super Admin. Basis points 0–10,000. */
+  expressLightColourMaxBps?: number;
+  /** Super Admin. Whole seconds 15–300. */
+  shopTeamJoinQrRefreshSeconds?: number;
+  /** Super Admin. Both fields; the stored object is replaced. */
+  supplierVerification?: NonNullable<PlatformSettings["supplierVerification"]>;
   reason?: string;
 };
 
