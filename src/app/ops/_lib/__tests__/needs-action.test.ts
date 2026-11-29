@@ -34,19 +34,68 @@ function pending(submittedAt: string | null) {
 }
 
 describe("the action groups", () => {
-  it("names the four kinds of work, with no ranking and no late group", () => {
+  it("names the kinds of work, with no ranking and no late group", () => {
     expect(OPERATIONS_ACTIONS).toEqual([
+      "confirm_express_qr",
       "confirm_payment",
       "check_artwork",
       "review_finished",
       "assign_rider",
     ]);
     expect(OPERATIONS_ACTIONS.map((action) => OPERATIONS_ACTION_LABEL[action])).toEqual([
+      "Confirm QR receipt",
       "Confirm payment",
       "Check the artwork",
       "Review finished work",
       "Assign rider",
     ]);
+  });
+
+  it("keeps an Express QR receipt over the limit in its own group, soonest due first", () => {
+    const later = order("later", "initial_payment_review", {
+      orderType: "express",
+      payments: { initial: { status: "pending_confirmation", amountMinor: 40000 } },
+      expressOrder: {
+        acceptFlow: 2,
+        payment: {
+          review: {
+            requestedAt: "2026-10-31T05:00:00.000Z",
+            dueAt: "2026-10-31T05:03:00.000Z",
+          },
+        },
+      },
+    } as Partial<Order>);
+    const sooner = order("sooner", "initial_payment_review", {
+      orderType: "express",
+      payments: { initial: { status: "pending_confirmation", amountMinor: 50000 } },
+      expressOrder: {
+        acceptFlow: 2,
+        payment: {
+          review: {
+            requestedAt: "2026-10-31T04:00:00.000Z",
+            dueAt: "2026-10-31T04:03:00.000Z",
+          },
+        },
+      },
+    } as Partial<Order>);
+    const ordinary = order("ordinary", "initial_payment_review", pending("2026-10-31T01:00:00Z"));
+    expect(operationsAction(sooner)).toBe("confirm_express_qr");
+    expect(operationsAction(ordinary)).toBe("confirm_payment");
+    expect(ordersForAction([later, sooner], "confirm_express_qr").map((row) => row.id)).toEqual([
+      "sooner",
+      "later",
+    ]);
+    expect(ordersForAction([later, ordinary], "confirm_payment").map((row) => row.id)).toEqual([
+      "ordinary",
+    ]);
+  });
+
+  it("does not ask for a manual file check on an Express order the API already checked", () => {
+    const checked = order("checked", "needs_qa", {
+      orderType: "express",
+      fileCheck: { automatic: true, status: "passed" },
+    } as Partial<Order>);
+    expect(operationsAction(checked)).toBeNull();
   });
 
   it("puts a payment waiting since yesterday ahead of one waiting since today", () => {

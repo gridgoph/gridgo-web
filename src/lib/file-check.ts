@@ -36,6 +36,7 @@ import { stageOf } from "@/app/ops/_lib/pipeline";
 import { ATTACHMENTS_QA_CHECK_LABEL, showsAttachmentList } from "@/lib/artwork-attachments";
 import { artworkQaCheckLabel, artworkSource } from "@/lib/design-links";
 import { prohibitedItemHold } from "@/lib/prohibited-item";
+import { skipsManualFileCheck } from "@/lib/express-qr-review";
 
 /** A wait this long is worth a second look (portal choice, not an API rule). */
 export const FILE_CHECK_LONG_WAIT_SECONDS = 30 * 60;
@@ -135,9 +136,17 @@ export function formatWait(seconds: number): string {
   return rest ? `${days} d ${rest} h` : `${days} d`;
 }
 
-/** Only an order at `needs_qa` can be passed or sent back. */
-export function canDecideFileCheck(order: Pick<Order, "state">): boolean {
-  return order.state === "needs_qa";
+/**
+ * Only an order at `needs_qa` can be passed or sent back. Accept-first
+ * Express is checked when it is sent, so it is never decided here.
+ */
+export function canDecideFileCheck(
+  order: Pick<Order, "state"> &
+    Partial<Pick<Order, "orderType" | "expressOrder">> & {
+      fileCheck?: { automatic?: boolean } | null;
+    },
+): boolean {
+  return order.state === "needs_qa" && !skipsManualFileCheck(order);
 }
 
 export type FileCheckRow = {
@@ -177,6 +186,7 @@ export function buildFileCheckQueue(
   const sentBack: Order[] = [];
   const held: Order[] = [];
   for (const order of orders) {
+    if (skipsManualFileCheck(order)) continue;
     const waitSeconds = fileCheckWaitSeconds(order, nowMs, hours);
     if (canDecideFileCheck(order)) {
       ready.push({ order, waitSeconds });

@@ -89,6 +89,22 @@ describe("buildFileCheckQueue", () => {
     expect(canDecideFileCheck({ state: "initial_payment_review" })).toBe(false);
   });
 
+  it("leaves an Express file the API already checked out of the manual queue", () => {
+    const express = order("express", "needs_qa", "2026-10-05T09:00:00.000Z", {
+      orderType: "express",
+      fileCheck: {
+        status: "pending",
+        requestedAt: "2026-10-05T09:00:00.000Z",
+        reviewedAt: null,
+        reason: null,
+        waitingSeconds: 0,
+        automatic: true,
+      },
+    });
+    expect(canDecideFileCheck(express)).toBe(false);
+    expect(buildFileCheckQueue([express], NOW).ready).toEqual([]);
+  });
+
   it("says whose move the waiting file is", () => {
     expect(fileCheckWaitLine(order("a", "needs_qa", "2026-10-05T09:00:00.000Z"), NOW)).toBe(
       "File waiting 1 h. Pass it or send it back.",

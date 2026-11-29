@@ -166,6 +166,55 @@ it("opens on the action groups, oldest wait first, and leaves a late job out", a
   expect(screen.getByRole("button", { name: /Needs action/ })).toHaveTextContent("6");
 });
 
+it("queues an Express QR receipt over the limit on its own clock, and skips its file check", async () => {
+  listOrders.mockResolvedValue([
+    order("ord_qr", "Thesis", "initial_payment_review", {
+      orderType: "express",
+      payments: {
+        initial: {
+          status: "pending_confirmation",
+          amountMinor: 45000,
+          method: "qr_manual",
+          submittedAt: "2026-10-31T05:58:00Z",
+        },
+      },
+      expressOrder: {
+        acceptFlow: 2,
+        payment: {
+          review: {
+            requestedAt: "2026-10-31T05:58:00.000Z",
+            dueAt: "2026-10-31T06:01:00.000Z",
+            overdueAt: null,
+          },
+        },
+      },
+    } as Partial<Order>),
+    order("ord_auto", "Handouts", "needs_qa", {
+      orderType: "express",
+      expressOrder: { acceptFlow: 2 },
+      fileCheck: {
+        status: "pending",
+        automatic: true,
+        requestedAt: "2026-10-31T05:00:00.000Z",
+        reviewedAt: null,
+        reason: null,
+        waitingSeconds: 0,
+      },
+    } as Partial<Order>),
+  ]);
+  render(<OpsOrdersPage />);
+
+  const qr = await screen.findByRole("region", { name: "Confirm QR receipt" });
+  expect(within(qr).getByRole("heading", { name: "Confirm QR receipt 1" })).toBeVisible();
+  expect(within(qr).getAllByText("Thesis").length).toBeGreaterThan(0);
+  expect(within(qr).getAllByText("1 min left").length).toBeGreaterThan(0);
+  expect(within(qr).getByText(/8:00 AM to 5:00 PM/)).toBeVisible();
+  expect(within(qr).getAllByRole("button", { name: "Confirm payment" }).length).toBeGreaterThan(0);
+
+  const artwork = group("Check the artwork");
+  expect(within(artwork).queryByText("Handouts")).not.toBeInTheDocument();
+});
+
 it("still opens a stage when the link names one", async () => {
   search.value = "stage=payment";
   render(<OpsOrdersPage />);
