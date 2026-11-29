@@ -288,6 +288,15 @@ describe("notificationHref", () => {
     expect(notificationHref("rider", row)).toBeNull();
   });
 
+  it("opens Top Shop awards and sticker deliveries on the sticker list", () => {
+    for (const type of ["shop_top_award", "shop_top_sticker_delivered"]) {
+      const row = note({ type });
+      expect(notificationHref("ops_admin", row)).toBe("/ops/top-shop-stickers");
+      expect(notificationHref("super_admin", row)).toBe("/admin/top-shop-stickers");
+      expect(notificationHref("supplier", row)).toBeNull();
+    }
+  });
+
   it("opens early access sign-ups and grants in that role's tree", () => {
     const signup = note({ type: "ops_early_access_signup" });
     expect(notificationHref("ops_admin", signup)).toBe("/ops/early-access");

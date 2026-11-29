@@ -73,6 +73,14 @@ export function notificationHref(role: Role, notification: Notification): string
     return null;
   }
 
+  // Monthly Top Shop awards and sticker deliveries (SHOP_LEADERBOARDS_API.md).
+  // Shops get the award notice on their own account; staff open the sticker list.
+  if (type === "shop_top_award" || type === "shop_top_sticker_delivered") {
+    if (role === "super_admin") return "/admin/top-shop-stickers";
+    if (role === "ops_admin") return "/ops/top-shop-stickers";
+    return null;
+  }
+
   // A shop's hours or temporary closure changed (gridgo-api#219). The notice
   // names no shop, so staff land on the list, sorted closed-for-now first.
   if (type === SHOP_HOURS_NOTICE) {
