@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, CircleCheck, RotateCcw, SquarePen, Trash2 } from "lucide-react";
+import { CircleCheck, RotateCcw, SquarePen, Trash2 } from "lucide-react";
 
 import { EvidencePlate } from "@/components/orders/EvidencePreview";
 import {
@@ -235,11 +235,8 @@ export function RiderReview({ tree, caseId }: { tree: "ops" | "admin"; caseId: s
 
   return (
     <div className="flex flex-col gap-4 pb-2">
-      <div className="flex flex-col gap-2">
-        <Button variant="ghost" className="self-start" nativeButton={false} render={<Link href={listHref} />}>
-          <ArrowLeft className="size-4" aria-hidden />
-          All riders
-        </Button>
+      {/* The header breadcrumb leads back to every rider. */}
+      <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="text-h3 text-text-primary m-0" style={bold}>
             {name}

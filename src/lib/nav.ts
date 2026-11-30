@@ -1747,6 +1747,7 @@ export function contextTitleForPath(
   if (/^\/(ops|admin)\/product-setup\/templates\/new$/.test(pathname)) return "New template";
   if (/^\/(ops|admin)\/product-setup\/templates\/[^/]+/.test(pathname)) return "Product template";
   if (/^\/(ops|admin)\/product-setup\/shops\/[^/]+/.test(pathname)) return "Shop products";
+  if (/^\/(ops|admin)\/rider-reviews\/[^/]+/.test(pathname)) return "Rider";
   if (/^\/(ops|admin)\/quotes\/[^/]+/.test(pathname)) return "Quote request";
   if (/^\/(ops|admin)\/sample-batches\/[^/]+/.test(pathname)) return "Sample batch";
   if (pathname.startsWith("/admin/vouchers/")) return "Voucher campaign";

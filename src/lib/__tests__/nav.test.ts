@@ -752,3 +752,16 @@ describe("rider handoff reminders", () => {
     expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
   });
 });
+
+describe("rider review", () => {
+  it("sits after Handoff reminders for Operations and Super Admin, and titles one rider", () => {
+    for (const [role, tree] of [["ops_admin", "ops"], ["super_admin", "admin"]] as const) {
+      const hrefs = navForRole(role).map((item) => item.href);
+      expect(hrefs[hrefs.indexOf(`/${tree}/handoff-reminders`) + 1]).toBe(`/${tree}/rider-reviews`);
+      expect(contextTitleForPath(`/${tree}/rider-reviews`, role)).toBe("Rider review");
+      expect(contextTitleForPath(`/${tree}/rider-reviews/apc_1`, role)).toBe("Rider");
+    }
+    expect(navForRole("supplier").some((item) => item.href.includes("rider-reviews"))).toBe(false);
+    expect(testOperationsAllowsPath("/ops/rider-reviews")).toBe(false);
+  });
+});
