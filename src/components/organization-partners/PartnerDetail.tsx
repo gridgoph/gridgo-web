@@ -302,36 +302,39 @@ function Partnership({
             organization.
           </p>
         ) : null}
-        <div className="border-outline-subtle flex flex-wrap gap-2 border-t pt-3">
-          {canEdit && ended && !editing ? (
-            <Button variant="primary" onClick={() => setEditing(true)}>
-              Make partner again
-            </Button>
-          ) : null}
-          {canEdit && !ended && !editing ? (
-            <Button variant="secondary" onClick={() => setEditing(true)}>
-              Edit partnership
-            </Button>
-          ) : null}
-          {testOperations ? null : (
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={
-                <Link
-                  href={`/${tree}/organizations/${encodeURIComponent(partner.userId)}`}
-                />
-              }
-            >
-              Open the organization
-            </Button>
-          )}
-          {canEdit && !ended ? (
-            <Button variant="destructive" onClick={() => setEnding(true)}>
-              End partnership
-            </Button>
-          ) : null}
-        </div>
+        {/* A test operations login has no action here: the organization page stays closed to it. */}
+        {canEdit || !testOperations ? (
+          <div className="border-outline-subtle flex flex-wrap gap-2 border-t pt-3">
+            {canEdit && ended && !editing ? (
+              <Button variant="primary" onClick={() => setEditing(true)}>
+                Make partner again
+              </Button>
+            ) : null}
+            {canEdit && !ended && !editing ? (
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                Edit partnership
+              </Button>
+            ) : null}
+            {testOperations ? null : (
+              <Button
+                variant="secondary"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`/${tree}/organizations/${encodeURIComponent(partner.userId)}`}
+                  />
+                }
+              >
+                Open the organization
+              </Button>
+            )}
+            {canEdit && !ended ? (
+              <Button variant="destructive" onClick={() => setEnding(true)}>
+                End partnership
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       {editing ? (
