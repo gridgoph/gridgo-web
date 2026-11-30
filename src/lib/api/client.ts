@@ -125,6 +125,8 @@ import type {
   ApprovalCaseQueue,
   ApprovalDecisionAction,
   ApprovalDecisionResult,
+  RiderCommissionFree,
+  RiderReuploadRequest,
   User,
   VerificationStatus,
   Zone,
@@ -2264,6 +2266,29 @@ export async function decideApprovalCase(
     `/approval-cases/${encodeURIComponent(caseId)}/${action}`,
     { method: "POST", body: JSON.stringify(input) },
   );
+}
+
+/**
+ * Operations / Super Admin, rider case under review: ask the rider to retake
+ * the named documents, each with the reason the rider reads word for word
+ * (gridgo-api docs/RIDER_ONBOARDING_API.md). Answers with the fresh detail.
+ */
+export async function requestRiderReupload(
+  caseId: string,
+  input: RiderReuploadRequest,
+): Promise<ApprovalCaseDetail & { replayed?: boolean }> {
+  return request<ApprovalCaseDetail & { replayed?: boolean }>(
+    `/approval-cases/${encodeURIComponent(caseId)}/needs-reupload`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+/** Operations / Super Admin: a rider's commission-free period, view only. */
+export async function getRiderCommissionFree(userId: string): Promise<RiderCommissionFree> {
+  const result = await request<{ commissionFree: RiderCommissionFree }>(
+    `/ops/riders/${encodeURIComponent(userId)}/commission-free`,
+  );
+  return result.commissionFree;
 }
 
 /**

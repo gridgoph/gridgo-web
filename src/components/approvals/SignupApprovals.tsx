@@ -12,6 +12,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleCheck, FileSearch, FileWarning, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 
 import {
   presentVerification,
@@ -601,7 +602,13 @@ function ApplicantCard({
   onAction: (action: VerificationAction) => void;
 }) {
   const status = presentVerification(person.verificationStatus);
-  const actions = verificationActions(person.verificationStatus);
+  const rider = person.role === "rider";
+  // A waiting rider is approved document by document on Rider review, where
+  // the same API gates apply (issue report 3D146B7C).
+  const actions = verificationActions(person.verificationStatus).filter(
+    (action) =>
+      !(rider && person.verificationStatus === "pending" && action.status === "approved"),
+  );
 
   return (
     <li className="gg-card flex flex-col gap-3">
@@ -658,8 +665,18 @@ function ApplicantCard({
         </p>
       ) : null}
 
-      {actions.length ? (
+      {actions.length || rider ? (
         <div className="flex flex-wrap gap-2 border-t border-outline-subtle pt-3">
+          {rider ? (
+            <Button
+              variant="secondary"
+              nativeButton={false}
+              render={<Link href="/admin/rider-reviews" />}
+            >
+              <FileSearch className="size-4" aria-hidden />
+              Review documents
+            </Button>
+          ) : null}
           {actions.map((action) => (
             <Button
               key={action.status}

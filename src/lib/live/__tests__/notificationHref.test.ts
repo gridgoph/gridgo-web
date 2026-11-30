@@ -447,3 +447,18 @@ it("opens tester reward and invite notices on their tab in each staff tree", () 
     "/ops/founding-testers?tab=invites",
   );
 });
+
+it("opens a rider's review screen in the reader's own tree", () => {
+  for (const type of ["rider_under_review", "rider_needs_reupload", "rider_approved"]) {
+    expect(notificationHref("ops_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
+      "/ops/rider-reviews/apc_1",
+    );
+    expect(notificationHref("super_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
+      "/admin/rider-reviews/apc_1",
+    );
+    expect(notificationHref("super_admin", note({ type }))).toBe("/admin/rider-reviews");
+    expect(String(notificationHref("supplier", note({ type, approvalCaseId: "apc_1" })))).not.toMatch(
+      /rider-reviews/,
+    );
+  }
+});
