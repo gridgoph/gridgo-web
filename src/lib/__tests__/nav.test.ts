@@ -74,6 +74,7 @@ describe("ROLE_NAV", () => {
       "/ops/dispatch",
       "/ops/riders",
       "/ops/handoff-reminders",
+      "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
       "/ops/schedule",
@@ -121,6 +122,7 @@ describe("ROLE_NAV", () => {
       "/admin/survey-responses",
       "/admin/riders",
       "/admin/handoff-reminders",
+      "/admin/rider-reviews",
       "/admin/escalations",
       "/admin/hub",
       "/admin/zones",
@@ -231,6 +233,7 @@ describe("ROLE_NAV", () => {
       "/admin/promotions",
       "/admin/quotes",
       "/admin/refunds",
+      "/admin/rider-reviews",
       "/admin/riders",
       "/admin/roles",
       "/admin/sample-batches",
@@ -282,6 +285,7 @@ describe("ROLE_NAV", () => {
       "/ops/rankings",
       "/ops/recovery",
       "/ops/refunds",
+      "/ops/rider-reviews",
       "/ops/riders",
       "/ops/sample-batches",
       "/ops/schedule",
@@ -396,6 +400,7 @@ describe("ROLE_NAV", () => {
         "/ops/dispatch",
         "/ops/riders",
         "/ops/handoff-reminders",
+        "/ops/rider-reviews",
         "/ops/escalations",
         "/ops/hub",
         "/ops/schedule",
@@ -458,6 +463,7 @@ describe("ROLE_NAV", () => {
       "admin-field": [
         "/admin/riders",
         "/admin/handoff-reminders",
+        "/admin/rider-reviews",
         "/admin/escalations",
         "/admin/hub",
         "/admin/zones",
@@ -744,5 +750,18 @@ describe("rider handoff reminders", () => {
       ),
     ).toBe(false);
     expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
+  });
+});
+
+describe("rider review", () => {
+  it("sits after Handoff reminders for Operations and Super Admin, and titles one rider", () => {
+    for (const [role, tree] of [["ops_admin", "ops"], ["super_admin", "admin"]] as const) {
+      const hrefs = navForRole(role).map((item) => item.href);
+      expect(hrefs[hrefs.indexOf(`/${tree}/handoff-reminders`) + 1]).toBe(`/${tree}/rider-reviews`);
+      expect(contextTitleForPath(`/${tree}/rider-reviews`, role)).toBe("Rider review");
+      expect(contextTitleForPath(`/${tree}/rider-reviews/apc_1`, role)).toBe("Rider");
+    }
+    expect(navForRole("supplier").some((item) => item.href.includes("rider-reviews"))).toBe(false);
+    expect(testOperationsAllowsPath("/ops/rider-reviews")).toBe(false);
   });
 });

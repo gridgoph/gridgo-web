@@ -82,6 +82,11 @@ export const NAV_COUNT_MEANING: Record<NavCountKey, CountMeaning> = {
     phrase: (count) => `${compactCount(count)} open`,
     attention: false,
   },
+  // Riders whose documents wait on Operations. No order waits: monochrome.
+  "rider-reviews-waiting": {
+    phrase: (count) => `${compactCount(count)} ${count === 1 ? "rider" : "riders"} to review`,
+    attention: false,
+  },
   // No order waits on a tester sign-up: monochrome.
   "early-access-waiting": {
     phrase: (count) => `${compactCount(count)} waiting`,

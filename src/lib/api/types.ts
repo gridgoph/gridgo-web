@@ -29,6 +29,8 @@ export type ApprovalCaseSummary = {
 
 export type ApprovalCaseQueueItem = ApprovalCaseSummary & {
   applicant: PortalIdentity | null;
+  /** Rider cases only (RIDER_ONBOARDING_API.md). */
+  riderVerification?: RiderVerification | null;
   decidedBy?: string | null;
   /** Display name of whoever made the last decision (reinstate API; optional). */
   decidedByName?: string | null;
@@ -157,6 +159,81 @@ export type ApprovalCaseDetail = {
   suspendedServiceLines?: SuspendedServiceLine[];
   /** Organization cases: the account and its dated officer history. */
   organization?: OrganizationAccount | null;
+  /** Rider cases: vehicle, plate and license number. */
+  riderProfile?: (RiderProfile & { updatedAt?: string | null }) | null;
+  /** Rider cases: the current document in each slot. Operations and Super Admin only. */
+  riderDocuments?: RiderDocument[];
+  /** Rider cases: the review status the rider app shows. */
+  riderVerification?: RiderVerification | null;
+};
+
+/**
+ * One rider document slot (gridgo-api docs/RIDER_ONBOARDING_API.md).
+ * `selfie` is a legacy optional slot and never stands in for a required one.
+ */
+export type RiderDocumentKind =
+  | "drivers_license"
+  | "drivers_license_back"
+  | "or_cr"
+  | "motorcycle_photo"
+  | "resume"
+  | "selfie";
+
+/** The current file in one rider document slot, as Operations reads it. */
+export type RiderDocument = {
+  id: string;
+  kind: RiderDocumentKind | string;
+  fileId: string;
+  /** License front only. Manila `YYYY-MM-DD`. */
+  expiresOn: string | null;
+  /** Motorcycle photo only. */
+  description: string | null;
+  /** Set while Operations has asked for this document again. */
+  reuploadReason: string | null;
+  uploadedAt: string;
+  /** `null` when the file is not ready (or no longer the rider's own). */
+  file: StoredFile | null;
+};
+
+export type RiderVerificationStatus =
+  | "intake"
+  | "under_review"
+  | "needs_reupload"
+  | "approved"
+  | "rejected"
+  | "suspended";
+
+export type RiderVerification = {
+  status: RiderVerificationStatus;
+  requiredDocuments: string[];
+  consentVersion: number;
+  consentWording: string;
+  /** Null until the rider sends the application. */
+  consent: { acceptedAt: string; version: number; wording: string } | null;
+};
+
+/** `POST /approval-cases/:id/needs-reupload`, one reason per document. */
+export type RiderReuploadRequest = {
+  expectedVersion: number;
+  requestId: string;
+  documents: { kind: RiderDocumentKind; reason: string }[];
+};
+
+/**
+ * `GET /ops/riders/:userId/commission-free` (RIDER_COMMISSION_FREE_API.md).
+ * Read-only: there is no write. Both dates are null before the first delivery.
+ */
+export type RiderCommissionFree = {
+  enabled: boolean;
+  state: "before_first_delivery" | "active" | "ended";
+  /** Manila calendar date of the first completed delivery. */
+  commissionFreeStartDate: string | null;
+  /** ISO instant: the end of the seventh Manila day. */
+  commissionFreeEndDate: string | null;
+  timeZone: string;
+  totalDays: number;
+  day: number;
+  riderCommissionBps: number;
 };
 
 /** `POST /approval-cases/:id/<decision>` answers with the fresh detail. */

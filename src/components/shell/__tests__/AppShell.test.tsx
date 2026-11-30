@@ -1092,11 +1092,33 @@ describe("AppShell chrome", () => {
       ).toHaveAttribute("href", "/ops/listing-reviews");
     });
 
-    it("never reads sign-up approvals for Operations but keeps the Super Admin count", async () => {
+    it("counts riders waiting for review on the Rider review row", async () => {
+      countMocks.listApprovalCases.mockImplementation(async () => ({
+        approvalCases: [
+          { id: "apc_1", status: "pending", riderVerification: { status: "under_review" } },
+          { id: "apc_2", status: "pending", riderVerification: { status: "needs_reupload" } },
+        ] as unknown[],
+        nextCursor: null,
+      }));
+      renderShell("/ops/rider-reviews");
+      expect(
+        await screen.findByRole("link", { name: "Rider review, 1 rider to review" }),
+      ).toHaveAttribute("href", "/ops/rider-reviews");
+      countMocks.listApprovalCases.mockImplementation(async () => ({
+        approvalCases: [] as unknown[],
+        nextCursor: null,
+      }));
+    });
+
+    it("reads only rider cases for Operations but keeps the Super Admin count", async () => {
       countMocks.listApprovalCases.mockClear();
       renderShell("/ops/service-lines");
       await vi.waitFor(() => expect(listOrdersMock).toHaveBeenCalled());
-      expect(countMocks.listApprovalCases).not.toHaveBeenCalled();
+      // Operations may read rider cases only (RIDER_ONBOARDING_API.md); every
+      // other sign-up stays Super Admin's.
+      for (const call of countMocks.listApprovalCases.mock.calls as unknown[][]) {
+        expect(call[0]).toEqual({ kind: "rider", status: "pending" });
+      }
       cleanup();
       renderShell("/admin/verification");
       await vi.waitFor(() => expect(countMocks.listApprovalCases).toHaveBeenCalled());
