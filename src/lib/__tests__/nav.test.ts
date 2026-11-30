@@ -156,6 +156,7 @@ describe("ROLE_NAV", () => {
       "/admin/privacy-requests",
       "/admin/account-deletion",
       "/admin/settings",
+      "/admin/express-settings",
       "/admin/audit",
       "/admin/planning",
       "/admin/season-windows",
@@ -204,6 +205,7 @@ describe("ROLE_NAV", () => {
       "/admin/colour-price-checks",
       "/admin/early-access",
       "/admin/escalations",
+      "/admin/express-settings",
       "/admin/featured-prints",
       "/admin/file-retention",
       "/admin/finance",
@@ -503,6 +505,7 @@ describe("ROLE_NAV", () => {
       ],
       "admin-system": [
         "/admin/settings",
+        "/admin/express-settings",
         "/admin/audit",
         "/admin/planning",
         "/admin/season-windows",

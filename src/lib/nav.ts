@@ -44,6 +44,7 @@ export type NavIconKey =
   | "escalations"
   | "claims"
   | "settings"
+  | "express"
   | "audit"
   | "verification"
   | "shop-verification"
@@ -1431,6 +1432,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Operational settings",
           title: "Operational settings",
           icon: "settings",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          id: "admin-express-settings",
+          href: "/admin/express-settings",
+          label: "Express settings",
+          title: "Express settings",
+          icon: "express",
           ready: true,
           placeholderBody: "",
         },
