@@ -46,6 +46,18 @@ function settings(patch: Record<string, unknown> = {}) {
     expressLightColourMaxBps: 2500,
     shopTeamJoinQrRefreshSeconds: 60,
     supplierVerification: { payoutCapMinor: 500000, windowDays: 30 },
+    expressDeliveryMinimumMinor: 5000,
+    paymentGatewayDisplayName: "Payment gateway",
+    orderChatCloseAfterPickupHours: 24,
+    shopMoney: {
+      acceptanceSeconds: 60,
+      demandAlertsPerDay: 2,
+      missedJobLimit: 3,
+      weeklyDueWeekday: 1,
+      weeklyDueTime: "23:59",
+      weeklyNettingEnabled: false,
+      overduePauseEnabled: false,
+    },
     ...patch,
   };
 }
@@ -56,21 +68,40 @@ afterEach(() => {
 });
 
 describe("Express settings", () => {
-  it("shows the landed settings and the fixed rounding, and leaves the rest off", async () => {
+  it("shows both tabs in the report's order and words, with the fixed rules read-only", async () => {
     api.getSettings.mockResolvedValue(settings());
     render(<ExpressSettingsDesk />);
 
     expect(await screen.findByLabelText("Fee percent")).toHaveValue("20");
-    expect(screen.getByLabelText("Minimum fee")).toHaveValue("5");
-    expect(screen.getByLabelText("QR instant limit")).toHaveValue("300");
-    expect(screen.getByLabelText("Stars weight")).toHaveValue("40");
-    expect(screen.getByLabelText("Payout cap until verified")).toHaveValue("5000");
-    expect(screen.getByText(/rounds up to the next/)).toHaveTextContent("₱0.50");
-    expect(screen.getByText(/closed month keeps the Top Shop badges/)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/accept window/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/delivery minimum/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /gateway name/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/No gateway name is set/)).toBeInTheDocument();
+    expect(screen.getByText("Changes apply to new orders. Every change is logged with your name.")).toBeInTheDocument();
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs).toEqual(["Pricing & payments", "Suppliers & ranking"]);
+    expect(screen.getByLabelText("Minimum fee per order")).toHaveValue("5");
+    expect(screen.getByText("Used when 20% is lower (orders under ₱25).")).toBeInTheDocument();
+    expect(screen.getByLabelText("Round order total up to")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("QR prints right away up to")).toHaveValue("300");
+    expect(screen.getByLabelText("Hold the shop slot while checking")).toHaveValue("3");
+    expect(screen.getByLabelText("Manual check starts")).toHaveValue("08:00");
+    expect(screen.getByLabelText("Gateway name shown")).toHaveValue("Payment gateway");
+    expect(screen.getByLabelText("Home printer order cap")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Delivery minimum (printing)")).toHaveValue("50");
+    expect(screen.getByLabelText("Light colour = strong colour up to")).toHaveValue("25");
+    expect(screen.getByLabelText("Accept window")).toHaveValue("60");
+    expect(screen.getByRole("button", { name: "Manual check" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByRole("tab", { name: "Suppliers & ranking" }));
+    expect(screen.getByLabelText("Shops tried before asking the student")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Keep trying Nearby for")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Job alerts to closed shops, max per day")).toHaveValue("2");
+    expect(screen.getByLabelText("Missed jobs in a row before pause")).toHaveValue("3");
+    expect(screen.getByLabelText("Weekly settlement day")).toHaveValue("1");
+    expect(screen.getByLabelText("Weekly settlement time")).toHaveValue("23:59");
+    expect(screen.getByLabelText("Payout cap until verified")).toHaveValue("5,000");
+    expect(screen.getByLabelText("Chat closes after pickup")).toHaveValue("24");
+    expect(screen.getByLabelText("Stars")).toHaveValue("40");
+    expect(screen.getByLabelText("Stars show after")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Top Shop badge")).toHaveValue("3");
+    expect(screen.getAllByText("Fixed for now. Set in a later update.").length).toBeGreaterThanOrEqual(4);
   });
 
   it("hides every control when this API has not sent the settings", async () => {
@@ -78,17 +109,20 @@ describe("Express settings", () => {
     render(<ExpressSettingsDesk />);
     expect(await screen.findByText(/not on this API yet/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Fee percent")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
-  it("saves a whole-peso fee change with a reason, and leaves the ranking alone", async () => {
+  it("saves a whole-peso change with a reason, and sends only what changed", async () => {
     api.getSettings.mockResolvedValue(settings());
     api.updateSettings.mockResolvedValue(settings());
     render(<ExpressSettingsDesk />);
 
-    const fee = await screen.findByLabelText("Minimum fee");
+    const fee = await screen.findByLabelText("Minimum fee per order");
     await userEvent.clear(fee);
     await userEvent.type(fee, "8");
+    const delivery = screen.getByLabelText("Delivery minimum (printing)");
+    await userEvent.clear(delivery);
+    await userEvent.type(delivery, "60");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
     expect(screen.getByText("Write why, for the audit log.")).toBeInTheDocument();
@@ -97,24 +131,39 @@ describe("Express settings", () => {
     await userEvent.type(screen.getByLabelText("Why"), "Cover the minimum");
     await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(1));
-    expect(api.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        expectedVersion: 4,
-        reason: "Cover the minimum",
-        expressCheckout: expect.objectContaining({ feeMinimumMinor: 800, feeRateBps: 2000 }),
-      }),
-    );
-    expect(api.updateSettings.mock.calls[0][0]).not.toHaveProperty("shopLeaderboard");
+    const sent = api.updateSettings.mock.calls[0][0];
+    expect(sent).toEqual({
+      expectedVersion: 4,
+      reason: "Cover the minimum",
+      expressCheckout: expect.objectContaining({ feeMinimumMinor: 800, feeRateBps: 2000 }),
+      expressDeliveryMinimumMinor: 6000,
+    });
   });
 
-  it("refuses weights that do not total 100", async () => {
+  it("sends a settlement change inside shopMoney without its money switches", async () => {
+    api.getSettings.mockResolvedValue(settings());
+    api.updateSettings.mockResolvedValue(settings());
+    render(<ExpressSettingsDesk />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Suppliers & ranking" }));
+    await userEvent.selectOptions(screen.getByLabelText("Weekly settlement day"), "Tuesday");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.type(screen.getByLabelText("Why"), "Move the due day");
+    await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(1));
+    expect(api.updateSettings.mock.calls[0][0].shopMoney).toEqual({ weeklyDueWeekday: 2 });
+  });
+
+  it("refuses weights that do not total 100 and opens their tab", async () => {
     api.getSettings.mockResolvedValue(settings());
     render(<ExpressSettingsDesk />);
-    const stars = await screen.findByLabelText("Stars weight");
+    await userEvent.click(await screen.findByRole("tab", { name: "Suppliers & ranking" }));
+    const stars = screen.getByLabelText("Stars");
     await userEvent.clear(stars);
     await userEvent.type(stars, "50");
+    await userEvent.click(screen.getByRole("tab", { name: "Pricing & payments" }));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("total 100");
+    expect(screen.getByRole("alert")).toHaveTextContent("add up to 100. Now: 110%");
+    expect(screen.getByRole("tab", { name: "Suppliers & ranking" })).toHaveAttribute("aria-selected", "true");
     expect(api.updateSettings).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
@@ -147,7 +196,7 @@ describe("Express settings", () => {
     await screen.findByLabelText("Fee percent");
     await userEvent.click(screen.getByRole("button", { name: "View change log" }));
     expect(await screen.findByText("Ada Cruz")).toBeInTheDocument();
-    expect(screen.getByText("Fee percent from 20% to 25%.")).toBeInTheDocument();
+    expect(screen.getByText("Fee percent: 20% → 25%")).toBeInTheDocument();
     expect(screen.getByText("Raise the fee")).toBeInTheDocument();
     expect(screen.queryByText(/issue window/i)).not.toBeInTheDocument();
     expect(api.listAuditPage).toHaveBeenCalledWith({
@@ -162,10 +211,42 @@ describe("Express settings", () => {
     api.getSettings.mockResolvedValue(settings());
     api.updateSettings.mockRejectedValue(new ApiError(409, { error: "payment_gateway_not_configured" }));
     render(<ExpressSettingsDesk />);
-    await userEvent.selectOptions(await screen.findByLabelText("Payment confirmation"), "gateway");
+    await userEvent.click(await screen.findByRole("button", { name: "Gateway" }));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await userEvent.type(screen.getByLabelText("Why"), "Try the gateway");
     await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("stays manual");
+    expect(api.updateSettings.mock.calls[0][0].expressCheckout.paymentConfirmation).toBe("gateway");
+  });
+
+  it("on a version conflict loads the other save and keeps this person's edit", async () => {
+    api.getSettings
+      .mockResolvedValueOnce(settings())
+      .mockResolvedValueOnce(settings({ version: 5, expressDeliveryMinimumMinor: 7000 }));
+    api.updateSettings
+      .mockRejectedValueOnce(new ApiError(409, { error: "settings_version_conflict" }))
+      .mockResolvedValueOnce(settings({ version: 6 }));
+    render(<ExpressSettingsDesk />);
+    const fee = await screen.findByLabelText("Fee percent");
+    await userEvent.clear(fee);
+    await userEvent.type(fee, "18");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.type(screen.getByLabelText("Why"), "Lower the fee");
+    await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Someone else saved settings");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Fee percent")).toHaveValue("18");
+    expect(screen.getByLabelText("Delivery minimum (printing)")).toHaveValue("70");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.type(screen.getByLabelText("Why"), "Lower the fee");
+    await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(2));
+    expect(api.updateSettings.mock.calls[1][0]).toEqual({
+      expectedVersion: 5,
+      reason: "Lower the fee",
+      expressCheckout: expect.objectContaining({ feeRateBps: 1800 }),
+    });
   });
 });

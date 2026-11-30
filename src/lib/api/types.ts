@@ -2686,6 +2686,12 @@ export type PlatformSettings = {
    * Absent on an API from before supplier verification settings.
    */
   supplierVerification?: { payoutCapMinor: number; windowDays: number };
+  /** Least an Express delivery's printing may total, minor units. Pickup has none. */
+  expressDeliveryMinimumMinor?: number;
+  /** The payment gateway's name on the client's QR card ("Powered by …"). */
+  paymentGatewayDisplayName?: string;
+  /** Hours after pickup that the client–shop order chat stays open (1–168). */
+  orderChatCloseAfterPickupHours?: number;
 };
 
 export type UpdateSettingsInput = {
@@ -2770,6 +2776,12 @@ export type UpdateSettingsInput = {
   shopTeamJoinQrRefreshSeconds?: number;
   /** Super Admin. Both fields; the stored object is replaced. */
   supplierVerification?: NonNullable<PlatformSettings["supplierVerification"]>;
+  /** Super Admin. Whole minor units, 0 or more. */
+  expressDeliveryMinimumMinor?: number;
+  /** Super Admin. 1–80 characters, no leading or trailing space. */
+  paymentGatewayDisplayName?: string;
+  /** Super Admin. Whole hours 1–168. */
+  orderChatCloseAfterPickupHours?: number;
   reason?: string;
 };
 
@@ -5451,6 +5463,20 @@ export type ShopMoneySettings = {
   extraBusinessDates: string[];
   /** Immutable launch boundary for the launch-week bonus. */
   launchedAt: string | null;
+  /**
+   * Express shop rules carried in the same object (gridgo-api#472). Absent
+   * on an older API. The weekly netting and overdue-pause switches ride here
+   * too; the Express settings page never sends them.
+   */
+  acceptanceSeconds?: number;
+  demandAlertsPerDay?: number;
+  missedJobLimit?: number;
+  /** 0 Sunday … 6 Saturday, Manila. */
+  weeklyDueWeekday?: number;
+  /** "HH:MM", Manila. */
+  weeklyDueTime?: string;
+  weeklyNettingEnabled?: boolean;
+  overduePauseEnabled?: boolean;
 };
 
 /**
