@@ -203,4 +203,97 @@ describe("express settings", () => {
       orderChatCloseAfterPickupHours: 36,
     });
   });
+
+  describe("the four rules from gridgo-api#482", () => {
+    const LIVE: ExpressSettingsSource = {
+      ...SOURCE,
+      expressCheckout: {
+        ...SOURCE.expressCheckout!,
+        shopsPerRound: 3,
+        keepTryingNearbyMinutes: 5,
+        roundTotalUpTo50Centavos: true,
+      },
+      shopLeaderboard: { ...SOURCE.shopLeaderboard!, minimumReviewsForStars: 5 },
+    };
+
+    it("drafts them as text, and as null on an older API", () => {
+      const draft = expressSettingsDraft(LIVE);
+      expect(draft.checkout).toMatchObject({ shopsPerRound: "3", keepTryingMinutes: "5", roundUpTo: "0.50" });
+      expect(draft.leaderboard?.starsAfterReviews).toBe("5");
+      const old = expressSettingsDraft(SOURCE);
+      expect(old.checkout).toMatchObject({ shopsPerRound: null, keepTryingMinutes: null, roundUpTo: null });
+      expect(old.leaderboard?.starsAfterReviews).toBeNull();
+      expect(
+        expressSettingsDraft({
+          ...LIVE,
+          expressCheckout: { ...LIVE.expressCheckout!, roundTotalUpTo50Centavos: false },
+        }).checkout?.roundUpTo,
+      ).toBe("0.01");
+    });
+
+    it("patches only on change, never sends them to an older API, and checks the ranges", () => {
+      const draft = expressSettingsDraft(LIVE);
+      expect(expressSettingsPatch(LIVE, draft)).toEqual({ patch: {}, errors: [] });
+
+      const fee = { ...draft, checkout: { ...draft.checkout!, feePercent: "18" } };
+      expect(expressSettingsPatch(SOURCE, expressSettingsDraft(SOURCE)).patch).toEqual({});
+      const old = expressSettingsDraft(SOURCE);
+      const oldPatch = expressSettingsPatch(SOURCE, { ...old, checkout: { ...old.checkout!, feePercent: "18" } });
+      expect(oldPatch.patch.expressCheckout).not.toHaveProperty("shopsPerRound");
+      expect(oldPatch.patch.expressCheckout).not.toHaveProperty("roundTotalUpTo50Centavos");
+      expect(expressSettingsPatch(LIVE, fee).patch.expressCheckout).toMatchObject({
+        shopsPerRound: 3,
+        keepTryingNearbyMinutes: 5,
+        roundTotalUpTo50Centavos: true,
+      });
+
+      const changed = {
+        ...draft,
+        checkout: { ...draft.checkout!, shopsPerRound: "20", keepTryingMinutes: "60", roundUpTo: "0.01" as const },
+        leaderboard: { ...draft.leaderboard!, starsAfterReviews: "10000" },
+      };
+      const { patch, errors } = expressSettingsPatch(LIVE, changed);
+      expect(errors).toEqual([]);
+      expect(patch.expressCheckout).toMatchObject({
+        shopsPerRound: 20,
+        keepTryingNearbyMinutes: 60,
+        roundTotalUpTo50Centavos: false,
+      });
+      expect(patch.shopLeaderboard).toMatchObject({ minimumReviewsForStars: 10000 });
+
+      const bad = {
+        ...draft,
+        checkout: { ...draft.checkout!, shopsPerRound: "0", keepTryingMinutes: "61" },
+        leaderboard: { ...draft.leaderboard!, starsAfterReviews: "10001" },
+      };
+      const refused = expressSettingsPatch(LIVE, bad);
+      expect(refused.patch).toEqual({});
+      expect(refused.errors.map((error) => error.field).sort()).toEqual([
+        "keepTryingMinutes",
+        "shopsPerRound",
+        "starsAfterReviews",
+      ]);
+      expect(tabOfField("shopsPerRound")).toBe("suppliers");
+      expect(tabOfField("keepTryingMinutes")).toBe("suppliers");
+      expect(tabOfField("starsAfterReviews")).toBe("suppliers");
+      expect(tabOfField("roundUpTo")).toBe("pricing");
+    });
+
+    it("logs old and new values, reading a first save against the API defaults", () => {
+      expect(
+        expressSettingChanges(
+          { expressCheckout: { feeRateBps: 2000 }, shopLeaderboard: { minimumOrders: 5 } },
+          {
+            expressCheckout: { feeRateBps: 2000, shopsPerRound: 4, keepTryingNearbyMinutes: 8, roundTotalUpTo50Centavos: false },
+            shopLeaderboard: { minimumOrders: 5, minimumReviewsForStars: 10 },
+          },
+        ),
+      ).toEqual([
+        { label: "Round order total up to", from: "₱0.50", to: "₱0.01" },
+        { label: "Shops tried before asking", from: "3", to: "4" },
+        { label: "Keep trying Nearby", from: "5 min", to: "8 min" },
+        { label: "Stars show after", from: "5 reviews", to: "10 reviews" },
+      ]);
+    });
+  });
 });

@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("Express settings", () => {
-  it("shows both tabs in the report's order and words, with the fixed rules read-only", async () => {
+  it("shows both tabs in the report's order and words; an older API's fixed rules stay read-only", async () => {
     api.getSettings.mockResolvedValue(settings());
     render(<ExpressSettingsDesk />);
 
@@ -248,5 +248,78 @@ describe("Express settings", () => {
       reason: "Lower the fee",
       expressCheckout: expect.objectContaining({ feeRateBps: 1800 }),
     });
+  });
+
+  const configurable = () =>
+    settings({
+      expressCheckout: {
+        ...settings().expressCheckout,
+        shopsPerRound: 3,
+        keepTryingNearbyMinutes: 5,
+        roundTotalUpTo50Centavos: true,
+      },
+      shopLeaderboard: { ...settings().shopLeaderboard, minimumReviewsForStars: 5 },
+    });
+
+  it("edits the four rules the API now holds, and sends them with the version", async () => {
+    api.getSettings.mockResolvedValue(configurable());
+    api.updateSettings.mockResolvedValue(configurable());
+    render(<ExpressSettingsDesk />);
+
+    const rounding = await screen.findByLabelText("Round order total up to");
+    expect(rounding).toHaveValue("0.50");
+    expect(screen.getByText("Totals end in .00 or .50.")).toBeInTheDocument();
+    await userEvent.selectOptions(rounding, "0.01");
+    expect(screen.getByText("Totals round up to the next centavo.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Suppliers & ranking" }));
+    const shops = screen.getByLabelText("Shops tried before asking the student");
+    const nearby = screen.getByLabelText("Keep trying Nearby for");
+    const stars = screen.getByLabelText("Stars show after");
+    for (const field of [shops, nearby, stars]) expect(field).not.toHaveAttribute("readonly");
+    await userEvent.clear(shops);
+    await userEvent.type(shops, "4");
+    await userEvent.clear(nearby);
+    await userEvent.type(nearby, "8");
+    await userEvent.clear(stars);
+    await userEvent.type(stars, "10");
+    expect(screen.queryByText("Fixed for now. Set in a later update.")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.type(screen.getByLabelText("Why"), "Try a wider round");
+    await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(1));
+    const sent = api.updateSettings.mock.calls[0][0];
+    expect(sent.expectedVersion).toBe(4);
+    expect(sent.expressCheckout).toEqual(
+      expect.objectContaining({
+        shopsPerRound: 4,
+        keepTryingNearbyMinutes: 8,
+        roundTotalUpTo50Centavos: false,
+      }),
+    );
+    expect(sent.shopLeaderboard).toEqual(expect.objectContaining({ minimumReviewsForStars: 10 }));
+  });
+
+  it("refuses out-of-range values for the new rules before sending", async () => {
+    api.getSettings.mockResolvedValue(configurable());
+    render(<ExpressSettingsDesk />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Suppliers & ranking" }));
+    const shops = screen.getByLabelText("Shops tried before asking the student");
+    await userEvent.clear(shops);
+    await userEvent.type(shops, "21");
+    const nearby = screen.getByLabelText("Keep trying Nearby for");
+    await userEvent.clear(nearby);
+    await userEvent.type(nearby, "0");
+    const stars = screen.getByLabelText("Stars show after");
+    await userEvent.clear(stars);
+    await userEvent.type(stars, "2.5");
+    await userEvent.click(screen.getByRole("tab", { name: "Pricing & payments" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("tab", { name: "Suppliers & ranking" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Enter a whole number from 1 to 20.")).toBeInTheDocument();
+    expect(screen.getByText("Enter whole minutes from 1 to 60.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a whole number from 1 to 10,000.")).toBeInTheDocument();
+    expect(api.updateSettings).not.toHaveBeenCalled();
   });
 });

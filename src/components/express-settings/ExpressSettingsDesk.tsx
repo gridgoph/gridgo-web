@@ -34,6 +34,7 @@ import { formatManilaDateTime } from "@/lib/early-access";
 import {
   EXPRESS_FIXED_RULES,
   LATER_UPDATE_NOTE,
+  ROUNDING_CHOICES,
   WEEKDAYS,
   expressSettingChanges,
   expressSettingsDraft,
@@ -51,6 +52,7 @@ import {
   type ExpressSettingsPatch,
   type ExpressSettingsSource,
   type ExpressTab,
+  type RoundingChoice,
 } from "@/lib/express-settings";
 
 class SaveConflict extends Error {}
@@ -68,8 +70,8 @@ async function loadSource(): Promise<ExpressSettingsSource> {
  * Super Admin Express settings (issue report 05702B2F).
  *
  * Two tabs, Pricing & payments and Suppliers & ranking, each a stack of
- * cards. Values the API stores are editable; rules the API keeps fixed are
- * shown read-only with a later-update note. Saving quotes the settings
+ * cards. Values the API stores are editable; a rule an older API keeps fixed
+ * is shown read-only with a later-update note. Saving quotes the settings
  * version and a reason; the audit log is the change log. A version conflict
  * reloads the other person's values and keeps this person's edits.
  */
@@ -372,14 +374,22 @@ function PricingTab({ draft, update, errorFor }: TabProps) {
               }
               error={errorFor("minimumFeePesos")}
             />
-            <NumberSetting
-              label="Round order total up to"
-              suffix="₱"
-              value="0.50"
-              readOnly
-              hint="Totals end in .00 or .50."
-              note={LATER_UPDATE_NOTE}
-            />
+            {checkout.roundUpTo !== null ? (
+              <RoundingSetting
+                value={checkout.roundUpTo}
+                onChange={(value) => setCheckout("roundUpTo")(value)}
+                error={errorFor("roundUpTo")}
+              />
+            ) : (
+              <NumberSetting
+                label="Round order total up to"
+                suffix="₱"
+                value="0.50"
+                readOnly
+                hint="Totals end in .00 or .50."
+                note={LATER_UPDATE_NOTE}
+              />
+            )}
           </SettingsGrid>
         </SettingsCard>
       ) : null}
@@ -515,6 +525,12 @@ function PricingTab({ draft, update, errorFor }: TabProps) {
 function SuppliersTab({ draft, update, errorFor }: TabProps) {
   const shop = draft.shop;
   const board = draft.leaderboard;
+  const checkout = draft.checkout;
+  const setCheckout = (key: "shopsPerRound" | "keepTryingMinutes") => (value: string) =>
+    update((current) => ({
+      ...current,
+      checkout: current.checkout && { ...current.checkout, [key]: value },
+    }));
   const setShop = (key: keyof NonNullable<ExpressSettingsDraft["shop"]>) => (value: string) =>
     update((current) => ({ ...current, shop: current.shop && { ...current.shop, [key]: value } }));
   const setBoard = (key: keyof NonNullable<ExpressSettingsDraft["leaderboard"]>) => (value: string) =>
@@ -528,21 +544,42 @@ function SuppliersTab({ draft, update, errorFor }: TabProps) {
     <>
       <SettingsCard title="Reroute and alerts">
         <SettingsGrid>
-          <NumberSetting
-            label="Shops tried before asking the student"
-            value={String(EXPRESS_FIXED_RULES.shopsPerRound)}
-            readOnly
-            hint="Same or cheaper price: automatic. Pricier: ask."
-            note={LATER_UPDATE_NOTE}
-          />
-          <NumberSetting
-            label="Keep trying Nearby for"
-            suffix="min"
-            value={String(EXPRESS_FIXED_RULES.keepTryingMinutes)}
-            readOnly
-            hint="Then notify the student."
-            note={LATER_UPDATE_NOTE}
-          />
+          {checkout && checkout.shopsPerRound !== null ? (
+            <NumberSetting
+              label="Shops tried before asking the student"
+              value={checkout.shopsPerRound}
+              onChange={setCheckout("shopsPerRound")}
+              hint="Same or cheaper price: automatic. Pricier: ask."
+              error={errorFor("shopsPerRound")}
+            />
+          ) : (
+            <NumberSetting
+              label="Shops tried before asking the student"
+              value={String(EXPRESS_FIXED_RULES.shopsPerRound)}
+              readOnly
+              hint="Same or cheaper price: automatic. Pricier: ask."
+              note={LATER_UPDATE_NOTE}
+            />
+          )}
+          {checkout && checkout.keepTryingMinutes !== null ? (
+            <NumberSetting
+              label="Keep trying Nearby for"
+              suffix="min"
+              value={checkout.keepTryingMinutes}
+              onChange={setCheckout("keepTryingMinutes")}
+              hint="Then notify the student."
+              error={errorFor("keepTryingMinutes")}
+            />
+          ) : (
+            <NumberSetting
+              label="Keep trying Nearby for"
+              suffix="min"
+              value={String(EXPRESS_FIXED_RULES.keepTryingMinutes)}
+              readOnly
+              hint="Then notify the student."
+              note={LATER_UPDATE_NOTE}
+            />
+          )}
           {shop ? (
             <NumberSetting
               label="Job alerts to closed shops, max per day"
@@ -671,13 +708,23 @@ function SuppliersTab({ draft, update, errorFor }: TabProps) {
               hint="Around each shop."
               error={errorFor("radiusKm")}
             />
-            <NumberSetting
-              label="Stars show after"
-              value={String(EXPRESS_FIXED_RULES.starsAfterReviews)}
-              readOnly
-              hint="reviews"
-              note={LATER_UPDATE_NOTE}
-            />
+            {board.starsAfterReviews !== null ? (
+              <NumberSetting
+                label="Stars show after"
+                value={board.starsAfterReviews}
+                onChange={setBoard("starsAfterReviews")}
+                hint="reviews"
+                error={errorFor("starsAfterReviews")}
+              />
+            ) : (
+              <NumberSetting
+                label="Stars show after"
+                value={String(EXPRESS_FIXED_RULES.starsAfterReviews)}
+                readOnly
+                hint="reviews"
+                note={LATER_UPDATE_NOTE}
+              />
+            )}
             <NumberSetting
               label="Top Shop badge"
               prefix="Top"
@@ -885,6 +932,48 @@ function HoursSetting({
         />
       </InputGroup>
       <FieldMessages hint="Outside: QR over the limit hidden, cash only." error={error} />
+    </Field>
+  );
+}
+
+function RoundingSetting({
+  value,
+  onChange,
+  error,
+}: {
+  value: RoundingChoice;
+  onChange: (value: RoundingChoice) => void;
+  error: string | null;
+}) {
+  const id = useId();
+  const choice = ROUNDING_CHOICES.find((option) => option.value === value) ?? ROUNDING_CHOICES[0];
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id}>
+        <Label>Round order total up to</Label>
+      </FieldLabel>
+      <InputGroup className="h-12 rounded-[var(--radius-field)] bg-card text-body-lg">
+        <select
+          id={id}
+          value={value}
+          aria-invalid={error ? true : undefined}
+          className="h-full min-w-0 flex-1 appearance-none bg-transparent pl-4 text-body-lg text-text-primary"
+          onChange={(event) => {
+            const next = ROUNDING_CHOICES.find((option) => option.value === event.target.value);
+            if (next) onChange(next.value);
+          }}
+        >
+          {ROUNDING_CHOICES.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.value}
+            </option>
+          ))}
+        </select>
+        <InputGroupAddon align="inline-end" className="pr-4 text-text-muted">
+          ₱
+        </InputGroupAddon>
+      </InputGroup>
+      <FieldMessages hint={choice.hint} error={error} />
     </Field>
   );
 }

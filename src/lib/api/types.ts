@@ -2666,6 +2666,12 @@ export type PlatformSettings = {
     manualQrReviewMinutes: number;
     manualQrReviewOpens: string;
     manualQrReviewCloses: string;
+    /** Shops offered an order per round before the client is asked (1–20). Absent on an older API. */
+    shopsPerRound?: number;
+    /** How long Nearby keeps being tried, whole minutes (1–60). Absent on an older API. */
+    keepTryingNearbyMinutes?: number;
+    /** True rounds a total up to ₱0.50; false up to the centavo. Absent on an older API. */
+    roundTotalUpTo50Centavos?: boolean;
   };
   /**
    * Local shop ranking and the monthly Top Shop count (SHOP_LEADERBOARDS_API.md).
@@ -2676,6 +2682,8 @@ export type PlatformSettings = {
     minimumOrders: number;
     radiusKm: number;
     monthlyTopCount: number;
+    /** Reviews a shop needs before its stars show (1–10,000). Absent on an older API. */
+    minimumReviewsForStars?: number;
   };
   /** Light colour on an Express page, in basis points. Absent on an older API. */
   expressLightColourMaxBps?: number;
@@ -2769,6 +2777,7 @@ export type UpdateSettingsInput = {
     minimumOrders?: number;
     radiusKm?: number;
     monthlyTopCount?: number;
+    minimumReviewsForStars?: number;
   };
   /** Super Admin. Basis points 0–10,000. */
   expressLightColourMaxBps?: number;

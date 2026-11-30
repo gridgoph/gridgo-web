@@ -5,15 +5,27 @@ import { formatPhp } from "@/lib/format";
  *
  * Every editable value is a key of the versioned operational settings
  * (`GET`/`PATCH /settings` with `expectedVersion` and a reason). A value the
- * API keeps as a fixed rule is shown read-only (`EXPRESS_FIXED_RULES`), never
- * stored here. The weekly netting, overdue pause and other production
+ * API keeps as a fixed rule is shown read-only, never stored here. The four
+ * rules in `EXPRESS_FIXED_RULES` became settings in gridgo-api#482; they show
+ * read-only only against an older API that does not send them. The weekly netting, overdue pause and other production
  * switches inside `shopMoney` are never sent from this page.
  */
 
-/** Printing plus the Express fee rounds up to this. It is fixed in the API, not a setting. */
+/** Printing plus the Express fee rounds up to this while `roundTotalUpTo50Centavos` is on. */
 export const EXPRESS_FEE_ROUNDING_MINOR = 50;
 
-/** Fixed in the API today (`express-checkout-rules.js`, `shop-rating.js`). */
+/**
+ * "Round order total up to": on is ₱0.50, off is the centavo. The API keeps
+ * a yes/no (`roundTotalUpTo50Centavos`), so these are the only two choices.
+ */
+export const ROUNDING_CHOICES = [
+  { value: "0.50", on: true, hint: "Totals end in .00 or .50." },
+  { value: "0.01", on: false, hint: "Totals round up to the next centavo." },
+] as const;
+
+export type RoundingChoice = (typeof ROUNDING_CHOICES)[number]["value"];
+
+/** The built-in values, shown read-only against an API from before gridgo-api#482. */
 export const EXPRESS_FIXED_RULES = {
   shopsPerRound: 3,
   keepTryingMinutes: 5,
@@ -30,6 +42,10 @@ export type ExpressCheckoutSettings = {
   manualQrReviewMinutes: number;
   manualQrReviewOpens: string;
   manualQrReviewCloses: string;
+  /** Absent on an API from before gridgo-api#482, as are the next two. */
+  shopsPerRound?: number;
+  keepTryingNearbyMinutes?: number;
+  roundTotalUpTo50Centavos?: boolean;
 };
 
 export type ShopLeaderboardSettings = {
@@ -37,6 +53,8 @@ export type ShopLeaderboardSettings = {
   minimumOrders: number;
   radiusKm: number;
   monthlyTopCount: number;
+  /** Absent on an API from before gridgo-api#482. */
+  minimumReviewsForStars?: number;
 };
 
 export type SupplierVerificationSettings = {
@@ -75,6 +93,10 @@ export type ExpressCheckoutDraft = {
   reviewMinutes: string;
   reviewOpens: string;
   reviewCloses: string;
+  /** `null` when this API does not hold the setting yet (shown read-only). */
+  shopsPerRound: string | null;
+  keepTryingMinutes: string | null;
+  roundUpTo: RoundingChoice | null;
 };
 
 export type LeaderboardDraft = {
@@ -85,6 +107,8 @@ export type LeaderboardDraft = {
   minimumOrders: string;
   radiusKm: string;
   monthlyTopCount: string;
+  /** `null` when this API does not hold the setting yet (shown read-only). */
+  starsAfterReviews: string | null;
 };
 
 export type ShopRulesDraft = {
@@ -133,6 +157,7 @@ export function tabOfField(field: string): ExpressTab {
     "reviewMinutes",
     "reviewHours",
     "paymentConfirmation",
+    "roundUpTo",
     "gatewayName",
     "deliveryMinimumPesos",
     "lightColourPercent",
@@ -283,6 +308,14 @@ export function expressSettingsDraft(source: ExpressSettingsSource): ExpressSett
           reviewMinutes: String(checkout.manualQrReviewMinutes),
           reviewOpens: checkout.manualQrReviewOpens,
           reviewCloses: checkout.manualQrReviewCloses,
+          shopsPerRound: textOf(checkout.shopsPerRound),
+          keepTryingMinutes: textOf(checkout.keepTryingNearbyMinutes),
+          roundUpTo:
+            typeof checkout.roundTotalUpTo50Centavos === "boolean"
+              ? checkout.roundTotalUpTo50Centavos
+                ? "0.50"
+                : "0.01"
+              : null,
         }
       : null,
     lightColourPercent:
@@ -301,6 +334,7 @@ export function expressSettingsDraft(source: ExpressSettingsSource): ExpressSett
           minimumOrders: String(board.minimumOrders),
           radiusKm: String(board.radiusKm),
           monthlyTopCount: String(board.monthlyTopCount),
+          starsAfterReviews: textOf(board.minimumReviewsForStars),
         }
       : null,
     deliveryMinimumPesos:
@@ -381,6 +415,19 @@ export function expressSettingsPatch(
     const closes = draft.checkout.reviewCloses;
     const confirmation = draft.checkout.paymentConfirmation;
     const hoursOk = CLOCK.test(opens) && CLOCK.test(closes) && minutesOf(opens) < minutesOf(closes);
+    const { shopsPerRound: shopsText, keepTryingMinutes: keepText, roundUpTo } = draft.checkout;
+    const shopsPerRound = shopsText === null ? undefined : wholeNumber(shopsText, 1, 20);
+    const keepTrying = keepText === null ? undefined : wholeNumber(keepText, 1, 60);
+    const rounding = ROUNDING_CHOICES.find((choice) => choice.value === roundUpTo);
+    if (shopsPerRound === null) {
+      errors.push({ field: "shopsPerRound", message: "Enter a whole number from 1 to 20." });
+    }
+    if (keepTrying === null) {
+      errors.push({ field: "keepTryingMinutes", message: "Enter whole minutes from 1 to 60." });
+    }
+    if (roundUpTo !== null && !rounding) {
+      errors.push({ field: "roundUpTo", message: "Choose ₱0.50 or ₱0.01." });
+    }
     if (feeRateBps === null) errors.push({ field: "feePercent", message: percent });
     if (feeMinimumMinor === null) errors.push({ field: "minimumFeePesos", message: wholePesos });
     if (instant === null) errors.push({ field: "instantLimitPesos", message: wholePesos });
@@ -399,7 +446,10 @@ export function expressSettingsPatch(
       instant !== null &&
       reviewMinutes !== null &&
       hoursOk &&
-      (confirmation === "manual" || confirmation === "gateway")
+      (confirmation === "manual" || confirmation === "gateway") &&
+      shopsPerRound !== null &&
+      keepTrying !== null &&
+      (roundUpTo === null || rounding)
     ) {
       patch.expressCheckout = {
         feeRateBps,
@@ -409,6 +459,9 @@ export function expressSettingsPatch(
         manualQrReviewMinutes: reviewMinutes,
         manualQrReviewOpens: opens,
         manualQrReviewCloses: closes,
+        ...(shopsPerRound === undefined ? {} : { shopsPerRound }),
+        ...(keepTrying === undefined ? {} : { keepTryingNearbyMinutes: keepTrying }),
+        ...(rounding ? { roundTotalUpTo50Centavos: rounding.on } : {}),
       };
     }
   }
@@ -513,12 +566,24 @@ export function expressSettingsPatch(
     if (monthlyTopCount === null) {
       errors.push({ field: "monthlyTopCount", message: "Enter a whole number from 1 to 100." });
     }
-    if (weightsOk && minimumOrders !== null && radius !== null && monthlyTopCount !== null) {
+    const starsText = draft.leaderboard.starsAfterReviews;
+    const starsAfter = starsText === null ? undefined : wholeNumber(starsText, 1, 10000);
+    if (starsAfter === null) {
+      errors.push({ field: "starsAfterReviews", message: "Enter a whole number from 1 to 10,000." });
+    }
+    if (
+      weightsOk &&
+      minimumOrders !== null &&
+      radius !== null &&
+      monthlyTopCount !== null &&
+      starsAfter !== null
+    ) {
       patch.shopLeaderboard = {
         weights: weights as ShopLeaderboardSettings["weights"],
         minimumOrders,
         radiusKm: radius,
         monthlyTopCount,
+        ...(starsAfter === undefined ? {} : { minimumReviewsForStars: starsAfter }),
       };
     }
   }
@@ -544,9 +609,9 @@ export function expressSettingsError(code: string): string | null {
     case "payment_gateway_not_configured":
       return "No payment gateway is connected, so confirmation stays manual.";
     case "invalid_express_checkout_settings":
-      return "Check the fee, the QR limit and the manual check hours.";
+      return "Check the fee, the rounding, the QR limit, the manual check hours, the shops tried and the Nearby minutes.";
     case "invalid_shop_leaderboard_settings":
-      return "Check the weights, the order count and the radius. A closed month's badges stay as they were.";
+      return "Check the weights, the order count, the radius and the reviews before stars show. A closed month's badges stay as they were.";
     case "invalid_express_light_colour_threshold":
       return "Enter a light colour percent from 0 to 100.";
     case "invalid_shop_join_qr_refresh":
@@ -606,6 +671,11 @@ const CHANGE_FIELDS: ChangeField[] = [
   { path: ["expressCheckout", "feeRateBps"], label: "Fee percent", format: percentWords },
   { path: ["expressCheckout", "feeMinimumMinor"], label: "Minimum fee per order", format: pesoWords },
   {
+    path: ["expressCheckout", "roundTotalUpTo50Centavos"],
+    label: "Round order total up to",
+    format: (value) => (value === true ? "₱0.50" : value === false ? "₱0.01" : "—"),
+  },
+  {
     path: ["expressCheckout", "paymentConfirmation"],
     label: "Payment confirmation",
     format: (value) => (value === "manual" ? "Manual check" : value === "gateway" ? "Gateway" : "—"),
@@ -626,6 +696,8 @@ const CHANGE_FIELDS: ChangeField[] = [
   { path: ["expressDeliveryMinimumMinor"], label: "Delivery minimum", format: pesoWords },
   { path: ["expressLightColourMaxBps"], label: "Light colour", format: percentWords },
   { path: ["shopMoney", "acceptanceSeconds"], label: "Accept window", format: unit("sec") },
+  { path: ["expressCheckout", "shopsPerRound"], label: "Shops tried before asking", format: plain },
+  { path: ["expressCheckout", "keepTryingNearbyMinutes"], label: "Keep trying Nearby", format: unit("min") },
   { path: ["shopMoney", "demandAlertsPerDay"], label: "Job alerts per day", format: plain },
   { path: ["shopMoney", "missedJobLimit"], label: "Missed jobs before pause", format: plain },
   {
@@ -648,6 +720,7 @@ const CHANGE_FIELDS: ChangeField[] = [
   { path: ["shopLeaderboard", "weights", "answerSpeed"], label: "Answer speed weight", format: (v) => percentWords(typeof v === "number" ? v * 100 : v) },
   { path: ["shopLeaderboard", "minimumOrders"], label: "Orders needed to rank", format: plain },
   { path: ["shopLeaderboard", "radiusKm"], label: "Ranking radius", format: unit("km") },
+  { path: ["shopLeaderboard", "minimumReviewsForStars"], label: "Stars show after", format: unit("reviews") },
   { path: ["shopLeaderboard", "monthlyTopCount"], label: "Top Shop badge count", format: plain },
 ];
 
@@ -663,6 +736,9 @@ const API_DEFAULTS: Record<string, unknown> = {
   "expressCheckout.manualQrReviewMinutes": 3,
   "expressCheckout.manualQrReviewOpens": "08:00",
   "expressCheckout.manualQrReviewCloses": "17:00",
+  "expressCheckout.roundTotalUpTo50Centavos": true,
+  "expressCheckout.shopsPerRound": 3,
+  "expressCheckout.keepTryingNearbyMinutes": 5,
   paymentGatewayDisplayName: "Payment gateway",
   expressDeliveryMinimumMinor: 5000,
   expressLightColourMaxBps: 2500,
@@ -682,6 +758,7 @@ const API_DEFAULTS: Record<string, unknown> = {
   "shopLeaderboard.minimumOrders": 5,
   "shopLeaderboard.radiusKm": 5,
   "shopLeaderboard.monthlyTopCount": 3,
+  "shopLeaderboard.minimumReviewsForStars": 5,
 };
 
 /** Old and new values for the settings this page owns. Other audit detail is ignored. */
