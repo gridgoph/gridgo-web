@@ -1159,6 +1159,21 @@ describe("test operations", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("opens the partner desk but still refuses Play testers", () => {
+    renderTestOps("/ops/partner-organizations");
+    expect(screen.getByText("Workspace body")).toBeInTheDocument();
+    const rail = within(screen.getByRole("navigation", { name: "Primary navigation" }));
+    expect(rail.getByText("Partners")).toBeInTheDocument();
+    expect(rail.queryByText("Play testers")).toBeNull();
+
+    cleanup();
+    renderTestOps("/ops/play-testers");
+    expect(
+      screen.getByRole("heading", { name: "Not available for test operations" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Workspace body")).toBeNull();
+  });
+
   it("says once, calmly, when the API refuses part of an allowed page", async () => {
     renderTestOps("/ops/overview");
     expect(screen.queryByText(/Part of this page/)).toBeNull();

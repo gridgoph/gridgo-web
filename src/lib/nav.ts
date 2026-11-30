@@ -1594,8 +1594,8 @@ export function shopStaffAllowsPath(pathname: string, manager = false): boolean 
 
 /**
  * The Operations pages a test operations login needs to run a test order end
- * to end, and nothing else: no money, legal and privacy, account deletion,
- * issue reports or shop administration. The API refuses the rest
+ * to end, plus the review-only partner desk, and nothing else: no money,
+ * legal and privacy, account deletion, issue reports or shop administration. The API refuses the rest
  * (`403 test_operations_forbidden`); this list keeps the rail and the address
  * bar from leading there.
  */
@@ -1612,6 +1612,9 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-riders",
   "ops-hub",
   "ops-escalations",
+  // Review-only: the API lists only test organizations to this login and keeps
+  // every partnership and perk write with Super Admin.
+  "ops-partner-organizations",
 ]);
 
 export function navGroupsForRole(

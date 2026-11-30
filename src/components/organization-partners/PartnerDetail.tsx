@@ -28,6 +28,7 @@ import {
   type OrganizationPartner,
 } from "@/lib/api/organization-partners";
 import type { OrganizationAccount } from "@/lib/api/types";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import { formatPhp } from "@/lib/format";
 import {
   BENEFITS,
@@ -186,9 +187,11 @@ function NewPartner({
   onSaved: (partner: OrganizationPartner) => void;
   onStale: (message: string) => void;
 }) {
+  const testOperations = useTestOperations();
   const name = organization.name || "This organization";
   const organizationHref = `/${tree}/organizations/${encodeURIComponent(userId)}`;
-  const openOrganization = (
+  // The organization page stays closed to a test operations login.
+  const openOrganization = testOperations ? undefined : (
     <Button
       variant="secondary"
       nativeButton={false}
@@ -265,6 +268,7 @@ function Partnership({
   onStale: (message: string) => void;
 }) {
   const canEdit = tree === "admin";
+  const testOperations = useTestOperations();
   const [editing, setEditing] = useState(false);
   const [ending, setEnding] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -309,17 +313,19 @@ function Partnership({
               Edit partnership
             </Button>
           ) : null}
-          <Button
-            variant="secondary"
-            nativeButton={false}
-            render={
-              <Link
-                href={`/${tree}/organizations/${encodeURIComponent(partner.userId)}`}
-              />
-            }
-          >
-            Open the organization
-          </Button>
+          {testOperations ? null : (
+            <Button
+              variant="secondary"
+              nativeButton={false}
+              render={
+                <Link
+                  href={`/${tree}/organizations/${encodeURIComponent(partner.userId)}`}
+                />
+              }
+            >
+              Open the organization
+            </Button>
+          )}
           {canEdit && !ended ? (
             <Button variant="destructive" onClick={() => setEnding(true)}>
               End partnership
