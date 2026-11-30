@@ -659,7 +659,7 @@ describe("test operations rail", () => {
     (item) => item.href,
   );
 
-  it("keeps only the pages a test order runs through, plus the review-only partner desk", () => {
+  it("keeps only the pages a test order runs through, plus the review-only partner desk and rider review", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
@@ -671,6 +671,7 @@ describe("test operations rail", () => {
       "/ops/colour-price-checks",
       "/ops/dispatch",
       "/ops/riders",
+      "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
       "/ops/partner-organizations",
@@ -762,6 +763,15 @@ describe("rider review", () => {
       expect(contextTitleForPath(`/${tree}/rider-reviews/apc_1`, role)).toBe("Rider");
     }
     expect(navForRole("supplier").some((item) => item.href.includes("rider-reviews"))).toBe(false);
-    expect(testOperationsAllowsPath("/ops/rider-reviews")).toBe(false);
+  });
+
+  it("opens the queue and a rider's page to a test operations login, which the API fences to test riders", () => {
+    expect(testOperationsAllowsPath("/ops/rider-reviews")).toBe(true);
+    expect(testOperationsAllowsPath("/ops/rider-reviews/apc_1")).toBe(true);
+    const field = navGroupsForRole("ops_admin", { testOperations: true }).find((group) =>
+      group.items.some((item) => item.href === "/ops/riders"),
+    );
+    expect(field?.items.map((item) => item.href)).toContain("/ops/rider-reviews");
+    expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
   });
 });
