@@ -653,7 +653,7 @@ describe("test operations rail", () => {
     (item) => item.href,
   );
 
-  it("keeps only the pages a test order runs through", () => {
+  it("keeps only the pages a test order runs through, plus the review-only partner desk", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
@@ -667,6 +667,7 @@ describe("test operations rail", () => {
       "/ops/riders",
       "/ops/escalations",
       "/ops/hub",
+      "/ops/partner-organizations",
     ]);
   });
 
@@ -704,6 +705,17 @@ describe("test operations rail", () => {
     expect(testOperationsAllowsPath("/ops/audit")).toBe(false);
     expect(testOperationsAllowsPath("/ops/issue-reports")).toBe(false);
     expect(testOperationsAllowsPath("/ops/organizations/usr_1")).toBe(false);
+  });
+
+  it("opens the review-only partner desk and keeps the other guards", () => {
+    expect(testOperationsAllowsPath("/ops/partner-organizations")).toBe(true);
+    expect(testOperationsAllowsPath("/ops/partner-organizations/usr_1")).toBe(true);
+    expect(
+      navForRole("ops_admin", { testOperations: true }).map((item) => item.href),
+    ).toContain("/ops/partner-organizations");
+    expect(testOperationsAllowsPath("/ops/play-testers")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/organizations")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/founding-testers")).toBe(false);
   });
 });
 

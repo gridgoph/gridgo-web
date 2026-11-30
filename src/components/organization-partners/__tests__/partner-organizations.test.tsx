@@ -13,6 +13,7 @@ import {
   StandardPerkPage,
 } from "@/components/organization-partners/PerkPages";
 import { ApiError } from "@/lib/api/client";
+import { TestOperationsProvider } from "@/lib/auth/test-operations";
 import { memberPerk, partner } from "@/test/organization-partners";
 
 vi.stubGlobal("React", React);
@@ -112,6 +113,23 @@ describe("the partner list", () => {
     await screen.findByRole("table", { name: "Partner organizations" });
     expect(screen.queryByRole("button", { name: "Add partner" })).not.toBeInTheDocument();
     expect(screen.queryByText("Change the standard perk")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Open SDG" })[0]).toHaveAttribute(
+      "href",
+      "/ops/partner-organizations/user_org",
+    );
+  });
+
+  it("lets a test operations login read the list it is given and change nothing", async () => {
+    render(
+      <TestOperationsProvider value>
+        <PartnersDesk tree="ops" />
+      </TestOperationsProvider>,
+    );
+    await screen.findByRole("table", { name: "Partner organizations" });
+    expect(api.listOrganizationPartners).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Add partner" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Change the standard perk")).not.toBeInTheDocument();
+    expect(screen.queryByText("Set the standard perk")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Open SDG" })[0]).toHaveAttribute(
       "href",
       "/ops/partner-organizations/user_org",
@@ -320,6 +338,47 @@ describe("one organization", () => {
     for (const name of ["Edit partnership", "End partnership", "Set its own perk"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
+    expect(screen.getByRole("button", { name: "Open the organization" })).toHaveAttribute(
+      "href",
+      "/ops/organizations/user_org",
+    );
+  });
+
+  it("lets a test operations login read, with no writes and no link to the closed organization page", async () => {
+    render(
+      <TestOperationsProvider value>
+        <PartnerDetail tree="ops" userId="user_org" />
+      </TestOperationsProvider>,
+    );
+    await screen.findByRole("heading", { name: "Member perk" });
+    for (const name of [
+      "Edit partnership",
+      "End partnership",
+      "Set its own perk",
+      "Change its perk",
+      "Use the standard perk",
+      "Open the organization",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("tells a test operations login a non-partner is not one, without a way into the closed organization page", async () => {
+    api.getOrganizationPartner.mockRejectedValue(
+      notFound("organization_partner_not_found"),
+    );
+    render(
+      <TestOperationsProvider value>
+        <PartnerDetail tree="ops" userId="user_new" />
+      </TestOperationsProvider>,
+    );
+    expect(
+      await screen.findByText("Sample Robotics Circle is not a partner"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open the organization" }),
+    ).not.toBeInTheDocument();
+    expect(api.saveOrganizationPartner).not.toHaveBeenCalled();
   });
 });
 
