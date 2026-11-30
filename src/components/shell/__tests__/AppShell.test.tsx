@@ -1092,11 +1092,15 @@ describe("AppShell chrome", () => {
       ).toHaveAttribute("href", "/ops/listing-reviews");
     });
 
-    it("never reads sign-up approvals for Operations but keeps the Super Admin count", async () => {
+    it("reads only rider cases for Operations but keeps the Super Admin count", async () => {
       countMocks.listApprovalCases.mockClear();
       renderShell("/ops/service-lines");
       await vi.waitFor(() => expect(listOrdersMock).toHaveBeenCalled());
-      expect(countMocks.listApprovalCases).not.toHaveBeenCalled();
+      // Operations may read rider cases only (RIDER_ONBOARDING_API.md); every
+      // other sign-up stays Super Admin's.
+      for (const [params] of countMocks.listApprovalCases.mock.calls) {
+        expect(params).toEqual({ kind: "rider", status: "pending" });
+      }
       cleanup();
       renderShell("/admin/verification");
       await vi.waitFor(() => expect(countMocks.listApprovalCases).toHaveBeenCalled());

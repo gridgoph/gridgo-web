@@ -37,6 +37,7 @@ export type NavIconKey =
   | "recovery"
   | "dispatch"
   | "riders"
+  | "rider-reviews"
   | "handoff-reminders"
   | "rankings"
   | "lapses"
@@ -158,6 +159,7 @@ export type NavCountKey =
   | "finished-work-waiting"
   | "quotes-waiting"
   | "early-access-waiting"
+  | "rider-reviews-waiting"
   | "cash-topups-waiting"
   | "shop-money-open";
 
@@ -599,6 +601,18 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "handoff-reminders",
           ready: true,
           placeholderBody: "",
+        },
+        {
+          // One screen per rider: documents, plate, license, commission-free
+          // dates; Approve or Ask re-upload (issue report 3D146B7C).
+          id: "ops-rider-reviews",
+          href: "/ops/rider-reviews",
+          label: "Rider review",
+          title: "Rider review",
+          icon: "rider-reviews",
+          ready: true,
+          placeholderBody: "",
+          count: "rider-reviews-waiting",
         },
         {
           id: "ops-escalations",
@@ -1049,6 +1063,18 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "handoff-reminders",
           ready: true,
           placeholderBody: "",
+        },
+        {
+          // One screen per rider: documents, plate, license, commission-free
+          // dates; Approve or Ask re-upload (issue report 3D146B7C).
+          id: "admin-rider-reviews",
+          href: "/admin/rider-reviews",
+          label: "Rider review",
+          title: "Rider review",
+          icon: "rider-reviews",
+          ready: true,
+          placeholderBody: "",
+          count: "rider-reviews-waiting",
         },
         {
           // Mounts the Operations page; its order links stay in /admin.
