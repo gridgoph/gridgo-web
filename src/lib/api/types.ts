@@ -2023,6 +2023,11 @@ export type FileCheck = {
   refundRequestId?: string | null;
   /** Computed by the API at read time; 0 once decided. */
   waitingSeconds: number;
+  /**
+   * Set when Express checked the file itself at send. Those orders have no
+   * manual file check.
+   */
+  automatic?: boolean;
 };
 
 // ---- Shop acceptance and recovery (gridgo-api SHOP_RECOVERY_API.md) ----

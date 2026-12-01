@@ -160,6 +160,7 @@ import {
   qaChecklistPayload,
   canDecideFileCheck,
 } from "@/lib/file-check";
+import { skipsManualFileCheck } from "@/lib/express-qr-review";
 import { manilaWhen } from "@/lib/operating-hours";
 import {
   confirmBasketPayment,
@@ -1786,7 +1787,12 @@ function StepRow({
       ) : null}
 
       {step.id === "qa" ? (
-        canDecideFileCheck(order) ? (
+        skipsManualFileCheck(order) ? (
+          <p className="text-body text-text-secondary m-0">
+            Express files are checked when the order is sent. There is no manual file
+            check.
+          </p>
+        ) : canDecideFileCheck(order) ? (
           <div className="flex flex-col gap-3">
             {/*
               A design link is the one piece of artwork the rail cannot show:
@@ -1924,6 +1930,9 @@ function basketPaymentSummary(basket: Basket): string {
 function stepSummary(order: Order, step: WorkspaceStep): string {
   const stage = step.id as Exclude<typeof step.id, "done">;
   if (stage === "qa") {
+    if (skipsManualFileCheck(order)) {
+      return "Checked automatically. Express has no manual file check.";
+    }
     const check = fileCheckOf(order);
     if (step.status === "current") {
       const waiting = fileCheckWaitLine(order);

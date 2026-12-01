@@ -13,7 +13,7 @@
  * workspace and the dispatch board send.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Bike, Eye, Wallet } from "lucide-react";
 
 import {
@@ -40,7 +40,17 @@ import {
   type DataTableColumn,
 } from "@/components/ui/data-table";
 import { isExpressOrder } from "@/lib/express";
+import {
+  EXPRESS_QR_REVIEW_DEFAULTS,
+  expressQrReview,
+  expressReviewHours,
+  reviewDeskOpen,
+  reviewHoursWords,
+  reviewTimeLeft,
+  type ReviewHours,
+} from "@/lib/express-qr-review";
 import { formatPhp } from "@/lib/format";
+import { getSettings } from "@/lib/api/client";
 import type { OperatingHours, Order } from "@/lib/api/types";
 import { basketShopCounts } from "@/lib/baskets";
 import { pinDispatchBlocker } from "@/lib/delivery-pin";
@@ -73,6 +83,8 @@ export function NeedsActionQueue({
   const orderHref = (id: string) => `/${tree}/orders/${encodeURIComponent(id)}`;
   const [paying, setPaying] = useState<Order | null>(null);
   const [dispatching, setDispatching] = useState<Order | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [reviewHours, setReviewHours] = useState<ReviewHours>(EXPRESS_QR_REVIEW_DEFAULTS);
   const shopCounts = useMemo(() => basketShopCounts(orders), [orders]);
   const queueContext = useMemo<QueueContext>(
     () => context ?? { hours },
@@ -88,6 +100,26 @@ export function NeedsActionQueue({
       ) as Record<OperationsAction, Order[]>,
     [orders, queueContext],
   );
+
+  const qrWaiting = groups.confirm_express_qr.length;
+  useEffect(() => {
+    if (!qrWaiting) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, [qrWaiting]);
+  useEffect(() => {
+    let cancelled = false;
+    getSettings()
+      .then((settings) => {
+        if (!cancelled) setReviewHours(expressReviewHours(settings));
+      })
+      .catch(() => {
+        // The published hours still describe the desk when settings cannot be read.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const columns = useMemo<DataTableColumn<Order>[]>(
     () => [
@@ -142,6 +174,37 @@ export function NeedsActionQueue({
     [shopCounts, queueContext],
   );
 
+  const qrColumns = useMemo<DataTableColumn<Order>[]>(
+    () => [
+      columns[0],
+      {
+        id: "time",
+        header: "Time left",
+        alwaysVisible: true,
+        sortValue: (order) => expressQrReview(order)?.dueAt ?? "",
+        cell: (order) => {
+          const review = expressQrReview(order);
+          if (!review) return "—";
+          const left = reviewTimeLeft(review.dueAt, now);
+          return (
+            <span
+              className={
+                left.overdue
+                  ? "text-body text-error whitespace-nowrap"
+                  : "text-body text-text-primary whitespace-nowrap"
+              }
+              style={{ fontFamily: "var(--font-medium)" }}
+            >
+              {left.label}
+            </span>
+          );
+        },
+      },
+      ...columns.slice(1),
+    ],
+    [columns, now],
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -162,6 +225,13 @@ export function NeedsActionQueue({
               {label}{" "}
               <span className="tabular-nums">{rows.length}</span>
             </h2>
+            {action === "confirm_express_qr" && rows.length > 0 ? (
+              <p className="text-body text-text-secondary m-0">
+                {reviewDeskOpen(now, reviewHours)
+                  ? `Receipts over the limit. Confirm each one before its time runs out. This desk runs ${reviewHoursWords(reviewHours)}.`
+                  : `Review hours are ${reviewHoursWords(reviewHours)}. These receipts are still waiting.`}
+              </p>
+            ) : null}
             {action === "check_artwork" ? (
               rows.length > 0 ? (
                 <FileCheckQueue
@@ -173,7 +243,7 @@ export function NeedsActionQueue({
               ) : null
             ) : rows.length > 0 ? (
               <DataTable
-                columns={columns}
+                columns={action === "confirm_express_qr" ? qrColumns : columns}
                 data={rows}
                 getRowId={(order) => order.id}
                 caption={label}
@@ -182,7 +252,8 @@ export function NeedsActionQueue({
                 rowActionsDensity="labeled"
                 rowActions={(order) => (
                   <>
-                    {action === "confirm_payment" && ownInstallmentPending(order) ? (
+                    {(action === "confirm_payment" || action === "confirm_express_qr") &&
+                    ownInstallmentPending(order) ? (
                       <DataTableRowAction
                         label="Confirm payment"
                         icon={Wallet}

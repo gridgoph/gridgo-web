@@ -36,6 +36,7 @@ import {
   pinPaymentAwaitingOperations,
 } from "@/lib/delivery-pin";
 import { changePaymentAwaitingStaff, changeRequestsOf } from "@/lib/order-changes";
+import { expressQrReview, skipsManualFileCheck } from "@/lib/express-qr-review";
 
 export type Stage = "payment" | "qa" | "production" | "delivery" | "done";
 
@@ -125,7 +126,8 @@ export function stageNeedsOperations(order: Order): boolean {
   }
   if (stage === "qa") {
     // A correction is with the client; only a fresh check is ours.
-    return order.state === "needs_qa";
+    // Accept-first Express is already checked, so it is not a file to pass.
+    return order.state === "needs_qa" && !skipsManualFileCheck(order);
   }
   // An order that has stalled where it should not have is worth surfacing, but
   // that is the recovery desk's job rather than this queue's.
@@ -141,12 +143,14 @@ export function stageNeedsOperations(order: Order): boolean {
  * in any of them, and lateness stays on the late-production desk.
  */
 export type OperationsAction =
+  | "confirm_express_qr"
   | "confirm_payment"
   | "check_artwork"
   | "review_finished"
   | "assign_rider";
 
 export const OPERATIONS_ACTIONS: readonly OperationsAction[] = [
+  "confirm_express_qr",
   "confirm_payment",
   "check_artwork",
   "review_finished",
@@ -154,6 +158,7 @@ export const OPERATIONS_ACTIONS: readonly OperationsAction[] = [
 ];
 
 export const OPERATIONS_ACTION_LABEL: Record<OperationsAction, string> = {
+  confirm_express_qr: "Confirm QR receipt",
   confirm_payment: "Confirm payment",
   check_artwork: "Check the artwork",
   review_finished: "Review finished work",
@@ -254,8 +259,10 @@ export function operationsAction(
   context: QueueContext = {},
 ): OperationsAction | null {
   // Artwork is this order's group even when a payment is also open, so the
-  // file check is not listed twice.
-  if (order.state === "needs_qa") return "check_artwork";
+  // file check is not listed twice. Accept-first Express has no manual check.
+  if (order.state === "needs_qa" && !skipsManualFileCheck(order)) return "check_artwork";
+  // A QR receipt over the limit has its own clock. Other payments stay put.
+  if (expressQrReview(order)) return "confirm_express_qr";
   if (paymentAwaitingConfirmation(order)) return "confirm_payment";
   if (awaitingFinishedReview(order)) return "review_finished";
   // A pending pin payment is a confirmation, above. The API refuses assignment
@@ -297,6 +304,13 @@ export function ordersForAction(
   context: QueueContext = {},
 ): Order[] {
   const matched = orders.filter((order) => operationsAction(order, context) === action);
+  if (action === "confirm_express_qr") {
+    return [...matched].sort((a, b) => {
+      const dueA = expressQrReview(a)?.dueAt ?? "";
+      const dueB = expressQrReview(b)?.dueAt ?? "";
+      return dueA.localeCompare(dueB) || a.id.localeCompare(b.id);
+    });
+  }
   if (action === "confirm_payment") {
     return [...matched].sort(
       (a, b) =>
