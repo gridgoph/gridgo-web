@@ -48,6 +48,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import type { NavCountKey } from "@/lib/nav";
 import type { NavCounts } from "@/lib/nav-counts";
 import { refundNeedsStaff } from "@/lib/refunds";
+import { ridersWaitingForReview } from "@/lib/rider-review";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
 import { shopMoneyNeedsAction } from "@/lib/shop-money";
 import { buildNeedsOperations } from "@/lib/shop-changes";
@@ -260,6 +261,14 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
     resources: [],
     refreshOnNavigate: true,
     load: async () => needsDecisionCount((await getTracker()).items),
+  },
+  // Submitted riders under review; one page (50) is plenty for a hint.
+  "rider-reviews-waiting": {
+    resources: ["approvals"],
+    load: async () =>
+      ridersWaitingForReview(
+        (await listApprovalCases({ kind: "rider", status: "pending" })).approvalCases,
+      ),
   },
   // One row is enough: the counts come with every page.
   "early-access-waiting": {

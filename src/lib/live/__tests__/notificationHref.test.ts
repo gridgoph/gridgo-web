@@ -353,6 +353,20 @@ describe("notificationHref", () => {
     expect(notificationHref("supplier", reminder)).toBe("/supplier/jobs");
   });
 
+  it("opens partner, member and perk notices on that partnership, in each tree", () => {
+    for (const type of ["organization_partner.set", "membership.approved", "member_perk.set"]) {
+      const notice = note({ type, organizationUserId: "user_org" });
+      expect(notificationHref("super_admin", notice)).toBe(
+        "/admin/partner-organizations/user_org",
+      );
+      expect(notificationHref("ops_admin", notice)).toBe("/ops/partner-organizations/user_org");
+      expect(notificationHref("supplier", notice)).toBeNull();
+    }
+    expect(notificationHref("super_admin", note({ type: "member_perk.set" }))).toBe(
+      "/admin/partner-organizations",
+    );
+  });
+
   it("lands hub pick-up alerts on the hub desk, even with an order", () => {
     for (const type of [
       "hub_unclaimed_escalated",
@@ -432,4 +446,19 @@ it("opens tester reward and invite notices on their tab in each staff tree", () 
   expect(notificationHref("ops_admin", note({ type: "tester_invite_joined" }))).toBe(
     "/ops/founding-testers?tab=invites",
   );
+});
+
+it("opens a rider's review screen in the reader's own tree", () => {
+  for (const type of ["rider_under_review", "rider_needs_reupload", "rider_approved"]) {
+    expect(notificationHref("ops_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
+      "/ops/rider-reviews/apc_1",
+    );
+    expect(notificationHref("super_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
+      "/admin/rider-reviews/apc_1",
+    );
+    expect(notificationHref("super_admin", note({ type }))).toBe("/admin/rider-reviews");
+    expect(String(notificationHref("supplier", note({ type, approvalCaseId: "apc_1" })))).not.toMatch(
+      /rider-reviews/,
+    );
+  }
 });

@@ -74,6 +74,7 @@ describe("ROLE_NAV", () => {
       "/ops/dispatch",
       "/ops/riders",
       "/ops/handoff-reminders",
+      "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
       "/ops/schedule",
@@ -84,6 +85,7 @@ describe("ROLE_NAV", () => {
       "/ops/late-production",
       "/ops/shop-changes",
       "/ops/organizations",
+      "/ops/partner-organizations",
       "/ops/founding-testers",
       "/ops/play-testers",
       "/ops/early-access",
@@ -120,6 +122,7 @@ describe("ROLE_NAV", () => {
       "/admin/survey-responses",
       "/admin/riders",
       "/admin/handoff-reminders",
+      "/admin/rider-reviews",
       "/admin/escalations",
       "/admin/hub",
       "/admin/zones",
@@ -128,6 +131,7 @@ describe("ROLE_NAV", () => {
       "/admin/roles",
       "/admin/staff",
       "/admin/organizations",
+      "/admin/partner-organizations",
       "/admin/founding-testers",
       "/admin/play-testers",
       "/admin/early-access",
@@ -154,6 +158,7 @@ describe("ROLE_NAV", () => {
       "/admin/privacy-requests",
       "/admin/account-deletion",
       "/admin/settings",
+      "/admin/express-settings",
       "/admin/audit",
       "/admin/planning",
       "/admin/season-windows",
@@ -202,6 +207,7 @@ describe("ROLE_NAV", () => {
       "/admin/colour-price-checks",
       "/admin/early-access",
       "/admin/escalations",
+      "/admin/express-settings",
       "/admin/featured-prints",
       "/admin/file-retention",
       "/admin/finance",
@@ -218,6 +224,7 @@ describe("ROLE_NAV", () => {
       "/admin/orders",
       "/admin/organizations",
       "/admin/overview",
+      "/admin/partner-organizations",
       "/admin/planning",
       "/admin/play-testers",
       "/admin/pricing",
@@ -226,6 +233,7 @@ describe("ROLE_NAV", () => {
       "/admin/promotions",
       "/admin/quotes",
       "/admin/refunds",
+      "/admin/rider-reviews",
       "/admin/riders",
       "/admin/roles",
       "/admin/sample-batches",
@@ -267,6 +275,7 @@ describe("ROLE_NAV", () => {
       "/ops/orders",
       "/ops/organizations",
       "/ops/overview",
+      "/ops/partner-organizations",
       "/ops/payouts",
       "/ops/play-testers",
       "/ops/privacy-requests",
@@ -276,6 +285,7 @@ describe("ROLE_NAV", () => {
       "/ops/rankings",
       "/ops/recovery",
       "/ops/refunds",
+      "/ops/rider-reviews",
       "/ops/riders",
       "/ops/sample-batches",
       "/ops/schedule",
@@ -390,6 +400,7 @@ describe("ROLE_NAV", () => {
         "/ops/dispatch",
         "/ops/riders",
         "/ops/handoff-reminders",
+        "/ops/rider-reviews",
         "/ops/escalations",
         "/ops/hub",
         "/ops/schedule",
@@ -402,6 +413,7 @@ describe("ROLE_NAV", () => {
         "/ops/late-production",
         "/ops/shop-changes",
         "/ops/organizations",
+        "/ops/partner-organizations",
         "/ops/founding-testers",
         "/ops/play-testers",
         "/ops/early-access",
@@ -451,6 +463,7 @@ describe("ROLE_NAV", () => {
       "admin-field": [
         "/admin/riders",
         "/admin/handoff-reminders",
+        "/admin/rider-reviews",
         "/admin/escalations",
         "/admin/hub",
         "/admin/zones",
@@ -461,6 +474,7 @@ describe("ROLE_NAV", () => {
         "/admin/roles",
         "/admin/staff",
         "/admin/organizations",
+        "/admin/partner-organizations",
         "/admin/founding-testers",
         "/admin/play-testers",
         "/admin/early-access",
@@ -497,6 +511,7 @@ describe("ROLE_NAV", () => {
       ],
       "admin-system": [
         "/admin/settings",
+        "/admin/express-settings",
         "/admin/audit",
         "/admin/planning",
         "/admin/season-windows",
@@ -644,7 +659,7 @@ describe("test operations rail", () => {
     (item) => item.href,
   );
 
-  it("keeps only the pages a test order runs through", () => {
+  it("keeps only the pages a test order runs through, plus the review-only partner desk and rider review", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
@@ -656,8 +671,10 @@ describe("test operations rail", () => {
       "/ops/colour-price-checks",
       "/ops/dispatch",
       "/ops/riders",
+      "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
+      "/ops/partner-organizations",
     ]);
   });
 
@@ -696,6 +713,17 @@ describe("test operations rail", () => {
     expect(testOperationsAllowsPath("/ops/issue-reports")).toBe(false);
     expect(testOperationsAllowsPath("/ops/organizations/usr_1")).toBe(false);
   });
+
+  it("opens the review-only partner desk and keeps the other guards", () => {
+    expect(testOperationsAllowsPath("/ops/partner-organizations")).toBe(true);
+    expect(testOperationsAllowsPath("/ops/partner-organizations/usr_1")).toBe(true);
+    expect(
+      navForRole("ops_admin", { testOperations: true }).map((item) => item.href),
+    ).toContain("/ops/partner-organizations");
+    expect(testOperationsAllowsPath("/ops/play-testers")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/organizations")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/founding-testers")).toBe(false);
+  });
 });
 
 describe("rider handoff reminders", () => {
@@ -722,6 +750,28 @@ describe("rider handoff reminders", () => {
         item.href.includes("handoff"),
       ),
     ).toBe(false);
+    expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
+  });
+});
+
+describe("rider review", () => {
+  it("sits after Handoff reminders for Operations and Super Admin, and titles one rider", () => {
+    for (const [role, tree] of [["ops_admin", "ops"], ["super_admin", "admin"]] as const) {
+      const hrefs = navForRole(role).map((item) => item.href);
+      expect(hrefs[hrefs.indexOf(`/${tree}/handoff-reminders`) + 1]).toBe(`/${tree}/rider-reviews`);
+      expect(contextTitleForPath(`/${tree}/rider-reviews`, role)).toBe("Rider review");
+      expect(contextTitleForPath(`/${tree}/rider-reviews/apc_1`, role)).toBe("Rider");
+    }
+    expect(navForRole("supplier").some((item) => item.href.includes("rider-reviews"))).toBe(false);
+  });
+
+  it("opens the queue and a rider's page to a test operations login, which the API fences to test riders", () => {
+    expect(testOperationsAllowsPath("/ops/rider-reviews")).toBe(true);
+    expect(testOperationsAllowsPath("/ops/rider-reviews/apc_1")).toBe(true);
+    const field = navGroupsForRole("ops_admin", { testOperations: true }).find((group) =>
+      group.items.some((item) => item.href === "/ops/riders"),
+    );
+    expect(field?.items.map((item) => item.href)).toContain("/ops/rider-reviews");
     expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
   });
 });

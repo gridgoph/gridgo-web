@@ -39,6 +39,16 @@ export function notificationHref(role: Role, notification: Notification): string
     return null;
   }
 
+  // Rider document review (RIDER_ONBOARDING_API.md): every review-state
+  // change reaches Operations and Super Admin with the rider's case. Ahead of
+  // the sign-up rule, which matches any notice carrying an approval case.
+  if (isRiderReview(type) && (role === "super_admin" || role === "ops_admin")) {
+    const tree = role === "super_admin" ? "/admin" : "/ops";
+    return notification.approvalCaseId
+      ? `${tree}/rider-reviews/${encodeURIComponent(notification.approvalCaseId)}`
+      : `${tree}/rider-reviews`;
+  }
+
   // Cash on delivery (CASH_ON_DELIVERY_API.md). Top-up notices name no
   // order; every other cash notice opens the incidents the desk decides.
   if (type.startsWith("cash_") && (role === "super_admin" || role === "ops_admin")) {
@@ -114,6 +124,16 @@ export function notificationHref(role: Role, notification: Notification): string
   if (isServiceReview(type)) {
     if (role === "super_admin") return "/admin/verification?tab=services";
     if (role === "ops_admin") return "/ops/service-lines";
+  }
+
+  // Partner, member and perk notices say what happened, never to whom: staff
+  // land on that organization's totals, or the list for the standard perk.
+  if (/^(organization_partner|member_perk|membership)\./.test(type)) {
+    const tree = role === "super_admin" ? "admin" : role === "ops_admin" ? "ops" : null;
+    if (!tree) return null;
+    return notification.organizationUserId
+      ? `/${tree}/partner-organizations/${encodeURIComponent(notification.organizationUserId)}`
+      : `/${tree}/partner-organizations`;
   }
 
   // Organization reminders and Operations' own notices name the account.
@@ -351,6 +371,18 @@ export function notificationHref(role: Role, notification: Notification): string
   }
 
   return role === "supplier" ? "/supplier/jobs" : null;
+}
+
+const RIDER_REVIEW_TYPES = new Set([
+  "rider_under_review",
+  "rider_needs_reupload",
+  "rider_approved",
+  "rider_rejected",
+  "rider_suspended",
+]);
+
+function isRiderReview(type: string): boolean {
+  return RIDER_REVIEW_TYPES.has(type);
 }
 
 function isHub(type: string): boolean {

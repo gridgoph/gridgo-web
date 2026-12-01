@@ -37,6 +37,7 @@ export type NavIconKey =
   | "recovery"
   | "dispatch"
   | "riders"
+  | "rider-reviews"
   | "handoff-reminders"
   | "rankings"
   | "lapses"
@@ -44,6 +45,7 @@ export type NavIconKey =
   | "escalations"
   | "claims"
   | "settings"
+  | "express"
   | "audit"
   | "verification"
   | "shop-verification"
@@ -62,6 +64,7 @@ export type NavIconKey =
   | "tracker"
   | "refunds"
   | "organizations"
+  | "partner-organizations"
   | "retention"
   | "dropouts"
   | "products"
@@ -157,6 +160,7 @@ export type NavCountKey =
   | "finished-work-waiting"
   | "quotes-waiting"
   | "early-access-waiting"
+  | "rider-reviews-waiting"
   | "cash-topups-waiting"
   | "shop-money-open";
 
@@ -600,6 +604,18 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          // One screen per rider: documents, plate, license, commission-free
+          // dates; Approve or Ask re-upload (issue report 3D146B7C).
+          id: "ops-rider-reviews",
+          href: "/ops/rider-reviews",
+          label: "Rider review",
+          title: "Rider review",
+          icon: "rider-reviews",
+          ready: true,
+          placeholderBody: "",
+          count: "rider-reviews-waiting",
+        },
+        {
           id: "ops-escalations",
           href: "/ops/escalations",
           label: "Escalations",
@@ -697,6 +713,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Organizations",
           title: "Organizations",
           icon: "organizations",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          // Partner organizations and the member perk (issue report F67EAE25).
+          id: "ops-partner-organizations",
+          href: "/ops/partner-organizations",
+          label: "Partners",
+          title: "Partners",
+          icon: "partner-organizations",
           ready: true,
           placeholderBody: "",
         },
@@ -1040,6 +1066,18 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          // One screen per rider: documents, plate, license, commission-free
+          // dates; Approve or Ask re-upload (issue report 3D146B7C).
+          id: "admin-rider-reviews",
+          href: "/admin/rider-reviews",
+          label: "Rider review",
+          title: "Rider review",
+          icon: "rider-reviews",
+          ready: true,
+          placeholderBody: "",
+          count: "rider-reviews-waiting",
+        },
+        {
           // Mounts the Operations page; its order links stay in /admin.
           id: "admin-escalations",
           href: "/admin/escalations",
@@ -1120,6 +1158,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Organizations",
           title: "Organizations",
           icon: "organizations",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          // Partner organizations and the member perk (issue report F67EAE25).
+          id: "admin-partner-organizations",
+          href: "/admin/partner-organizations",
+          label: "Partners",
+          title: "Partners",
+          icon: "partner-organizations",
           ready: true,
           placeholderBody: "",
         },
@@ -1424,6 +1472,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          id: "admin-express-settings",
+          href: "/admin/express-settings",
+          label: "Express settings",
+          title: "Express settings",
+          icon: "express",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "admin-audit",
           href: "/admin/audit",
           label: "Audit",
@@ -1583,8 +1640,8 @@ export function shopStaffAllowsPath(pathname: string, manager = false): boolean 
 
 /**
  * The Operations pages a test operations login needs to run a test order end
- * to end, and nothing else: no money, legal and privacy, account deletion,
- * issue reports or shop administration. The API refuses the rest
+ * to end, plus the review-only partner desk and rider review, and nothing else: no money,
+ * legal and privacy, account deletion, issue reports or shop administration. The API refuses the rest
  * (`403 test_operations_forbidden`); this list keeps the rail and the address
  * bar from leading there.
  */
@@ -1599,8 +1656,13 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-colour-price-checks",
   "ops-dispatch",
   "ops-riders",
+  // The API reads and decides only test riders' cases for this login.
+  "ops-rider-reviews",
   "ops-hub",
   "ops-escalations",
+  // Review-only: the API lists only test organizations to this login and keeps
+  // every partnership and perk write with Super Admin.
+  "ops-partner-organizations",
 ]);
 
 export function navGroupsForRole(
@@ -1697,6 +1759,7 @@ export function contextTitleForPath(
   if (/^\/(ops|admin)\/product-setup\/templates\/new$/.test(pathname)) return "New template";
   if (/^\/(ops|admin)\/product-setup\/templates\/[^/]+/.test(pathname)) return "Product template";
   if (/^\/(ops|admin)\/product-setup\/shops\/[^/]+/.test(pathname)) return "Shop products";
+  if (/^\/(ops|admin)\/rider-reviews\/[^/]+/.test(pathname)) return "Rider";
   if (/^\/(ops|admin)\/quotes\/[^/]+/.test(pathname)) return "Quote request";
   if (/^\/(ops|admin)\/sample-batches\/[^/]+/.test(pathname)) return "Sample batch";
   if (pathname.startsWith("/admin/vouchers/")) return "Voucher campaign";
@@ -1707,6 +1770,9 @@ export function contextTitleForPath(
   if (/^\/(ops|admin)\/organizations\/[^/]+\/statement$/.test(pathname)) {
     return "Organization statement";
   }
+  if (pathname === "/admin/partner-organizations/standard-perk") return "Perk";
+  if (/^\/admin\/partner-organizations\/[^/]+\/perk$/.test(pathname)) return "Perk";
+  if (/^\/(ops|admin)\/partner-organizations\/[^/]+$/.test(pathname)) return "Partner";
   if (pathname.startsWith("/admin/orders/")) return "Order workspace";
   // One organization; its statement page below it has a title of its own.
   if (/^\/(ops|admin)\/organizations\/[^/]+\/?$/.test(pathname)) return "Organization";
