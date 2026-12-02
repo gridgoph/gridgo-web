@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -78,8 +78,10 @@ describe("/supplier/setup", () => {
 
   it("adds the sample photo to new listings as GRIDGO's last step", async () => {
     api.loadShopSignup.mockResolvedValue(shop("listing_photos"));
-    render(<SetupWizard />);
-    expect(await screen.findByRole("heading", { name: "Your shop is set up" })).toBeInTheDocument();
+    await act(async () => {
+      render(<SetupWizard />);
+    });
+    expect(screen.getByRole("heading", { name: "Your shop is set up" })).toBeInTheDocument();
     expect(api.addSamplePhotos).toHaveBeenCalledTimes(1);
   });
 

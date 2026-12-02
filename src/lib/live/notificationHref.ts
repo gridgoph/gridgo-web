@@ -39,6 +39,33 @@ export function notificationHref(role: Role, notification: Notification): string
     return null;
   }
 
+  // Rider document review (RIDER_ONBOARDING_API.md): every review-state
+  // change reaches Operations and Super Admin with the rider's case. Ahead of
+  // the sign-up rule, which matches any notice carrying an approval case.
+  if (isRiderReview(type) && (role === "super_admin" || role === "ops_admin")) {
+    const tree = role === "super_admin" ? "/admin" : "/ops";
+    return notification.approvalCaseId
+      ? `${tree}/rider-reviews/${encodeURIComponent(notification.approvalCaseId)}`
+      : `${tree}/rider-reviews`;
+  }
+
+  // Rider payouts (RIDER_PAYOUTS_API.md) open the Riders tab of the daily
+  // payouts desk, never the shop milestone payout page their order id would
+  // otherwise pick. Ahead of the general payout rule. A changed payout QR
+  // (`rider_payout_account_changed`) is a rider review notice, matched above.
+  if (type.startsWith("rider_payout") && (role === "super_admin" || role === "ops_admin")) {
+    const tree = role === "super_admin" ? "/admin" : "/ops";
+    const status = type === "rider_payout_paid" ? "&status=paid" : type === "rider_payout_failed" ? "&status=failed" : "";
+    return `${tree}/shop-money?tab=riders${status}`;
+  }
+
+  // Shop map visibility (SHOP_MAP_VISIBILITY_API.md): the notice names no
+  // shop, so it opens the shop list where every shop's switches show. Ahead
+  // of the sign-up rule: it carries the shop's approval case.
+  if (type === "shop_map_visibility_updated" && (role === "super_admin" || role === "ops_admin")) {
+    return role === "super_admin" ? "/admin/shop-hours" : "/ops/shop-hours";
+  }
+
   // Cash on delivery (CASH_ON_DELIVERY_API.md). Top-up notices name no
   // order; every other cash notice opens the incidents the desk decides.
   if (type.startsWith("cash_") && (role === "super_admin" || role === "ops_admin")) {
@@ -70,6 +97,14 @@ export function notificationHref(role: Role, notification: Notification): string
         ? `/supplier/catalogue/${encodeURIComponent(notification.catalogItemId)}`
         : "/supplier/catalogue";
     }
+    return null;
+  }
+
+  // Monthly Top Shop awards and sticker deliveries (SHOP_LEADERBOARDS_API.md).
+  // Shops get the award notice on their own account; staff open the sticker list.
+  if (type === "shop_top_award" || type === "shop_top_sticker_delivered") {
+    if (role === "super_admin") return "/admin/top-shop-stickers";
+    if (role === "ops_admin") return "/ops/top-shop-stickers";
     return null;
   }
 
@@ -361,6 +396,22 @@ export function notificationHref(role: Role, notification: Notification): string
   }
 
   return role === "supplier" ? "/supplier/jobs" : null;
+}
+
+const RIDER_REVIEW_TYPES = new Set([
+  "rider_under_review",
+  // Starter riding, staff reminders and a changed payout QR (gridgo-web#380).
+  "rider_starter",
+  "rider_documents_reminder",
+  "rider_payout_account_changed",
+  "rider_needs_reupload",
+  "rider_approved",
+  "rider_rejected",
+  "rider_suspended",
+]);
+
+function isRiderReview(type: string): boolean {
+  return RIDER_REVIEW_TYPES.has(type);
 }
 
 function isHub(type: string): boolean {

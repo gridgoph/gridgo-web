@@ -74,11 +74,13 @@ describe("ROLE_NAV", () => {
       "/ops/dispatch",
       "/ops/riders",
       "/ops/handoff-reminders",
+      "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
       "/ops/schedule",
       "/ops/shop-verification",
       "/ops/rankings",
+      "/ops/top-shop-stickers",
       "/ops/shop-hours",
       "/ops/shop-performance",
       "/ops/late-production",
@@ -121,6 +123,7 @@ describe("ROLE_NAV", () => {
       "/admin/survey-responses",
       "/admin/riders",
       "/admin/handoff-reminders",
+      "/admin/rider-reviews",
       "/admin/escalations",
       "/admin/hub",
       "/admin/zones",
@@ -134,6 +137,7 @@ describe("ROLE_NAV", () => {
       "/admin/play-testers",
       "/admin/early-access",
       "/admin/shop-hours",
+      "/admin/top-shop-stickers",
       "/admin/shop-performance",
       "/admin/late-production",
       "/admin/catalogue",
@@ -231,6 +235,7 @@ describe("ROLE_NAV", () => {
       "/admin/promotions",
       "/admin/quotes",
       "/admin/refunds",
+      "/admin/rider-reviews",
       "/admin/riders",
       "/admin/roles",
       "/admin/sample-batches",
@@ -245,6 +250,7 @@ describe("ROLE_NAV", () => {
       "/admin/supplier-invoices",
       "/admin/supplier-products",
       "/admin/survey-responses",
+      "/admin/top-shop-stickers",
       "/admin/tracker",
       "/admin/verification",
       "/admin/vouchers",
@@ -282,6 +288,7 @@ describe("ROLE_NAV", () => {
       "/ops/rankings",
       "/ops/recovery",
       "/ops/refunds",
+      "/ops/rider-reviews",
       "/ops/riders",
       "/ops/sample-batches",
       "/ops/schedule",
@@ -292,6 +299,7 @@ describe("ROLE_NAV", () => {
       "/ops/shop-performance",
       "/ops/shop-verification",
       "/ops/supplier-invoices",
+      "/ops/top-shop-stickers",
       "/ops/vouchers",
       "/supplier/capacity",
       "/supplier/catalogue",
@@ -396,6 +404,7 @@ describe("ROLE_NAV", () => {
         "/ops/dispatch",
         "/ops/riders",
         "/ops/handoff-reminders",
+        "/ops/rider-reviews",
         "/ops/escalations",
         "/ops/hub",
         "/ops/schedule",
@@ -403,6 +412,7 @@ describe("ROLE_NAV", () => {
       "ops-people": [
         "/ops/shop-verification",
         "/ops/rankings",
+        "/ops/top-shop-stickers",
         "/ops/shop-hours",
         "/ops/shop-performance",
         "/ops/late-production",
@@ -458,6 +468,7 @@ describe("ROLE_NAV", () => {
       "admin-field": [
         "/admin/riders",
         "/admin/handoff-reminders",
+        "/admin/rider-reviews",
         "/admin/escalations",
         "/admin/hub",
         "/admin/zones",
@@ -473,6 +484,7 @@ describe("ROLE_NAV", () => {
         "/admin/play-testers",
         "/admin/early-access",
         "/admin/shop-hours",
+        "/admin/top-shop-stickers",
         "/admin/shop-performance",
         "/admin/late-production",
       ],
@@ -653,7 +665,7 @@ describe("test operations rail", () => {
     (item) => item.href,
   );
 
-  it("keeps only the pages a test order runs through", () => {
+  it("keeps only the pages a test order runs through, plus the review-only partner desk, rider review and shop pages", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
@@ -665,27 +677,47 @@ describe("test operations rail", () => {
       "/ops/colour-price-checks",
       "/ops/dispatch",
       "/ops/riders",
+      "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
+      // Each shop's page, for its map visibility (gridgo-web#381).
+      "/ops/shop-hours",
+      "/ops/partner-organizations",
+      // Daily payouts, which opens on test riders' payouts only.
+      "/ops/shop-money",
     ]);
   });
 
-  it("drops Money, Legal & privacy, account deletion and issue reports", () => {
-    const labels = navGroupsForRole("ops_admin", { testOperations: true }).map(
-      (group) => group.label,
-    );
-    expect(labels).not.toContain("Money");
+  it("keeps only Daily payouts from Money, and drops Legal & privacy, account deletion and issue reports", () => {
+    const groups = navGroupsForRole("ops_admin", { testOperations: true });
+    const labels = groups.map((group) => group.label);
     expect(labels).not.toContain("Legal & privacy");
+    const money = groups.find((group) => group.label === "Money");
+    expect(money?.items.map((item) => item.href)).toEqual(["/ops/shop-money"]);
     for (const hidden of [
       "/ops/account-deletion",
       "/ops/issue-reports",
       "/ops/payouts",
       "/ops/refunds",
+      "/ops/cash",
+      "/ops/supplier-invoices",
       "/ops/privacy-requests",
       "/ops/settings",
     ]) {
       expect(hrefs).not.toContain(hidden);
     }
+  });
+
+  it("shows Daily payouts without the shops count the API refuses this login", () => {
+    const testItem = navForRole("ops_admin", { testOperations: true }).find(
+      (item) => item.id === "ops-shop-money",
+    );
+    expect(testItem?.count).toBeUndefined();
+    expect(testOperationsAllowsPath("/ops/shop-money")).toBe(true);
+    // Ordinary Operations keeps the count.
+    expect(ROLE_NAV.ops_admin.find((item) => item.id === "ops-shop-money")?.count).toBe(
+      "shop-money-open",
+    );
   });
 
   it("changes nothing for ordinary Operations or another role", () => {
@@ -704,6 +736,17 @@ describe("test operations rail", () => {
     expect(testOperationsAllowsPath("/ops/audit")).toBe(false);
     expect(testOperationsAllowsPath("/ops/issue-reports")).toBe(false);
     expect(testOperationsAllowsPath("/ops/organizations/usr_1")).toBe(false);
+  });
+
+  it("opens the review-only partner desk and keeps the other guards", () => {
+    expect(testOperationsAllowsPath("/ops/partner-organizations")).toBe(true);
+    expect(testOperationsAllowsPath("/ops/partner-organizations/usr_1")).toBe(true);
+    expect(
+      navForRole("ops_admin", { testOperations: true }).map((item) => item.href),
+    ).toContain("/ops/partner-organizations");
+    expect(testOperationsAllowsPath("/ops/play-testers")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/organizations")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/founding-testers")).toBe(false);
   });
 });
 
@@ -731,6 +774,28 @@ describe("rider handoff reminders", () => {
         item.href.includes("handoff"),
       ),
     ).toBe(false);
+    expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
+  });
+});
+
+describe("rider review", () => {
+  it("sits after Handoff reminders for Operations and Super Admin, and titles one rider", () => {
+    for (const [role, tree] of [["ops_admin", "ops"], ["super_admin", "admin"]] as const) {
+      const hrefs = navForRole(role).map((item) => item.href);
+      expect(hrefs[hrefs.indexOf(`/${tree}/handoff-reminders`) + 1]).toBe(`/${tree}/rider-reviews`);
+      expect(contextTitleForPath(`/${tree}/rider-reviews`, role)).toBe("Rider review");
+      expect(contextTitleForPath(`/${tree}/rider-reviews/apc_1`, role)).toBe("Rider");
+    }
+    expect(navForRole("supplier").some((item) => item.href.includes("rider-reviews"))).toBe(false);
+  });
+
+  it("opens the queue and a rider's page to a test operations login, which the API fences to test riders", () => {
+    expect(testOperationsAllowsPath("/ops/rider-reviews")).toBe(true);
+    expect(testOperationsAllowsPath("/ops/rider-reviews/apc_1")).toBe(true);
+    const field = navGroupsForRole("ops_admin", { testOperations: true }).find((group) =>
+      group.items.some((item) => item.href === "/ops/riders"),
+    );
+    expect(field?.items.map((item) => item.href)).toContain("/ops/rider-reviews");
     expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
   });
 });

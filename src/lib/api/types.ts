@@ -29,6 +29,8 @@ export type ApprovalCaseSummary = {
 
 export type ApprovalCaseQueueItem = ApprovalCaseSummary & {
   applicant: PortalIdentity | null;
+  /** Rider cases only (RIDER_ONBOARDING_API.md). */
+  riderVerification?: RiderVerification | null;
   decidedBy?: string | null;
   /** Display name of whoever made the last decision (reinstate API; optional). */
   decidedByName?: string | null;
@@ -157,6 +159,146 @@ export type ApprovalCaseDetail = {
   suspendedServiceLines?: SuspendedServiceLine[];
   /** Organization cases: the account and its dated officer history. */
   organization?: OrganizationAccount | null;
+  /** Rider cases: vehicle, plate and license number. */
+  riderProfile?: (RiderProfile & { updatedAt?: string | null }) | null;
+  /** Rider cases: the current document in each slot. Operations and Super Admin only. */
+  riderDocuments?: RiderDocument[];
+  /** Rider cases: the review status the rider app shows. */
+  riderVerification?: RiderVerification | null;
+  /** Rider cases: where the rider is paid. Null until the rider saves one. */
+  riderPayoutAccount?: RiderPayoutAccount | null;
+  /** Rider cases: the dashboard status (RIDER_ONBOARDING_API.md). Absent on an older API. */
+  documentStatus?: RiderDocumentStatus;
+  /** Rider cases: every item still to upload or type, in the API's order. */
+  missingDocuments?: string[];
+  /** Rider cases: whether the API would approve now. */
+  canApprove?: boolean;
+  /** Rider cases: Starter progress. */
+  starter?: RiderStarter | null;
+};
+
+/**
+ * The rider's status on the dashboard (`documentStatus` on `GET /users?role=rider`
+ * and the rider's case). Only `waiting_for_review` waits on Operations.
+ */
+export type RiderDocumentStatus =
+  | "needs_documents"
+  | "starter"
+  | "waiting_for_review"
+  | "reupload_requested"
+  | "approved"
+  | "suspended"
+  | "rejected";
+
+/** A Starter rider's limited jobs before full approval. */
+export type RiderStarter = {
+  startedAt: string | null;
+  active: boolean;
+  jobsUsed: number;
+  jobsLimit: number;
+  /** Null after full approval. */
+  jobsRemaining: number | null;
+  maxOrderTotalMinor: number;
+  missing: string[];
+};
+
+/** The rider's private receiving account, as Operations reads it. */
+export type RiderPayoutAccount = {
+  accountName: string;
+  holder: "mine" | "family" | "other" | string;
+  version: number;
+  updatedAt: string;
+  qr: {
+    fileId: string;
+    originalFilename: string | null;
+    detectedContentType: string | null;
+    size: number | null;
+    readyAt: string | null;
+  } | null;
+  consent?: { accepted: boolean; wording: string; at: string } | null;
+};
+
+/** A `GET /users?role=rider` row: the rider, their case and their status. */
+export type RiderListUser = User & {
+  approvalCaseId?: string | null;
+  documentStatus?: RiderDocumentStatus;
+  starter?: RiderStarter | null;
+};
+
+/** `GET /users?role=rider`: every rider, with counts over the whole list. */
+export type RiderList = {
+  users: RiderListUser[];
+  documentStatusCounts: Partial<Record<RiderDocumentStatus, number>> | null;
+};
+
+/**
+ * One rider document slot (gridgo-api docs/RIDER_ONBOARDING_API.md).
+ * `selfie` is a legacy optional slot and never stands in for a required one.
+ */
+export type RiderDocumentKind =
+  | "drivers_license"
+  | "drivers_license_back"
+  | "plate_photo"
+  | "or_cr"
+  | "motorcycle_photo"
+  | "resume"
+  | "selfie";
+
+/** The current file in one rider document slot, as Operations reads it. */
+export type RiderDocument = {
+  id: string;
+  kind: RiderDocumentKind | string;
+  fileId: string;
+  /** License front only. Manila `YYYY-MM-DD`. */
+  expiresOn: string | null;
+  /** Motorcycle photo only. */
+  description: string | null;
+  /** Set while Operations has asked for this document again. */
+  reuploadReason: string | null;
+  uploadedAt: string;
+  /** `null` when the file is not ready (or no longer the rider's own). */
+  file: StoredFile | null;
+};
+
+export type RiderVerificationStatus =
+  | "intake"
+  | "under_review"
+  | "needs_reupload"
+  | "approved"
+  | "rejected"
+  | "suspended";
+
+export type RiderVerification = {
+  status: RiderVerificationStatus;
+  requiredDocuments: string[];
+  consentVersion: number;
+  consentWording: string;
+  /** Null until the rider sends the application. */
+  consent: { acceptedAt: string; version: number; wording: string } | null;
+};
+
+/** `POST /approval-cases/:id/needs-reupload`, one reason per document. */
+export type RiderReuploadRequest = {
+  expectedVersion: number;
+  requestId: string;
+  documents: { kind: RiderDocumentKind; reason: string }[];
+};
+
+/**
+ * `GET /ops/riders/:userId/commission-free` (RIDER_COMMISSION_FREE_API.md).
+ * Read-only: there is no write. Both dates are null before the first delivery.
+ */
+export type RiderCommissionFree = {
+  enabled: boolean;
+  state: "before_first_delivery" | "active" | "ended";
+  /** Manila calendar date of the first completed delivery. */
+  commissionFreeStartDate: string | null;
+  /** ISO instant: the end of the seventh Manila day. */
+  commissionFreeEndDate: string | null;
+  timeZone: string;
+  totalDays: number;
+  day: number;
+  riderCommissionBps: number;
 };
 
 /** `POST /approval-cases/:id/<decision>` answers with the fresh detail. */
@@ -2222,6 +2364,42 @@ export type ScheduleClosure = { startDay: string; endDay: string };
 export type ShopHoursExtension = { day: string; opensMinute: number; closesMinute: number };
 
 /** A shop's hours as the screens read them. */
+/** One shop's discovery switches (gridgo-api docs/SHOP_MAP_VISIBILITY_API.md). */
+export type ShopMapVisibility = {
+  clients: boolean;
+  shops: boolean;
+  riders: boolean;
+  version: number;
+};
+
+export type ShopMapAudience = "clients" | "shops" | "riders";
+
+/** One logged change to a shop's switches, newest first. */
+export type ShopMapVisibilityChange = {
+  id: string;
+  at: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: string | null;
+  reason: string | null;
+  before: ShopMapVisibility;
+  after: ShopMapVisibility;
+};
+
+/** `GET /ops/shops/:supplierId/map-visibility` and the PATCH answer. */
+export type ShopMapVisibilityDetail = {
+  supplierId: string;
+  mapVisibility: ShopMapVisibility;
+  history: ShopMapVisibilityChange[];
+};
+
+/** `GET /ops/shops/map-visibility` rows. */
+export type ShopMapVisibilityRow = {
+  supplierId: string;
+  shopName: string | null;
+  mapVisibility: ShopMapVisibility;
+};
+
 export type ShopHours = {
   /** Shared with `/me/supplier-profile`; a stale one is `409 supplier_profile_stale`. */
   version: number;
@@ -2666,6 +2844,12 @@ export type PlatformSettings = {
     manualQrReviewMinutes: number;
     manualQrReviewOpens: string;
     manualQrReviewCloses: string;
+    /** Shops offered an order per round before the client is asked (1–20). Absent on an older API. */
+    shopsPerRound?: number;
+    /** How long Nearby keeps being tried, whole minutes (1–60). Absent on an older API. */
+    keepTryingNearbyMinutes?: number;
+    /** True rounds a total up to ₱0.50; false up to the centavo. Absent on an older API. */
+    roundTotalUpTo50Centavos?: boolean;
   };
   /**
    * Local shop ranking and the monthly Top Shop count (SHOP_LEADERBOARDS_API.md).
@@ -2676,6 +2860,8 @@ export type PlatformSettings = {
     minimumOrders: number;
     radiusKm: number;
     monthlyTopCount: number;
+    /** Reviews a shop needs before its stars show (1–10,000). Absent on an older API. */
+    minimumReviewsForStars?: number;
   };
   /** Light colour on an Express page, in basis points. Absent on an older API. */
   expressLightColourMaxBps?: number;
@@ -2686,6 +2872,12 @@ export type PlatformSettings = {
    * Absent on an API from before supplier verification settings.
    */
   supplierVerification?: { payoutCapMinor: number; windowDays: number };
+  /** Least an Express delivery's printing may total, minor units. Pickup has none. */
+  expressDeliveryMinimumMinor?: number;
+  /** The payment gateway's name on the client's QR card ("Powered by …"). */
+  paymentGatewayDisplayName?: string;
+  /** Hours after pickup that the client–shop order chat stays open (1–168). */
+  orderChatCloseAfterPickupHours?: number;
 };
 
 export type UpdateSettingsInput = {
@@ -2763,6 +2955,7 @@ export type UpdateSettingsInput = {
     minimumOrders?: number;
     radiusKm?: number;
     monthlyTopCount?: number;
+    minimumReviewsForStars?: number;
   };
   /** Super Admin. Basis points 0–10,000. */
   expressLightColourMaxBps?: number;
@@ -2770,6 +2963,12 @@ export type UpdateSettingsInput = {
   shopTeamJoinQrRefreshSeconds?: number;
   /** Super Admin. Both fields; the stored object is replaced. */
   supplierVerification?: NonNullable<PlatformSettings["supplierVerification"]>;
+  /** Super Admin. Whole minor units, 0 or more. */
+  expressDeliveryMinimumMinor?: number;
+  /** Super Admin. 1–80 characters, no leading or trailing space. */
+  paymentGatewayDisplayName?: string;
+  /** Super Admin. Whole hours 1–168. */
+  orderChatCloseAfterPickupHours?: number;
   reason?: string;
 };
 
@@ -5434,6 +5633,88 @@ export type SampleBatch = {
 };
 
 // ---------------------------------------------------------------------------
+// Rider payouts (gridgo-api#509, docs/RIDER_PAYOUTS_API.md)
+// ---------------------------------------------------------------------------
+
+export type RiderPayoutStatus = "pending" | "paid" | "failed";
+
+/** Whose wallet the rider's payout QR belongs to, as the rider said when adding it. */
+export type RiderPayoutHolder = "mine" | "family" | "other";
+
+/** One delivery inside a rider payout. `onHold` is a rider-fault dispute still open. */
+export type RiderPayoutOrder = {
+  orderId: string;
+  completedAt: string;
+  amountMinor: number;
+  commissionFree: boolean;
+  onHold: boolean;
+};
+
+/**
+ * One rider's payout for one Manila day, as Operations reads it. The QR, the
+ * account name and the staff fields are private to Operations and Super Admin.
+ */
+export type RiderPayout = {
+  id: string;
+  status: RiderPayoutStatus;
+  /** Manila `YYYY-MM-DD` of the run. */
+  date: string;
+  cutoffAt: string;
+  createdAt: string;
+  /** A review (tester) payout: decisions must send `simulated: true`. */
+  simulated: boolean;
+  rider: { id: string; name: string | null };
+  deliveryCount: number;
+  amountMinor: number;
+  orders: RiderPayoutOrder[];
+  /** Frozen when the payout was prepared; `null` when the rider had no usable QR. */
+  payoutAccount: {
+    accountName: string | null;
+    holder: RiderPayoutHolder | string | null;
+    version: number | null;
+    qr: {
+      fileId: string;
+      originalFilename: string | null;
+      detectedContentType: string | null;
+      size: number | null;
+      readyAt: string | null;
+    } | null;
+  } | null;
+  /** Non-null on a pending payout that cannot be paid yet. */
+  blockedReason: "rider_dispute_open" | "rider_payout_order_removed" | "missing_payout_qr" | string | null;
+  paidAt: string | null;
+  reference: string | null;
+  receiptFileId: string | null;
+  failedAt: string | null;
+  /** `missing_payout_qr` (no usable QR at the run) or `transfer_failed` (staff recorded it). */
+  failureCode: "missing_payout_qr" | "transfer_failed" | string | null;
+  /** What the rider reads. */
+  failureMessage: string | null;
+  /** The staff note on a recorded failure. */
+  failureReason: string | null;
+  decidedBy: string | null;
+};
+
+export type RiderPayoutList = {
+  payouts: RiderPayout[];
+  nextOffset: number | null;
+  /** Today's Manila date and cutoff, and when the next run is due. */
+  date: string;
+  cutoffAt: string;
+  payoutTime: string;
+  timeZone: string;
+  nextCutoffAt: string;
+};
+
+export type RiderPayoutRun = {
+  date: string;
+  cutoffAt: string;
+  createdAt: string;
+  payoutCount: number;
+  simulated: boolean;
+};
+
+// ---------------------------------------------------------------------------
 // Shop money (gridgo-api#416, docs/SHOP_MONEY_API.md)
 // ---------------------------------------------------------------------------
 
@@ -5451,6 +5732,20 @@ export type ShopMoneySettings = {
   extraBusinessDates: string[];
   /** Immutable launch boundary for the launch-week bonus. */
   launchedAt: string | null;
+  /**
+   * Express shop rules carried in the same object (gridgo-api#472). Absent
+   * on an older API. The weekly netting and overdue-pause switches ride here
+   * too; the Express settings page never sends them.
+   */
+  acceptanceSeconds?: number;
+  demandAlertsPerDay?: number;
+  missedJobLimit?: number;
+  /** 0 Sunday … 6 Saturday, Manila. */
+  weeklyDueWeekday?: number;
+  /** "HH:MM", Manila. */
+  weeklyDueTime?: string;
+  weeklyNettingEnabled?: boolean;
+  overduePauseEnabled?: boolean;
 };
 
 /**

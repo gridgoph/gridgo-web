@@ -202,6 +202,19 @@ describe("notificationHref", () => {
     }
   });
 
+  it("opens rider payout notices on the Riders tab, never the shop payout page", () => {
+    const cases: [string, string][] = [
+      ["rider_payout_ready", "?tab=riders"],
+      ["rider_payout_paid", "?tab=riders&status=paid"],
+      ["rider_payout_failed", "?tab=riders&status=failed"],
+    ];
+    for (const [type, query] of cases) {
+      const row = note({ type, orderId: "ord_9" });
+      expect(notificationHref("ops_admin", row)).toBe(`/ops/shop-money${query}`);
+      expect(notificationHref("super_admin", row)).toBe(`/admin/shop-money${query}`);
+    }
+  });
+
   it("lands payout releases on the Operations payout desk", () => {
     const row = note({ type: "ops_payout_released", orderId: "ord_9" });
     expect(notificationHref("ops_admin", row)).toBe("/ops/payouts/ord_9");
@@ -286,6 +299,15 @@ describe("notificationHref", () => {
     expect(notificationHref("client", row)).toBeNull();
     expect(notificationHref("supplier", row)).toBeNull();
     expect(notificationHref("rider", row)).toBeNull();
+  });
+
+  it("opens Top Shop awards and sticker deliveries on the sticker list", () => {
+    for (const type of ["shop_top_award", "shop_top_sticker_delivered"]) {
+      const row = note({ type });
+      expect(notificationHref("ops_admin", row)).toBe("/ops/top-shop-stickers");
+      expect(notificationHref("super_admin", row)).toBe("/admin/top-shop-stickers");
+      expect(notificationHref("supplier", row)).toBeNull();
+    }
   });
 
   it("opens early access sign-ups and grants in that role's tree", () => {
@@ -446,4 +468,34 @@ it("opens tester reward and invite notices on their tab in each staff tree", () 
   expect(notificationHref("ops_admin", note({ type: "tester_invite_joined" }))).toBe(
     "/ops/founding-testers?tab=invites",
   );
+});
+
+it("opens a rider's review screen in the reader's own tree", () => {
+  for (const type of [
+    "rider_under_review",
+    "rider_needs_reupload",
+    "rider_approved",
+    // Starter riding, a staff reminder and a changed payout QR (gridgo-web#380).
+    "rider_starter",
+    "rider_documents_reminder",
+    "rider_payout_account_changed",
+  ]) {
+    expect(notificationHref("ops_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
+      "/ops/rider-reviews/apc_1",
+    );
+    expect(notificationHref("super_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
+      "/admin/rider-reviews/apc_1",
+    );
+    expect(notificationHref("super_admin", note({ type }))).toBe("/admin/rider-reviews");
+    expect(String(notificationHref("supplier", note({ type, approvalCaseId: "apc_1" })))).not.toMatch(
+      /rider-reviews/,
+    );
+  }
+});
+
+it("opens the shop list for a map visibility change, never the sign-up queue", () => {
+  const notice = note({ type: "shop_map_visibility_updated", approvalCaseId: "apc_shop" });
+  expect(notificationHref("ops_admin", notice)).toBe("/ops/shop-hours");
+  expect(notificationHref("super_admin", notice)).toBe("/admin/shop-hours");
+  expect(String(notificationHref("supplier", notice))).not.toMatch(/shop-hours/);
 });
