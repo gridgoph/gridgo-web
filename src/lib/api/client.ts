@@ -130,7 +130,12 @@ import type {
   ApprovalDecisionAction,
   ApprovalDecisionResult,
   RiderCommissionFree,
+  RiderList,
+  RiderListUser,
   RiderReuploadRequest,
+  ShopMapAudience,
+  ShopMapVisibilityDetail,
+  ShopMapVisibilityRow,
   User,
   VerificationStatus,
   Zone,
@@ -1612,6 +1617,38 @@ export async function setShopTemporarilyClosed(
 }
 
 // ---------------------------------------------------------------------------
+// Shop map visibility (gridgo-api docs/SHOP_MAP_VISIBILITY_API.md)
+// ---------------------------------------------------------------------------
+
+/** Ops / Super Admin. Every shop's Clients, Other shops and Riders switches. */
+export async function listShopMapVisibility(): Promise<ShopMapVisibilityRow[]> {
+  const result = await request<{ shops?: ShopMapVisibilityRow[] }>("/ops/shops/map-visibility");
+  return result.shops ?? [];
+}
+
+/** Ops / Super Admin. One shop's switches and its latest 100 changes, newest first. */
+export async function getShopMapVisibility(supplierId: string): Promise<ShopMapVisibilityDetail> {
+  return request<ShopMapVisibilityDetail>(
+    `/ops/shops/${encodeURIComponent(supplierId)}/map-visibility`,
+  );
+}
+
+/**
+ * Ops / Super Admin. Send only the switches that change, with the current
+ * version (`409 shop_map_visibility_stale` when someone else saved first) and
+ * an optional reason of up to 2,000 characters kept in the shop's history.
+ */
+export async function updateShopMapVisibility(
+  supplierId: string,
+  input: { expectedVersion: number; reason?: string } & Partial<Record<ShopMapAudience, boolean>>,
+): Promise<ShopMapVisibilityDetail> {
+  return request<ShopMapVisibilityDetail>(
+    `/ops/shops/${encodeURIComponent(supplierId)}/map-visibility`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Late-production penalties (gridgo-api docs/PRODUCTION_PENALTIES_API.md)
 // ---------------------------------------------------------------------------
 
@@ -2126,6 +2163,19 @@ export async function listUsers(
   return result.users;
 }
 
+/**
+ * Ops / Super Admin: every rider with their dashboard status, their case id
+ * for the review link and Starter progress. `documentStatusCounts` covers the
+ * whole list; an older API sends none.
+ */
+export async function listRiders(): Promise<RiderList> {
+  const result = await request<{
+    users: RiderListUser[];
+    documentStatusCounts?: RiderList["documentStatusCounts"];
+  }>(`/users?role=rider`);
+  return { users: result.users ?? [], documentStatusCounts: result.documentStatusCounts ?? null };
+}
+
 export async function getUser(userId: string): Promise<User> {
   const result = await request<{ user: User }>(`/users/${userId}`);
   return result.user;
@@ -2283,6 +2333,22 @@ export async function requestRiderReupload(
 ): Promise<ApprovalCaseDetail & { replayed?: boolean }> {
   return request<ApprovalCaseDetail & { replayed?: boolean }>(
     `/approval-cases/${encodeURIComponent(caseId)}/needs-reupload`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+/**
+ * Operations / Super Admin: send the rider "Please upload your documents in
+ * the GRIDGO Rider app." An exact retry with the same `requestId` sends
+ * nothing more (`replayed: true`); `409 rider_reminder_not_available` when
+ * nothing is left to upload or staff owe the next step.
+ */
+export async function remindRider(
+  caseId: string,
+  input: { requestId: string },
+): Promise<{ ok: boolean; replayed: boolean }> {
+  return request<{ ok: boolean; replayed: boolean }>(
+    `/approval-cases/${encodeURIComponent(caseId)}/remind`,
     { method: "POST", body: JSON.stringify(input) },
   );
 }
