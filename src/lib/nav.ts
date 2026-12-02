@@ -40,6 +40,7 @@ export type NavIconKey =
   | "rider-reviews"
   | "handoff-reminders"
   | "rankings"
+  | "stickers"
   | "lapses"
   | "performance"
   | "escalations"
@@ -670,6 +671,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          id: "ops-top-shop-stickers",
+          href: "/ops/top-shop-stickers",
+          label: "Top Shop stickers",
+          title: "Top Shop stickers",
+          icon: "stickers",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "ops-shop-hours",
           href: "/ops/shop-hours",
           label: "Shop hours",
@@ -1207,6 +1217,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Shop hours",
           title: "Shop hours",
           icon: "shop-hours",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          id: "admin-top-shop-stickers",
+          href: "/admin/top-shop-stickers",
+          label: "Top Shop stickers",
+          title: "Top Shop stickers",
+          icon: "stickers",
           ready: true,
           placeholderBody: "",
         },
