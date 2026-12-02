@@ -63,17 +63,23 @@ import {
   decideApprovalCase,
   getApprovalCase,
   listApprovalCases,
+  listRiders,
   listUsers,
   setUserVerification,
 } from "@/lib/api/client";
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
 import { supplierContactName } from "@/lib/supplier-profile";
-import { isAwaitingSignupReview } from "@/components/approvals/signup-queue";
+import {
+  isAwaitingSignupReview,
+  isRiderStillSending,
+} from "@/components/approvals/signup-queue";
+import { presentRiderDocumentStatus, riderReviewHref, typedPlateNumber } from "@/lib/rider-review";
 import type {
   ApprovalCaseDetail,
   ApprovalCaseQueue,
   ApprovalCaseSummary,
   ApprovalDecisionAction,
+  RiderListUser,
   Taxonomy,
   User,
 } from "@/lib/api/types";
@@ -102,7 +108,8 @@ type Props = {
 };
 
 type Loaded = {
-  people: User[];
+  /** Shops and riders; rider rows carry their dashboard status and case id. */
+  people: RiderListUser[];
   business: ApprovalCaseDetail[];
   suspended: SuspendedAccount[];
   categoryNames: Record<string, string>;
@@ -156,7 +163,9 @@ export function SignupApprovals({ intro, view: controlledView, onViewChange }: P
         const [suppliers, riders, taxonomy, suspendedCases, ...businessPages] =
           await Promise.all([
             listUsers("supplier"),
-            listUsers("rider"),
+            listRiders().then((list) =>
+              list.users.map((rider) => ({ ...rider, role: rider.role ?? "rider" })),
+            ),
             getTaxonomy().catch(() => null as Taxonomy | null),
             // Every kind at once: supplier and rider suspensions carry their
             // reason, time and decider here, and only a case can restore lines.
@@ -218,7 +227,7 @@ export function SignupApprovals({ intro, view: controlledView, onViewChange }: P
     void load();
   }, [load]);
 
-  const { waiting, decided, waitingBusiness, decidedBusiness } = useMemo(() => {
+  const { waiting, sending, decided, waitingBusiness, decidedBusiness } = useMemo(() => {
     const people = [...(data?.people ?? [])].sort((a, b) => {
       const rank =
         (ORDER[a.verificationStatus ?? "unverified"] ?? 9) -
@@ -233,6 +242,7 @@ export function SignupApprovals({ intro, view: controlledView, onViewChange }: P
     );
     return {
       waiting: people.filter(isAwaitingSignupReview),
+      sending: people.filter(isRiderStillSending),
       decided: people.filter(
         (u) => u.verificationStatus === "approved" || u.verificationStatus === "rejected",
       ),
@@ -423,6 +433,34 @@ export function SignupApprovals({ intro, view: controlledView, onViewChange }: P
         </section>
       ) : null}
 
+      {show("waiting") && sending.length ? (
+        <section aria-labelledby="sending-heading" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="sending-heading" className="text-h3 text-text-primary m-0">
+              Riders still sending documents ({sending.length})
+            </h2>
+            <p className="text-body text-text-secondary m-0 max-w-prose">
+              Not waiting on GRIDGO yet. Each moves up to Waiting for a decision once every
+              document is in and the rider sends it for review.
+            </p>
+          </div>
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {sending.map((person) => (
+              <ApplicantCard
+                key={person.id}
+                person={person}
+                categoryNames={data?.categoryNames ?? {}}
+                onAction={(action) => {
+                  setActionError(null);
+                  setReason("");
+                  setConfirm({ kind: "member", user: person, action });
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {show("suspended") && (suspended.length || view === "suspended") ? (
         <section aria-labelledby="suspended-heading" className="flex flex-col gap-3">
           <h2 id="suspended-heading" className="text-h3 text-text-primary m-0">
@@ -597,12 +635,18 @@ function ApplicantCard({
   categoryNames,
   onAction,
 }: {
-  person: User;
+  person: RiderListUser;
   categoryNames: Record<string, string>;
   onAction: (action: VerificationAction) => void;
 }) {
-  const status = presentVerification(person.verificationStatus);
   const rider = person.role === "rider";
+  // A rider shows their real document status (gridgo-web#380), never a bare
+  // "pending" that reads as waiting on GRIDGO.
+  const status =
+    rider && person.documentStatus
+      ? presentRiderDocumentStatus(person.documentStatus, person.starter)
+      : presentVerification(person.verificationStatus);
+  const reviewHref = rider ? riderReviewHref("admin", person) : null;
   // A waiting rider is approved document by document on Rider review, where
   // the same API gates apply (issue report 3D146B7C).
   const actions = verificationActions(person.verificationStatus).filter(
@@ -630,7 +674,7 @@ function ApplicantCard({
         {person.riderProfile?.vehicleType ? (
           <Detail
             label="Vehicle"
-            value={[person.riderProfile.vehicleType, person.riderProfile.plateNumber]
+            value={[person.riderProfile.vehicleType, typedPlateNumber(person.riderProfile.plateNumber)]
               .filter(Boolean)
               .join(" · ")}
           />
@@ -667,14 +711,15 @@ function ApplicantCard({
 
       {actions.length || rider ? (
         <div className="flex flex-wrap gap-2 border-t border-outline-subtle pt-3">
-          {rider ? (
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={<Link href="/admin/rider-reviews" />}
-            >
+          {rider && reviewHref ? (
+            <Button variant="secondary" nativeButton={false} render={<Link href={reviewHref} />}>
               <FileSearch className="size-4" aria-hidden />
               Review documents
+            </Button>
+          ) : rider ? (
+            <Button variant="secondary" disabled>
+              <FileSearch className="size-4" aria-hidden />
+              No application yet
             </Button>
           ) : null}
           {actions.map((action) => (

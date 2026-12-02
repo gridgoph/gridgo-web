@@ -128,6 +128,10 @@ const { ordersRef, listOrdersMock, countMocks } = vi.hoisted(() => {
         approvalCases: [] as unknown[],
         nextCursor: null,
       })),
+      listRiders: vi.fn(async () => ({
+        users: [] as Array<Record<string, unknown>>,
+        documentStatusCounts: null as Record<string, number> | null,
+      })),
       listCatalogReviews: vi.fn(async () => ({
         items: [] as Array<{ id: string }>,
         nextCursor: null,
@@ -176,6 +180,7 @@ vi.mock("@/lib/api/client", () => ({
   listOrders: listOrdersMock,
   listUsers: countMocks.listUsers,
   listApprovalCases: countMocks.listApprovalCases,
+  listRiders: countMocks.listRiders,
   listCatalogReviews: countMocks.listCatalogReviews,
   listProductTypeRequests: countMocks.listProductTypeRequests,
   listEscalations: countMocks.listEscalations,
@@ -1092,33 +1097,67 @@ describe("AppShell chrome", () => {
       ).toHaveAttribute("href", "/ops/listing-reviews");
     });
 
-    it("counts riders waiting for review on the Rider review row", async () => {
-      countMocks.listApprovalCases.mockImplementation(async () => ({
-        approvalCases: [
-          { id: "apc_1", status: "pending", riderVerification: { status: "under_review" } },
-          { id: "apc_2", status: "pending", riderVerification: { status: "needs_reupload" } },
-        ] as unknown[],
-        nextCursor: null,
+    it("counts only riders waiting for review on the Rider review row", async () => {
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [
+          { id: "r1", role: "rider", documentStatus: "waiting_for_review" },
+          { id: "r2", role: "rider", documentStatus: "needs_documents" },
+          { id: "r3", role: "rider", documentStatus: "starter" },
+          { id: "r4", role: "rider", documentStatus: "reupload_requested" },
+        ],
+        documentStatusCounts: null,
       }));
       renderShell("/ops/rider-reviews");
       expect(
         await screen.findByRole("link", { name: "Rider review, 1 rider to review" }),
       ).toHaveAttribute("href", "/ops/rider-reviews");
-      countMocks.listApprovalCases.mockImplementation(async () => ({
-        approvalCases: [] as unknown[],
-        nextCursor: null,
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [],
+        documentStatusCounts: null,
       }));
     });
 
-    it("reads only rider cases for Operations but keeps the Super Admin count", async () => {
+    it("takes the Waiting count over the whole rider list from the API", async () => {
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [{ id: "r1", role: "rider", documentStatus: "waiting_for_review" }],
+        documentStatusCounts: { waiting_for_review: 3, needs_documents: 40 },
+      }));
+      renderShell("/ops/rider-reviews");
+      expect(
+        await screen.findByRole("link", { name: "Rider review, 3 riders to review" }),
+      ).toBeInTheDocument();
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [],
+        documentStatusCounts: null,
+      }));
+    });
+
+    it("leaves riders who still owe documents out of the Super Admin sign-up count", async () => {
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [
+          { id: "r1", role: "rider", verificationStatus: "pending", documentStatus: "waiting_for_review" },
+          { id: "r2", role: "rider", verificationStatus: "pending", documentStatus: "needs_documents" },
+          { id: "r3", role: "rider", verificationStatus: "pending", documentStatus: "starter" },
+        ],
+        documentStatusCounts: null,
+      }));
+      countMocks.listUsers.mockImplementation(async (role?: string) =>
+        role === "supplier" ? [{ id: "s1", role: "supplier", verificationStatus: "pending" }] : [],
+      );
+      renderShell("/admin/verification");
+      // One shop and one rider wait; the two riders still sending documents do not.
+      expect(await screen.findByRole("link", { name: /^Accreditation, 2 / })).toBeInTheDocument();
+      countMocks.listRiders.mockImplementation(async () => ({ users: [], documentStatusCounts: null }));
+      countMocks.listUsers.mockImplementation(async () => []);
+    });
+
+    it("reads rider counts from the rider list, never sign-up cases, for Operations", async () => {
       countMocks.listApprovalCases.mockClear();
       renderShell("/ops/service-lines");
       await vi.waitFor(() => expect(listOrdersMock).toHaveBeenCalled());
-      // Operations may read rider cases only (RIDER_ONBOARDING_API.md); every
-      // other sign-up stays Super Admin's.
-      for (const call of countMocks.listApprovalCases.mock.calls as unknown[][]) {
-        expect(call[0]).toEqual({ kind: "rider", status: "pending" });
-      }
+      await vi.waitFor(() => expect(countMocks.listRiders).toHaveBeenCalled());
+      // Operations reads no other sign-up cases; they stay Super Admin's.
+      expect(countMocks.listApprovalCases).not.toHaveBeenCalled();
       cleanup();
       renderShell("/admin/verification");
       await vi.waitFor(() => expect(countMocks.listApprovalCases).toHaveBeenCalled());

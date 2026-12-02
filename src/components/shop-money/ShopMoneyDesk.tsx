@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonCards } from "@/components/ui/loading";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RiderPayoutsDesk } from "@/components/rider-payouts/RiderPayoutsDesk";
 import { ShopMoneyPanel } from "@/components/shop-money/ShopMoneyPanel";
 import { getShopMoneyDesk, listUsers, requestShopMoneyRun } from "@/lib/api/client";
 import type { ShopMoneyDesk as Desk, ShopMoneyRun, ShopMoneyShopRow, ShopMoneyTransfer } from "@/lib/api/types";
@@ -39,6 +40,14 @@ import {
   type RunRow,
 } from "@/lib/shop-money";
 
+const PAYEES = [
+  { id: "shops", label: "Shops" },
+  { id: "riders", label: "Riders" },
+] as const;
+type Payee = (typeof PAYEES)[number]["id"];
+const PAYEE_TAB_CLASS =
+  "h-11 flex-none rounded-none px-1 text-text-muted data-active:text-text-primary data-active:[font-family:var(--font-bold)] group-data-horizontal/tabs:after:bottom-[-1px] group-data-horizontal/tabs:after:h-[3px]";
+
 const VIEWS = [
   { id: "run", label: "Daily run" },
   { id: "transfers", label: "Transfers" },
@@ -55,14 +64,46 @@ type DeskState =
 const medium = { fontFamily: "var(--font-medium)" } as const;
 
 /**
- * Shop money (gridgo-api#416): each shop's two running balances, the 4 PM
- * business-day run, and the one combined transfer each shop is sent. The run
- * is a review list; a transfer is prepared (frozen), sent outside GRIDGO once,
- * then recorded with its receipt. Mounted at `/ops/shop-money` and
+ * Daily payouts, in two tabs. Shops (gridgo-api#416): each shop's two running
+ * balances, the 4 PM business-day run, and the one combined transfer each
+ * shop is sent. The run is a review list; a transfer is prepared (frozen),
+ * sent outside GRIDGO once, then recorded with its receipt. Riders
+ * (gridgo-api#509, `?tab=riders`): one payout per rider per day at the same
+ * payout time, marked paid or failed. Mounted at `/ops/shop-money` and
  * `/admin/shop-money`; Super Admin alone also gets the per-shop counter-cash
  * switch and may reconcile anyone's transfer.
  */
 export function ShopMoneyDesk({ base, superAdmin }: { base: "/ops" | "/admin"; superAdmin: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const payee: Payee = search.get("tab") === "riders" ? "riders" : "shops";
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Tabs
+        value={payee}
+        onValueChange={(value) => {
+          // Each tab keeps its own filters; switching starts the other one fresh.
+          const next = value === "riders" ? "?tab=riders" : "";
+          router.replace(`${pathname}${next}`, { scroll: false });
+        }}
+      >
+        <TabsList variant="line" aria-label="Who is paid" className="h-auto w-full justify-start gap-6 border-b border-outline p-0">
+          {PAYEES.map((p) => (
+            <TabsTrigger key={p.id} value={p.id} className={PAYEE_TAB_CLASS}>
+              <span className="text-body-lg in-data-active:[font-family:var(--font-bold)]">{p.label}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {payee === "riders" ? <RiderPayoutsDesk base={base} /> : <ShopsDesk base={base} superAdmin={superAdmin} />}
+    </div>
+  );
+}
+
+/** The Shops tab: balances, the business-day run and each shop's transfer. */
+function ShopsDesk({ base, superAdmin }: { base: "/ops" | "/admin"; superAdmin: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();

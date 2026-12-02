@@ -311,7 +311,6 @@ export function IssueReportsDesk({
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const reportsRef = useRef<IssueReport[]>([]);
   const peekRef = useRef<IssueReport | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
   // Bumped by every report opened and every view change, so an outside
   // report that lands after the reader moved on is dropped.
   const navRef = useRef(0);
@@ -329,9 +328,6 @@ export function IssueReportsDesk({
   useEffect(() => {
     peekRef.current = peek;
   }, [peek]);
-  useEffect(() => {
-    selectedIdRef.current = selectedId;
-  }, [selectedId]);
   useEffect(() => {
     bulkRunningRef.current = bulkRunning;
   }, [bulkRunning]);
@@ -449,7 +445,7 @@ export function IssueReportsDesk({
   /** Renews the open outside report too (its text, verdict and screenshot links). */
   const refreshPeek = useCallback(async () => {
     const current = peekRef.current;
-    if (!current || current.id !== selectedIdRef.current) return;
+    if (!current || current.id !== selectedId) return;
     const nav = navRef.current;
     try {
       const found = await getIssueReport(current.id);
@@ -459,7 +455,7 @@ export function IssueReportsDesk({
     } catch {
       if (nav === navRef.current) setError(`Could not refresh report ${reportReference(current.id)}.`);
     }
-  }, []);
+  }, [selectedId]);
 
   const reload = useCallback(async () => {
     await Promise.all([load(), refreshPeek()]);

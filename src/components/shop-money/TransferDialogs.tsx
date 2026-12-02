@@ -58,7 +58,7 @@ const RECEIPT_MAX_BYTES = 15 * 1024 * 1024;
 const medium = { fontFamily: "var(--font-medium)" } as const;
 
 /** Runs one request at a time; a second press while one is in flight is dropped. */
-function useOnce() {
+export function useOnce() {
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   async function run(task: () => Promise<void>) {
@@ -75,7 +75,7 @@ function useOnce() {
   return { busy, run };
 }
 
-function Restate({ rows }: { rows: { label: string; value: string }[] }) {
+export function Restate({ rows }: { rows: { label: string; value: string }[] }) {
   return (
     <dl className="border-outline m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-field border p-3">
       {rows.map((r) => (
@@ -90,7 +90,7 @@ function Restate({ rows }: { rows: { label: string; value: string }[] }) {
   );
 }
 
-function ErrorLine({ error }: { error: string | null }) {
+export function ErrorLine({ error }: { error: string | null }) {
   return error ? (
     <p className="text-body text-error m-0" role="alert">
       {error}

@@ -14,6 +14,10 @@ const listUsers = vi.hoisted(() => vi.fn<(role?: string) => Promise<User[]>>(asy
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
   listUsers,
+  listRiders: async () => ({
+    users: await (listUsers as unknown as (role?: string) => Promise<unknown[]>)("rider"),
+    documentStatusCounts: null,
+  }),
   listApprovalCases: vi.fn(async () => ({ approvalCases: [], nextCursor: null })),
   getApprovalCase: vi.fn(async () => {
     throw new Error("no case");

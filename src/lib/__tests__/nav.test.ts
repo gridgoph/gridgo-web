@@ -659,7 +659,7 @@ describe("test operations rail", () => {
     (item) => item.href,
   );
 
-  it("keeps only the pages a test order runs through, plus the review-only partner desk and rider review", () => {
+  it("keeps only the pages a test order runs through, plus the review-only partner desk, rider review and shop pages", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
@@ -674,6 +674,8 @@ describe("test operations rail", () => {
       "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
+      // Each shop's page, for its map visibility (gridgo-web#381).
+      "/ops/shop-hours",
       "/ops/partner-organizations",
     ]);
   });

@@ -55,6 +55,10 @@ const getTaxonomy = vi.hoisted(() =>
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
   listUsers,
+  listRiders: async () => ({
+    users: await (listUsers as unknown as (role?: string) => Promise<unknown[]>)("rider"),
+    documentStatusCounts: null,
+  }),
   listApprovalCases,
   getApprovalCase,
   decideApprovalCase,
