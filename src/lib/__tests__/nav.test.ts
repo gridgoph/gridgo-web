@@ -677,25 +677,41 @@ describe("test operations rail", () => {
       // Each shop's page, for its map visibility (gridgo-web#381).
       "/ops/shop-hours",
       "/ops/partner-organizations",
+      // Daily payouts, which opens on test riders' payouts only.
+      "/ops/shop-money",
     ]);
   });
 
-  it("drops Money, Legal & privacy, account deletion and issue reports", () => {
-    const labels = navGroupsForRole("ops_admin", { testOperations: true }).map(
-      (group) => group.label,
-    );
-    expect(labels).not.toContain("Money");
+  it("keeps only Daily payouts from Money, and drops Legal & privacy, account deletion and issue reports", () => {
+    const groups = navGroupsForRole("ops_admin", { testOperations: true });
+    const labels = groups.map((group) => group.label);
     expect(labels).not.toContain("Legal & privacy");
+    const money = groups.find((group) => group.label === "Money");
+    expect(money?.items.map((item) => item.href)).toEqual(["/ops/shop-money"]);
     for (const hidden of [
       "/ops/account-deletion",
       "/ops/issue-reports",
       "/ops/payouts",
       "/ops/refunds",
+      "/ops/cash",
+      "/ops/supplier-invoices",
       "/ops/privacy-requests",
       "/ops/settings",
     ]) {
       expect(hrefs).not.toContain(hidden);
     }
+  });
+
+  it("shows Daily payouts without the shops count the API refuses this login", () => {
+    const testItem = navForRole("ops_admin", { testOperations: true }).find(
+      (item) => item.id === "ops-shop-money",
+    );
+    expect(testItem?.count).toBeUndefined();
+    expect(testOperationsAllowsPath("/ops/shop-money")).toBe(true);
+    // Ordinary Operations keeps the count.
+    expect(ROLE_NAV.ops_admin.find((item) => item.id === "ops-shop-money")?.count).toBe(
+      "shop-money-open",
+    );
   });
 
   it("changes nothing for ordinary Operations or another role", () => {
