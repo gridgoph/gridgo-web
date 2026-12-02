@@ -449,7 +449,15 @@ it("opens tester reward and invite notices on their tab in each staff tree", () 
 });
 
 it("opens a rider's review screen in the reader's own tree", () => {
-  for (const type of ["rider_under_review", "rider_needs_reupload", "rider_approved"]) {
+  for (const type of [
+    "rider_under_review",
+    "rider_needs_reupload",
+    "rider_approved",
+    // Starter riding, a staff reminder and a changed payout QR (gridgo-web#380).
+    "rider_starter",
+    "rider_documents_reminder",
+    "rider_payout_account_changed",
+  ]) {
     expect(notificationHref("ops_admin", note({ type, approvalCaseId: "apc_1" }))).toBe(
       "/ops/rider-reviews/apc_1",
     );
@@ -461,4 +469,11 @@ it("opens a rider's review screen in the reader's own tree", () => {
       /rider-reviews/,
     );
   }
+});
+
+it("opens the shop list for a map visibility change, never the sign-up queue", () => {
+  const notice = note({ type: "shop_map_visibility_updated", approvalCaseId: "apc_shop" });
+  expect(notificationHref("ops_admin", notice)).toBe("/ops/shop-hours");
+  expect(notificationHref("super_admin", notice)).toBe("/admin/shop-hours");
+  expect(String(notificationHref("supplier", notice))).not.toMatch(/shop-hours/);
 });

@@ -165,6 +165,70 @@ export type ApprovalCaseDetail = {
   riderDocuments?: RiderDocument[];
   /** Rider cases: the review status the rider app shows. */
   riderVerification?: RiderVerification | null;
+  /** Rider cases: where the rider is paid. Null until the rider saves one. */
+  riderPayoutAccount?: RiderPayoutAccount | null;
+  /** Rider cases: the dashboard status (RIDER_ONBOARDING_API.md). Absent on an older API. */
+  documentStatus?: RiderDocumentStatus;
+  /** Rider cases: every item still to upload or type, in the API's order. */
+  missingDocuments?: string[];
+  /** Rider cases: whether the API would approve now. */
+  canApprove?: boolean;
+  /** Rider cases: Starter progress. */
+  starter?: RiderStarter | null;
+};
+
+/**
+ * The rider's status on the dashboard (`documentStatus` on `GET /users?role=rider`
+ * and the rider's case). Only `waiting_for_review` waits on Operations.
+ */
+export type RiderDocumentStatus =
+  | "needs_documents"
+  | "starter"
+  | "waiting_for_review"
+  | "reupload_requested"
+  | "approved"
+  | "suspended"
+  | "rejected";
+
+/** A Starter rider's limited jobs before full approval. */
+export type RiderStarter = {
+  startedAt: string | null;
+  active: boolean;
+  jobsUsed: number;
+  jobsLimit: number;
+  /** Null after full approval. */
+  jobsRemaining: number | null;
+  maxOrderTotalMinor: number;
+  missing: string[];
+};
+
+/** The rider's private receiving account, as Operations reads it. */
+export type RiderPayoutAccount = {
+  accountName: string;
+  holder: "mine" | "family" | "other" | string;
+  version: number;
+  updatedAt: string;
+  qr: {
+    fileId: string;
+    originalFilename: string | null;
+    detectedContentType: string | null;
+    size: number | null;
+    readyAt: string | null;
+  } | null;
+  consent?: { accepted: boolean; wording: string; at: string } | null;
+};
+
+/** A `GET /users?role=rider` row: the rider, their case and their status. */
+export type RiderListUser = User & {
+  approvalCaseId?: string | null;
+  documentStatus?: RiderDocumentStatus;
+  starter?: RiderStarter | null;
+};
+
+/** `GET /users?role=rider`: every rider, with counts over the whole list. */
+export type RiderList = {
+  users: RiderListUser[];
+  documentStatusCounts: Partial<Record<RiderDocumentStatus, number>> | null;
 };
 
 /**
@@ -174,6 +238,7 @@ export type ApprovalCaseDetail = {
 export type RiderDocumentKind =
   | "drivers_license"
   | "drivers_license_back"
+  | "plate_photo"
   | "or_cr"
   | "motorcycle_photo"
   | "resume"
@@ -2299,6 +2364,42 @@ export type ScheduleClosure = { startDay: string; endDay: string };
 export type ShopHoursExtension = { day: string; opensMinute: number; closesMinute: number };
 
 /** A shop's hours as the screens read them. */
+/** One shop's discovery switches (gridgo-api docs/SHOP_MAP_VISIBILITY_API.md). */
+export type ShopMapVisibility = {
+  clients: boolean;
+  shops: boolean;
+  riders: boolean;
+  version: number;
+};
+
+export type ShopMapAudience = "clients" | "shops" | "riders";
+
+/** One logged change to a shop's switches, newest first. */
+export type ShopMapVisibilityChange = {
+  id: string;
+  at: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: string | null;
+  reason: string | null;
+  before: ShopMapVisibility;
+  after: ShopMapVisibility;
+};
+
+/** `GET /ops/shops/:supplierId/map-visibility` and the PATCH answer. */
+export type ShopMapVisibilityDetail = {
+  supplierId: string;
+  mapVisibility: ShopMapVisibility;
+  history: ShopMapVisibilityChange[];
+};
+
+/** `GET /ops/shops/map-visibility` rows. */
+export type ShopMapVisibilityRow = {
+  supplierId: string;
+  shopName: string | null;
+  mapVisibility: ShopMapVisibility;
+};
+
 export type ShopHours = {
   /** Shared with `/me/supplier-profile`; a stale one is `409 supplier_profile_stale`. */
   version: number;

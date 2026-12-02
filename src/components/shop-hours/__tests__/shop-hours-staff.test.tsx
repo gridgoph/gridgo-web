@@ -19,6 +19,13 @@ const api = vi.hoisted(() => ({
   listShopHours: vi.fn(),
   getShopHours: vi.fn(),
   setShopTemporarilyClosed: vi.fn(),
+  // Map visibility has its own tests (shop-map-visibility.test.tsx).
+  listShopMapVisibility: vi.fn(async () => []),
+  getShopMapVisibility: vi.fn(async () => ({
+    supplierId: "sup_a",
+    mapVisibility: { clients: true, shops: true, riders: true, version: 1 },
+    history: [],
+  })),
 }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
