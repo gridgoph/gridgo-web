@@ -202,6 +202,20 @@ describe("notificationHref", () => {
     }
   });
 
+  it("opens rider payout notices on the Riders tab, never the shop payout page", () => {
+    const cases: [string, string][] = [
+      ["rider_payout_ready", "?tab=riders"],
+      ["rider_payout_paid", "?tab=riders&status=paid"],
+      ["rider_payout_failed", "?tab=riders&status=failed"],
+      ["rider_payout_account_changed", "?tab=riders"],
+    ];
+    for (const [type, query] of cases) {
+      const row = note({ type, orderId: "ord_9" });
+      expect(notificationHref("ops_admin", row)).toBe(`/ops/shop-money${query}`);
+      expect(notificationHref("super_admin", row)).toBe(`/admin/shop-money${query}`);
+    }
+  });
+
   it("lands payout releases on the Operations payout desk", () => {
     const row = note({ type: "ops_payout_released", orderId: "ord_9" });
     expect(notificationHref("ops_admin", row)).toBe("/ops/payouts/ord_9");
