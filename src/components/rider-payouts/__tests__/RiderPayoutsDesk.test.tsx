@@ -163,6 +163,25 @@ describe("Riders: filters and paging", () => {
     expect(api.listRiderPayouts).toHaveBeenCalledWith({ status: "failed", limit: 50 });
   });
 
+  it("drops a slow answer for a filter that was left", async () => {
+    at("tab=riders&status=paid");
+    let releasePaid!: (v: RiderPayoutList) => void;
+    let releaseFailed!: (v: RiderPayoutList) => void;
+    api.listRiderPayouts
+      .mockReturnValueOnce(new Promise<RiderPayoutList>((r) => (releasePaid = r)))
+      .mockReturnValueOnce(new Promise<RiderPayoutList>((r) => (releaseFailed = r)));
+    const view = render(<ShopMoneyDesk base="/ops" superAdmin={false} />);
+    at("tab=riders&status=failed");
+    view.rerender(<ShopMoneyDesk base="/ops" superAdmin={false} />);
+    releasePaid(list([payout({ status: "paid", reference: "R1", paidAt: `${todayManila}T09:00:00.000Z` })]));
+    await waitFor(() => expect(api.listRiderPayouts).toHaveBeenCalledTimes(2));
+    // The paid answer arrived while Failed is on screen: it never shows.
+    expect(screen.queryByText("Test Rider A")).toBeNull();
+    releaseFailed(list([]));
+    expect(await screen.findByText("No failed payout")).toBeInTheDocument();
+    expect(api.listRiderPayouts).toHaveBeenLastCalledWith({ status: "failed", limit: 50 });
+  });
+
   it("follows nextOffset into the same list", async () => {
     api.listRiderPayouts
       .mockResolvedValueOnce(list([payout()], { nextOffset: 50 }))

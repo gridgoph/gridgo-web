@@ -69,6 +69,11 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
   const [runMessage, setRunMessage] = useState<string | null>(null);
   // How many rows are on screen, so a live refresh keeps the pages already read.
   const shown = useRef(PAGE);
+  // The filter on screen: a slow answer for a filter left behind is dropped.
+  const current = useRef(status);
+  useEffect(() => {
+    current.current = status;
+  }, [status]);
 
   const setParams = useCallback(
     (next: { status?: RiderPayoutStatus; payout?: string | null }) => {
@@ -94,8 +99,10 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
           status,
           limit: Math.min(100, Math.max(PAGE, shown.current)),
         });
+        if (current.current !== status) return;
         setState({ kind: "ready", payouts, nextOffset, meta });
       } catch (err) {
+        if (current.current !== status) return;
         if (riderPayoutsUnavailable(err)) setState({ kind: "unavailable" });
         else setState({ kind: "failed", message: riderPayoutErrorMessage(err, "Could not load rider payouts.") });
       }
@@ -116,6 +123,7 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
     setMoreError(null);
     try {
       const page = await listRiderPayouts({ status, limit: PAGE, offset: state.nextOffset });
+      if (current.current !== status) return;
       setState((prev) => {
         if (prev.kind !== "ready") return prev;
         const seen = new Set(prev.payouts.map((p) => p.id));
