@@ -59,6 +59,7 @@ vi.mock("@/lib/api/client", async () => {
 
 import { ShopMoneyDesk } from "@/components/shop-money/ShopMoneyDesk";
 import { ApiError } from "@/lib/api/client";
+import { TestOperationsProvider } from "@/lib/auth/test-operations";
 
 const todayManila = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 
@@ -144,6 +145,61 @@ describe("Daily payouts: Shops and Riders tabs", () => {
     const riders = screen.getByRole("region", { name: "Riders" });
     expect(within(riders).getByText("Test Rider A")).toBeInTheDocument();
     expect(within(riders).getByText(/2 deliveries ·/)).toBeInTheDocument();
+  });
+});
+
+describe("Daily payouts for a test operations login", () => {
+  function renderTestOperations() {
+    return render(
+      <TestOperationsProvider value>
+        <ShopMoneyDesk base="/ops" superAdmin={false} />
+      </TestOperationsProvider>,
+    );
+  }
+
+  it("opens on Riders without the Shops tab, and never reads the shops desk", async () => {
+    at("");
+    api.listRiderPayouts.mockResolvedValue(list([payout({ simulated: true })]));
+    renderTestOperations();
+    expect(await screen.findByRole("tab", { name: "Riders", selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Shops" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Test Rider A")).toBeInTheDocument();
+    expect(api.listRiderPayouts).toHaveBeenCalledWith({ status: "pending", limit: 50 });
+    expect(api.getShopMoneyDesk).not.toHaveBeenCalled();
+    expect(api.listUsers).not.toHaveBeenCalled();
+  });
+
+  it("stays on Riders when the address asks for Shops", async () => {
+    at("tab=shops&view=transfers");
+    api.listRiderPayouts.mockResolvedValue(list([payout({ simulated: true })]));
+    renderTestOperations();
+    expect(await screen.findByRole("tab", { name: "Riders", selected: true })).toBeInTheDocument();
+    await screen.findByText("Test Rider A");
+    expect(api.getShopMoneyDesk).not.toHaveBeenCalled();
+  });
+
+  it("marks a test payout paid or failed, saying it is a test payout to the API", async () => {
+    // Opened from the rail, with no tab in the address.
+    at("payout=rpo_1");
+    api.listRiderPayouts.mockResolvedValue(list([payout({ simulated: true })]));
+    api.uploadPayoutReceipt.mockResolvedValue({ fileId: "file_receipt" });
+    api.markRiderPayoutPaid.mockResolvedValue({ payout: payout({ simulated: true, status: "paid" }), replayed: false });
+    renderTestOperations();
+    const slip = await screen.findByTestId("rider-payout-slip");
+    expect(within(slip).getByText("Test")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark failed" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Mark as paid" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.type(within(dialog).getByLabelText("Amount you sent (₱)"), "178");
+    await userEvent.type(within(dialog).getByLabelText("Transfer reference"), "TEST-1");
+    await userEvent.upload(
+      within(dialog).getByLabelText("Proof of transfer"),
+      new File(["png"], "receipt.png", { type: "image/png" }),
+    );
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /I sent ₱178\.00 to Test Rider A Wallet once/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mark as paid" }));
+    await waitFor(() => expect(api.markRiderPayoutPaid).toHaveBeenCalledTimes(1));
+    expect(api.markRiderPayoutPaid.mock.calls[0][0]).toMatchObject({ id: "rpo_1", simulated: true });
   });
 });
 

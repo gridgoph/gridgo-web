@@ -318,7 +318,7 @@ function VisibilityDialog({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {pending?.shown
-              ? `${audience} can find and pick this shop on the map and in lists again.`
+              ? `${audience} see this shop on the map again.`
               : `${row?.hidden ?? ""} Orders already placed carry on, the team can still assign it work, and a rider on an accepted job still sees the pickup.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
