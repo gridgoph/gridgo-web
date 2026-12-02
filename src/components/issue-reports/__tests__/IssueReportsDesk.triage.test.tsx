@@ -414,14 +414,31 @@ describe("validity labels and suggestions", () => {
 
   it("refreshes an outside report along with the list", async () => {
     listIssueReports.mockResolvedValue(answer([repeat]));
-    getIssueReport.mockResolvedValue({ ...original, triage: { ...triage, validity: "valid" } });
+    const outside = { ...original, triage: { ...triage, validity: "valid" as const } };
+    const updatedText = "The map is blank, now on iOS too";
+    getIssueReport.mockResolvedValueOnce(outside).mockResolvedValueOnce({ ...outside, issue: updatedText });
     render(<IssueReportsDesk />);
     await opened();
-    fireEvent.click(within(screen.getByRole("region", { name: "AI suggestion" })).getByRole("link", { name: "Report 3C7D1E2F" }));
-    await screen.findByRole("heading", { name: "Report 3C7D1E2F" });
-    getIssueReport.mockResolvedValue({ ...original, issue: "The map is blank, now on iOS too", triage: { ...triage, validity: "valid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Refresh reports" }));
-    expect(await screen.findByText("The map is blank, now on iOS too")).toBeInTheDocument();
+    listIssueReports.mockResolvedValue(answer([{ ...repeat, issue: "Updated list report" }]));
+    const refresh = screen.getByRole("button", { name: "Refresh reports" });
+    const outsideHeading = { name: "Report 3C7D1E2F" };
+    // Press Refresh as soon as the outside report is rendered.
+    const observer = new MutationObserver(() => {
+      if (!screen.queryByRole("heading", outsideHeading)) return;
+      observer.disconnect();
+      fireEvent.click(refresh);
+    });
+    observer.observe(screen.getByRole("region", { name: "Open report" }), { childList: true, subtree: true });
+    try {
+      fireEvent.click(within(screen.getByRole("region", { name: "AI suggestion" })).getByRole("link", outsideHeading));
+      expect(await screen.findByText(updatedText)).toBeInTheDocument();
+    } finally {
+      observer.disconnect();
+    }
+    const list = screen.getByRole("list", { name: "Issue reports" });
+    expect(await within(list).findByText("Updated list report")).toBeInTheDocument();
+    expect(screen.getByRole("heading", outsideHeading)).toBeInTheDocument();
+    expect(listIssueReports).toHaveBeenCalledTimes(2);
     expect(getIssueReport).toHaveBeenCalledTimes(2);
   });
 });
