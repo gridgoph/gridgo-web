@@ -144,6 +144,7 @@ const { ordersRef, listOrdersMock, countMocks } = vi.hoisted(() => {
         counts: { new: 0, published: 0, dismissed: 0 },
       })),
       listJobs: vi.fn(async () => [] as Array<Record<string, unknown>>),
+      getShopMoneyDesk: vi.fn(async () => ({ shops: [], runs: [], transfers: [] })),
       listSupportChatThreads: vi.fn(async () => [] as Array<{ unreadCount: number }>),
       getTracker: vi.fn(async () => ({
         fetchedAt: "2026-09-25T00:00:00.000Z",
@@ -187,6 +188,7 @@ vi.mock("@/lib/api/client", () => ({
   listClaims: countMocks.listClaims,
   listIssueReports: countMocks.listIssueReports,
   listJobs: countMocks.listJobs,
+  getShopMoneyDesk: countMocks.getShopMoneyDesk,
   getTracker: countMocks.getTracker,
   getSettings: countMocks.getSettings,
   listDispatchOffers: countMocks.listDispatchOffers,
@@ -1179,6 +1181,7 @@ describe("AppShell chrome", () => {
       // Once, shared by the Orders and Finished work counts.
       await vi.waitFor(() => expect(listOrdersMock).toHaveBeenCalledTimes(1));
       await vi.waitFor(() => expect(countMocks.listEscalations).toHaveBeenCalled());
+      await vi.waitFor(() => expect(countMocks.getShopMoneyDesk).toHaveBeenCalled());
       expect(countMocks.listJobs).not.toHaveBeenCalled();
     });
   });
@@ -1197,13 +1200,21 @@ describe("test operations", () => {
     );
   }
 
-  it("keeps the test data banner on screen and the rail to the test desk", () => {
+  it("keeps the test data banner on screen and the rail to the test desk", async () => {
+    countMocks.getShopMoneyDesk.mockClear();
+    countMocks.listEscalations.mockClear();
     renderTestOps("/ops/orders");
     expect(screen.getByRole("note", { name: "Test operations" })).toHaveTextContent(
       "Test operations. You only see test data.",
     );
     const rail = within(screen.getByRole("navigation", { name: "Primary navigation" }));
-    expect(rail.queryByText("Money")).toBeNull();
+    // Money holds Daily payouts alone, which shows test riders' payouts only.
+    expect(rail.getByText("Money")).toBeInTheDocument();
+    expect(rail.queryByText("Supplier payouts")).toBeNull();
+    expect(rail.queryByText("Refunds")).toBeNull();
+    // Its count reads the shops desk the API refuses this login, so it is never asked.
+    await vi.waitFor(() => expect(countMocks.listEscalations).toHaveBeenCalled());
+    expect(countMocks.getShopMoneyDesk).not.toHaveBeenCalled();
     expect(rail.queryByText("Legal & privacy")).toBeNull();
     expect(rail.queryByText("Account deletion")).toBeNull();
     expect(rail.queryByText("Issue reports")).toBeNull();
