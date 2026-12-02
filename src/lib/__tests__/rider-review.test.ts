@@ -26,6 +26,7 @@ import {
   riderStatusFilterOf,
   ridersWaitingCount,
   starterUsage,
+  typedPlateNumber,
 } from "@/lib/rider-review";
 
 const NOW = new Date("2026-11-30T04:00:00.000Z");
@@ -394,12 +395,14 @@ describe("dashboard status (gridgo-web#380)", () => {
       withStatus("needs_documents", { riderDocuments: [], missingDocuments: ["drivers_license", "resume"], canApprove: false }),
     ).toEqual({
       kind: "incomplete",
-      body:
-        "No documents uploaded yet. Missing: Driver's license (front), Resume. Approve opens once the rider uploads everything and sends it for review.",
+      body: "Approve opens once the rider uploads everything and sends it for review.",
     });
     expect(
       withStatus("starter", { starter: STARTER, missingDocuments: ["or_cr"], canApprove: false }),
-    ).toMatchObject({ kind: "incomplete", body: expect.stringContaining("Starter rider, 2 of 5 used. Missing: OR/CR.") });
+    ).toEqual({
+      kind: "incomplete",
+      body: "Starter rider, 2 of 5 used. Approve opens once the rider sends the full set for review.",
+    });
     expect(withStatus("reupload_requested").kind).toBe("waiting_on_rider");
     expect(withStatus("approved")).toMatchObject({ kind: "closed", body: expect.stringContaining("no Starter limit") });
     expect(
@@ -409,4 +412,10 @@ describe("dashboard status (gridgo-web#380)", () => {
     ).toMatchObject({ kind: "closed", body: expect.stringContaining("“License is not theirs.”") });
     expect(withStatus("suspended").kind).toBe("closed");
   });
+});
+
+it("never shows the API's plate placeholder as a plate number", () => {
+  expect(typedPlateNumber("PROFILE-COMPLETION-REQUIRED")).toBeNull();
+  expect(typedPlateNumber("  ")).toBeNull();
+  expect(typedPlateNumber(" TEST 123 ")).toBe("TEST 123");
 });

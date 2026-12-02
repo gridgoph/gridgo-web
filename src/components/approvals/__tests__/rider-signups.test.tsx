@@ -47,7 +47,9 @@ it("counts only riders waiting for review as waiting, and shows everyone else's 
   listRiders.mockResolvedValue({
     users: [
       rider("w", "waiting_for_review"),
-      rider("n", "needs_documents"),
+      rider("n", "needs_documents", {
+        riderProfile: { vehicleType: "motorcycle", plateNumber: "PROFILE-COMPLETION-REQUIRED" },
+      } as Partial<RiderListUser>),
       rider("s", "starter", {
         starter: {
           startedAt: "2026-11-30T00:00:00.000Z",
@@ -73,6 +75,9 @@ it("counts only riders waiting for review as waiting, and shows everyone else's 
   expect(within(sending).getByText("Needs documents")).toBeInTheDocument();
   expect(within(sending).getByText("Starter rider, 3 of 5 used")).toBeInTheDocument();
   expect(within(sending).getByText("Re-upload requested")).toBeInTheDocument();
+  // The API's placeholder for an untyped plate never shows as a plate number.
+  expect(within(sending).getByText("motorcycle")).toBeInTheDocument();
+  expect(screen.queryByText(/PROFILE-COMPLETION-REQUIRED/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Waiting 1" })).toBeInTheDocument();
 });
 

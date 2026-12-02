@@ -68,6 +68,7 @@ import {
   riderDocumentLabel,
   riderDocumentRows,
   starterUsage,
+  typedPlateNumber,
   type ReuploadDrafts,
   type RiderDocumentRow,
 } from "@/lib/rider-review";
@@ -346,7 +347,7 @@ export function RiderReview({ tree, caseId }: { tree: "ops" | "admin"; caseId: s
               <DetailRow label="Mobile" value={detail.applicant?.phone || "—"} />
               <DetailRow label="Email" value={detail.applicant?.email || "—"} />
               <DetailRow label="Vehicle" value={profile?.vehicleType ? presentVehicle(profile.vehicleType).label : "—"} />
-              <DetailRow label="Plate number" value={profile?.plateNumber || "—"} />
+              <DetailRow label="Plate number" value={typedPlateNumber(profile?.plateNumber) ?? "—"} />
               <DetailRow label="Driver's license number" value={profile?.licenseNumber || "—"} />
               <DetailRow
                 label="License expiry"
@@ -481,7 +482,7 @@ export function RiderReview({ tree, caseId }: { tree: "ops" | "admin"; caseId: s
                 <>
                   <Button
                     variant="primary"
-                    className="flex-1 sm:flex-none"
+                    className="basis-full sm:basis-auto sm:flex-none"
                     disabled={busy || Boolean(decision.approveBlocker)}
                     onClick={() => {
                       setActionError(null);

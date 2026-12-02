@@ -260,16 +260,19 @@ function decisionFromDocumentStatus(
             ? "GRIDGO cannot approve this yet. Reload the rider and check every document."
             : null,
       };
+    // The page leads with what is missing, so these say only what comes next.
     case "needs_documents":
       return {
         kind: "incomplete",
-        body: `${missing ?? "Every document is in."} Approve opens once the rider uploads everything and sends it for review.`,
+        body: missing
+          ? "Approve opens once the rider uploads everything and sends it for review."
+          : "Every document is in. Approve opens once the rider sends it for review.",
       };
     case "starter": {
       const usage = detail.starter ? `Starter rider, ${starterUsage(detail.starter)}. ` : "";
       return {
         kind: "incomplete",
-        body: `${usage}${missing ?? "Every document is in."} Approve opens once the rider sends the full set for review.`,
+        body: `${usage}Approve opens once the rider sends the full set for review.`,
       };
     }
     case "reupload_requested": {
@@ -661,6 +664,15 @@ export function canRemindRider(
 ): boolean {
   if (!detail.documentStatus || !REMINDABLE.has(detail.documentStatus)) return false;
   return missingItems(detail).length > 0;
+}
+
+/**
+ * The plate number as typed, or null. The API stores a placeholder for a
+ * sign-up that never typed one, and counts it as missing.
+ */
+export function typedPlateNumber(plate: string | null | undefined): string | null {
+  const trimmed = plate?.trim();
+  return trimmed && trimmed !== "PROFILE-COMPLETION-REQUIRED" ? trimmed : null;
 }
 
 /** The holder of the rider's payout account, in plain words. */

@@ -73,7 +73,7 @@ import {
   isAwaitingSignupReview,
   isRiderStillSending,
 } from "@/components/approvals/signup-queue";
-import { presentRiderDocumentStatus, riderReviewHref } from "@/lib/rider-review";
+import { presentRiderDocumentStatus, riderReviewHref, typedPlateNumber } from "@/lib/rider-review";
 import type {
   ApprovalCaseDetail,
   ApprovalCaseQueue,
@@ -674,7 +674,7 @@ function ApplicantCard({
         {person.riderProfile?.vehicleType ? (
           <Detail
             label="Vehicle"
-            value={[person.riderProfile.vehicleType, person.riderProfile.plateNumber]
+            value={[person.riderProfile.vehicleType, typedPlateNumber(person.riderProfile.plateNumber)]
               .filter(Boolean)
               .join(" · ")}
           />
