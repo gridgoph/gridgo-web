@@ -49,6 +49,16 @@ export function notificationHref(role: Role, notification: Notification): string
       : `${tree}/rider-reviews`;
   }
 
+  // Rider payouts (RIDER_PAYOUTS_API.md) open the Riders tab of the daily
+  // payouts desk, never the shop milestone payout page their order id would
+  // otherwise pick. Ahead of the general payout rule. A changed payout QR
+  // (`rider_payout_account_changed`) is a rider review notice, matched above.
+  if (type.startsWith("rider_payout") && (role === "super_admin" || role === "ops_admin")) {
+    const tree = role === "super_admin" ? "/admin" : "/ops";
+    const status = type === "rider_payout_paid" ? "&status=paid" : type === "rider_payout_failed" ? "&status=failed" : "";
+    return `${tree}/shop-money?tab=riders${status}`;
+  }
+
   // Shop map visibility (SHOP_MAP_VISIBILITY_API.md): the notice names no
   // shop, so it opens the shop list where every shop's switches show. Ahead
   // of the sign-up rule: it carries the shop's approval case.

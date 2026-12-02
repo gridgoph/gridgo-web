@@ -773,11 +773,12 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
-          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416).
+          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416),
+          // and the Riders tab: daily rider payouts at the same time (gridgo-api#509).
           id: "ops-shop-money",
           href: "/ops/shop-money",
-          label: "Shop balances",
-          title: "Shop balances and daily payouts",
+          label: "Daily payouts",
+          title: "Daily payouts for shops and riders",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1302,8 +1303,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "admin-shop-money",
           href: "/admin/shop-money",
-          label: "Shop balances",
-          title: "Shop balances and daily payouts",
+          label: "Daily payouts",
+          title: "Daily payouts for shops and riders",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",

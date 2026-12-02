@@ -5633,6 +5633,88 @@ export type SampleBatch = {
 };
 
 // ---------------------------------------------------------------------------
+// Rider payouts (gridgo-api#509, docs/RIDER_PAYOUTS_API.md)
+// ---------------------------------------------------------------------------
+
+export type RiderPayoutStatus = "pending" | "paid" | "failed";
+
+/** Whose wallet the rider's payout QR belongs to, as the rider said when adding it. */
+export type RiderPayoutHolder = "mine" | "family" | "other";
+
+/** One delivery inside a rider payout. `onHold` is a rider-fault dispute still open. */
+export type RiderPayoutOrder = {
+  orderId: string;
+  completedAt: string;
+  amountMinor: number;
+  commissionFree: boolean;
+  onHold: boolean;
+};
+
+/**
+ * One rider's payout for one Manila day, as Operations reads it. The QR, the
+ * account name and the staff fields are private to Operations and Super Admin.
+ */
+export type RiderPayout = {
+  id: string;
+  status: RiderPayoutStatus;
+  /** Manila `YYYY-MM-DD` of the run. */
+  date: string;
+  cutoffAt: string;
+  createdAt: string;
+  /** A review (tester) payout: decisions must send `simulated: true`. */
+  simulated: boolean;
+  rider: { id: string; name: string | null };
+  deliveryCount: number;
+  amountMinor: number;
+  orders: RiderPayoutOrder[];
+  /** Frozen when the payout was prepared; `null` when the rider had no usable QR. */
+  payoutAccount: {
+    accountName: string | null;
+    holder: RiderPayoutHolder | string | null;
+    version: number | null;
+    qr: {
+      fileId: string;
+      originalFilename: string | null;
+      detectedContentType: string | null;
+      size: number | null;
+      readyAt: string | null;
+    } | null;
+  } | null;
+  /** Non-null on a pending payout that cannot be paid yet. */
+  blockedReason: "rider_dispute_open" | "rider_payout_order_removed" | "missing_payout_qr" | string | null;
+  paidAt: string | null;
+  reference: string | null;
+  receiptFileId: string | null;
+  failedAt: string | null;
+  /** `missing_payout_qr` (no usable QR at the run) or `transfer_failed` (staff recorded it). */
+  failureCode: "missing_payout_qr" | "transfer_failed" | string | null;
+  /** What the rider reads. */
+  failureMessage: string | null;
+  /** The staff note on a recorded failure. */
+  failureReason: string | null;
+  decidedBy: string | null;
+};
+
+export type RiderPayoutList = {
+  payouts: RiderPayout[];
+  nextOffset: number | null;
+  /** Today's Manila date and cutoff, and when the next run is due. */
+  date: string;
+  cutoffAt: string;
+  payoutTime: string;
+  timeZone: string;
+  nextCutoffAt: string;
+};
+
+export type RiderPayoutRun = {
+  date: string;
+  cutoffAt: string;
+  createdAt: string;
+  payoutCount: number;
+  simulated: boolean;
+};
+
+// ---------------------------------------------------------------------------
 // Shop money (gridgo-api#416, docs/SHOP_MONEY_API.md)
 // ---------------------------------------------------------------------------
 

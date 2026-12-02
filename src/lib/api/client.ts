@@ -20,6 +20,10 @@ import type {
   AccountDeletionRequest,
   ApprovalProofRead,
   ClientAccount,
+  RiderPayout,
+  RiderPayoutList,
+  RiderPayoutRun,
+  RiderPayoutStatus,
   ShopMoneyDesk,
   ShopMoneyPolicy,
   ShopMoneyRun,
@@ -4819,6 +4823,68 @@ export async function confirmShopPayment(
     { method: "POST", body: JSON.stringify(input) },
   );
   return { replayed: Boolean(body.replayed) };
+}
+
+// ---------------------------------------------------------------------------
+// Rider payouts (gridgo-api#509, docs/RIDER_PAYOUTS_API.md)
+// ---------------------------------------------------------------------------
+
+/**
+ * Operations / Super Admin: rider payouts, newest day first. `status` filters
+ * on the server; follow `nextOffset` for the next page (at most 100 a page).
+ */
+export async function listRiderPayouts(
+  query: { status?: RiderPayoutStatus; limit?: number; offset?: number } = {},
+): Promise<RiderPayoutList> {
+  const body = await request<Partial<RiderPayoutList>>(
+    `/ops/rider-payouts${buildQuery({ status: query.status, limit: query.limit, offset: query.offset })}`,
+  );
+  return {
+    payouts: body.payouts ?? [],
+    nextOffset: body.nextOffset ?? null,
+    date: body.date ?? "",
+    cutoffAt: body.cutoffAt ?? "",
+    payoutTime: body.payoutTime ?? "16:00",
+    timeZone: body.timeZone ?? "Asia/Manila",
+    nextCutoffAt: body.nextCutoffAt ?? "",
+  };
+}
+
+/** Prepare today's rider payouts if GRIDGO has not yet; `null` before the cutoff. A retry returns the saved run. */
+export async function requestRiderPayoutRun(): Promise<RiderPayoutRun | null> {
+  const body = await request<{ run: RiderPayoutRun | null }>("/ops/rider-payouts/run", {
+    method: "POST",
+    body: "{}",
+  });
+  return body.run ?? null;
+}
+
+/**
+ * Record a manual transfer already sent outside GRIDGO: the exact prepared
+ * amount, the transfer reference and an uploaded `payout_receipt`. Nothing is
+ * sent by this call. A review payout must carry `simulated: true`.
+ */
+export async function markRiderPayoutPaid(
+  payout: Pick<RiderPayout, "id" | "simulated">,
+  input: { amountMinor: number; reference: string; receiptFileId: string },
+): Promise<{ payout: RiderPayout; replayed: boolean }> {
+  const body = await request<{ payout: RiderPayout; replayed?: boolean }>(
+    `/ops/rider-payouts/${encodeURIComponent(payout.id)}/mark-paid`,
+    { method: "POST", body: JSON.stringify({ ...input, ...(payout.simulated ? { simulated: true } : {}) }) },
+  );
+  return { payout: body.payout, replayed: Boolean(body.replayed) };
+}
+
+/** Record that no money moved; the deliveries go back to To be paid for the next day's run. */
+export async function markRiderPayoutFailed(
+  payout: Pick<RiderPayout, "id" | "simulated">,
+  reason: string,
+): Promise<{ payout: RiderPayout; replayed: boolean }> {
+  const body = await request<{ payout: RiderPayout; replayed?: boolean }>(
+    `/ops/rider-payouts/${encodeURIComponent(payout.id)}/mark-failed`,
+    { method: "POST", body: JSON.stringify({ reason, ...(payout.simulated ? { simulated: true } : {}) }) },
+  );
+  return { payout: body.payout, replayed: Boolean(body.replayed) };
 }
 
 /** Super Admin only: the per-shop counter-cash switch, for a future controlled rollout. */
