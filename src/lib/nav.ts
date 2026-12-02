@@ -773,11 +773,12 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
-          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416).
+          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416),
+          // and the Riders tab: daily rider payouts at the same time (gridgo-api#509).
           id: "ops-shop-money",
           href: "/ops/shop-money",
-          label: "Shop balances",
-          title: "Shop balances and daily payouts",
+          label: "Daily payouts",
+          title: "Daily payouts for shops and riders",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1302,8 +1303,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "admin-shop-money",
           href: "/admin/shop-money",
-          label: "Shop balances",
-          title: "Shop balances and daily payouts",
+          label: "Daily payouts",
+          title: "Daily payouts for shops and riders",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1630,7 +1631,7 @@ export function shopStaffAllowsPath(pathname: string, manager = false): boolean 
 
 /**
  * The Operations pages a test operations login needs to run a test order end
- * to end, plus the review-only partner desk and rider review, and nothing else: no money,
+ * to end, plus the review-only partner desk, rider review and shop map visibility, and nothing else: no money,
  * legal and privacy, account deletion, issue reports or shop administration. The API refuses the rest
  * (`403 test_operations_forbidden`); this list keeps the rail and the address
  * bar from leading there.
@@ -1648,6 +1649,9 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-riders",
   // The API reads and decides only test riders' cases for this login.
   "ops-rider-reviews",
+  // Each shop's page, to set who sees a test shop on the map (gridgo-web#381).
+  // The API scopes the list to test shops and keeps Temporarily closed.
+  "ops-shop-hours",
   "ops-hub",
   "ops-escalations",
   // Review-only: the API lists only test organizations to this login and keeps

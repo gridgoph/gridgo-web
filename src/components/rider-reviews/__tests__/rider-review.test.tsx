@@ -16,6 +16,20 @@ import type {
 
 vi.stubGlobal("React", React);
 
+// Base UI's checkbox dispatches a PointerEvent on click. jsdom does not implement it.
+class FakePointerEvent extends MouseEvent {
+  constructor(type: string, init?: PointerEventInit) {
+    super(type, init);
+  }
+}
+vi.stubGlobal("PointerEvent", FakePointerEvent);
+
+const toasts = vi.hoisted(() => ({ add: vi.fn() }));
+vi.mock("@/components/ui/toast", async () => ({
+  ...(await vi.importActual<typeof import("@/components/ui/toast")>("@/components/ui/toast")),
+  toast: toasts,
+}));
+
 function doc(kind: string): RiderDocument {
   return {
     id: `rdoc_${kind}`,
@@ -88,6 +102,7 @@ const period: RiderCommissionFree = {
 const api = vi.hoisted(() => ({
   getApprovalCase: vi.fn(),
   getRiderCommissionFree: vi.fn(),
+  remindRider: vi.fn(),
   requestRiderReupload: vi.fn(),
   decideApprovalCase: vi.fn(),
   getFile: vi.fn(),
@@ -153,10 +168,10 @@ it("asks a re-upload of one document with the reason the rider reads", async () 
 
   // Approve gives way to the one request while a document is asked for.
   expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Ask re-upload (1)" }));
+  await user.click(screen.getByRole("button", { name: "Send re-upload request (1)" }));
   const dialog = await screen.findByRole("alertdialog");
   expect(within(dialog).getByText(/The plate number can't be read/)).toBeInTheDocument();
-  await user.click(within(dialog).getByRole("button", { name: "Ask re-upload" }));
+  await user.click(within(dialog).getByRole("button", { name: "Send request" }));
 
   expect(api.requestRiderReupload).toHaveBeenCalledWith("apc_rider", {
     expectedVersion: 3,
@@ -215,4 +230,211 @@ it("never mounts in the shop tree", () => {
     const text = readFileSync(file, "utf8");
     expect(text, file).not.toMatch(/rider-reviews|rider-review"/);
   }
+});
+
+// ---- gridgo-web#380: the API's documentStatus, missing list, Starter jobs, payout QR ----
+
+const waitingForReview: ApprovalCaseDetail = {
+  ...underReview,
+  riderDocuments: [
+    "drivers_license",
+    "drivers_license_back",
+    "plate_photo",
+    "or_cr",
+    "motorcycle_photo",
+    "resume",
+  ].map(doc),
+  documentStatus: "waiting_for_review",
+  missingDocuments: [],
+  canApprove: true,
+  starter: {
+    startedAt: "2026-11-30T00:00:00.000Z",
+    active: true,
+    jobsUsed: 2,
+    jobsLimit: 5,
+    jobsRemaining: 3,
+    maxOrderTotalMinor: 150000,
+    missing: [],
+  },
+  riderPayoutAccount: {
+    accountName: "Sample Rider",
+    holder: "mine",
+    version: 1,
+    updatedAt: "2026-11-30T00:00:00.000Z",
+    qr: {
+      fileId: "file_payout_qr",
+      originalFilename: "qr.png",
+      detectedContentType: "image/png",
+      size: 100,
+      readyAt: "2026-11-30T00:00:00.000Z",
+    },
+  },
+};
+
+const nothingUploaded: ApprovalCaseDetail = {
+  ...underReview,
+  approvalCase: { ...underReview.approvalCase, submittedAt: null },
+  riderDocuments: [],
+  riderVerification: { ...underReview.riderVerification!, status: "intake", consent: null },
+  riderProfile: { vehicleType: "motorcycle", plateNumber: "", licenseNumber: "" },
+  documentStatus: "needs_documents",
+  missingDocuments: [
+    "drivers_license",
+    "drivers_license_back",
+    "plate_photo",
+    "plate_number",
+    "payout_qr",
+    "or_cr",
+    "motorcycle_photo",
+    "resume",
+  ],
+  canApprove: false,
+  starter: {
+    startedAt: null,
+    active: false,
+    jobsUsed: 0,
+    jobsLimit: 5,
+    jobsRemaining: 5,
+    maxOrderTotalMinor: 150000,
+    missing: [],
+  },
+  riderPayoutAccount: null,
+};
+
+it("with nothing uploaded, says what is missing, keeps Approve disabled and reminds the rider", async () => {
+  const user = userEvent.setup();
+  api.getApprovalCase.mockResolvedValue(nothingUploaded);
+  api.remindRider.mockResolvedValue({ ok: true, replayed: false });
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  expect(await screen.findByTestId("rider-missing")).toHaveTextContent(
+    "No documents uploaded yet. Missing: Driver's license (front), Driver's license (back), Plate number, Plate photo, OR/CR, Motorcycle photo, Resume, Payout QR.",
+  );
+  expect(screen.getByText("Needs documents")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Payout QR" })).toBeInTheDocument();
+  expect(screen.getByText("Not added yet.")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Remind rider" }));
+  expect(api.remindRider).toHaveBeenCalledWith("apc_rider", { requestId: expect.any(String) });
+  await vi.waitFor(() =>
+    expect(toasts.add).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "success", title: "Reminder sent to Sample Rider" }),
+    ),
+  );
+});
+
+it("shows a Starter's jobs used and offers the reminder for what is still missing", async () => {
+  api.getApprovalCase.mockResolvedValue({
+    ...waitingForReview,
+    documentStatus: "starter",
+    canApprove: false,
+    missingDocuments: ["or_cr", "resume"],
+    riderDocuments: waitingForReview.riderDocuments!.filter(
+      (d) => d.kind !== "or_cr" && d.kind !== "resume",
+    ),
+  });
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  expect(await screen.findByText("Starter rider, 2 of 5 used")).toBeInTheDocument();
+  expect(screen.getByText("2 of 5 used")).toBeInTheDocument();
+  expect(screen.getByTestId("rider-missing")).toHaveTextContent("Missing: OR/CR, Resume.");
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Remind rider" })).toBeEnabled();
+  const orcr = screen.getByRole("listitem", { name: "OR/CR" });
+  expect(within(orcr).getByText("Missing")).toBeInTheDocument();
+});
+
+it("with everything in, offers Approve, Request re-upload and Reject, and shows the payout QR", async () => {
+  api.getApprovalCase.mockResolvedValue(waitingForReview);
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  expect(await screen.findByText("Waiting for review")).toBeInTheDocument();
+  expect(screen.queryByTestId("rider-missing")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Request re-upload" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Remind rider" })).not.toBeInTheDocument();
+  expect(screen.getByRole("listitem", { name: "Plate photo" })).toBeInTheDocument();
+  expect(screen.getByText("The rider's own account")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /^Open Payout QR/ })).toBeInTheDocument();
+});
+
+it("requests a re-upload of the chosen documents with one note", async () => {
+  const user = userEvent.setup();
+  api.getApprovalCase.mockResolvedValue(waitingForReview);
+  api.requestRiderReupload.mockResolvedValue({ ...waitingForReview, documentStatus: "reupload_requested" });
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  await user.click(await screen.findByRole("button", { name: "Request re-upload" }));
+  await user.click(screen.getByRole("checkbox", { name: "Plate photo" }));
+  await user.click(screen.getByRole("checkbox", { name: "Resume" }));
+  await user.type(screen.getByLabelText("Note for the rider"), "Please retake in good light.");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.click(screen.getByRole("button", { name: "Send re-upload request (2)" }));
+  await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Send request" }));
+
+  expect(api.requestRiderReupload).toHaveBeenCalledWith("apc_rider", {
+    expectedVersion: 3,
+    requestId: expect.any(String),
+    documents: [
+      { kind: "plate_photo", reason: "Please retake in good light." },
+      { kind: "resume", reason: "Please retake in good light." },
+    ],
+  });
+});
+
+it("rejects with the reason the rider reads", async () => {
+  const user = userEvent.setup();
+  api.getApprovalCase.mockResolvedValue(waitingForReview);
+  api.decideApprovalCase.mockResolvedValue({
+    ...waitingForReview,
+    approvalCase: { ...waitingForReview.approvalCase, status: "rejected", version: 4 },
+    documentStatus: "rejected",
+  });
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  await user.click(await screen.findByRole("button", { name: "Reject" }));
+  const dialog = await screen.findByRole("alertdialog");
+  const confirm = within(dialog).getByRole("button", { name: "Reject" });
+  expect(confirm).toBeDisabled();
+  await user.type(within(dialog).getByLabelText("Reason (the rider reads it)"), "  The license is not theirs. ");
+  await user.click(confirm);
+
+  expect(api.decideApprovalCase).toHaveBeenCalledWith("apc_rider", "reject", {
+    expectedVersion: 3,
+    requestId: expect.any(String),
+    reason: "The license is not theirs.",
+  });
+});
+
+it("says why a rejected rider is out and still lets staff remind them", async () => {
+  api.getApprovalCase.mockResolvedValue({
+    ...waitingForReview,
+    approvalCase: { ...waitingForReview.approvalCase, status: "rejected", rejectionReason: "Expired license." },
+    documentStatus: "rejected",
+    canApprove: false,
+    missingDocuments: ["drivers_license"],
+  });
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  expect(await screen.findByText(/Rejected: “Expired license.”/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Remind rider" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+});
+
+it("approved: no decision, no reminder, no Starter limit", async () => {
+  api.getApprovalCase.mockResolvedValue({
+    ...waitingForReview,
+    approvalCase: { ...waitingForReview.approvalCase, status: "approved" },
+    documentStatus: "approved",
+    starter: { ...waitingForReview.starter!, jobsRemaining: null },
+  });
+  render(<RiderReview tree="ops" caseId="apc_rider" />);
+
+  expect(await screen.findByText(/no Starter limit/)).toBeInTheDocument();
+  expect(screen.getByText("2 · no limit after approval")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remind rider" })).not.toBeInTheDocument();
 });

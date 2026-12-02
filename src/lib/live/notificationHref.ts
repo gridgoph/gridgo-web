@@ -49,6 +49,23 @@ export function notificationHref(role: Role, notification: Notification): string
       : `${tree}/rider-reviews`;
   }
 
+  // Rider payouts (RIDER_PAYOUTS_API.md) open the Riders tab of the daily
+  // payouts desk, never the shop milestone payout page their order id would
+  // otherwise pick. Ahead of the general payout rule. A changed payout QR
+  // (`rider_payout_account_changed`) is a rider review notice, matched above.
+  if (type.startsWith("rider_payout") && (role === "super_admin" || role === "ops_admin")) {
+    const tree = role === "super_admin" ? "/admin" : "/ops";
+    const status = type === "rider_payout_paid" ? "&status=paid" : type === "rider_payout_failed" ? "&status=failed" : "";
+    return `${tree}/shop-money?tab=riders${status}`;
+  }
+
+  // Shop map visibility (SHOP_MAP_VISIBILITY_API.md): the notice names no
+  // shop, so it opens the shop list where every shop's switches show. Ahead
+  // of the sign-up rule: it carries the shop's approval case.
+  if (type === "shop_map_visibility_updated" && (role === "super_admin" || role === "ops_admin")) {
+    return role === "super_admin" ? "/admin/shop-hours" : "/ops/shop-hours";
+  }
+
   // Cash on delivery (CASH_ON_DELIVERY_API.md). Top-up notices name no
   // order; every other cash notice opens the incidents the desk decides.
   if (type.startsWith("cash_") && (role === "super_admin" || role === "ops_admin")) {
@@ -375,6 +392,10 @@ export function notificationHref(role: Role, notification: Notification): string
 
 const RIDER_REVIEW_TYPES = new Set([
   "rider_under_review",
+  // Starter riding, staff reminders and a changed payout QR (gridgo-web#380).
+  "rider_starter",
+  "rider_documents_reminder",
+  "rider_payout_account_changed",
   "rider_needs_reupload",
   "rider_approved",
   "rider_rejected",
