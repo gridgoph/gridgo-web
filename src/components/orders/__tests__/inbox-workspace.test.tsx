@@ -362,6 +362,8 @@ it.each([
     expect(screen.getByText("How escalations work").closest("details")).not.toHaveAttribute(
       "open",
     );
+    // A chevron in the summary shows it opens, turning down when it is open.
+    expect(screen.getByTestId("escalations-how-chevron")).toHaveClass("group-open:rotate-90");
     capture(`${role}-escalations`, role);
   },
   // Two full portal navigations plus a live-stream refresh in one test; the

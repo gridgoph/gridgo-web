@@ -4,6 +4,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -150,11 +151,17 @@ export default function OpsEscalationsPage() {
           Refresh
         </Button>
       </div>
-      <details className="gg-card p-3" data-testid="escalations-how">
+      <details className="gg-card group p-3" data-testid="escalations-how">
         <summary
-          className="text-body text-text-primary min-h-11 flex cursor-pointer items-center"
+          className="text-body text-text-primary min-h-11 flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden"
           style={{ fontFamily: "var(--font-medium)" }}
         >
+          {/* The chevron says it opens: points right when closed, down when open. */}
+          <ChevronRight
+            aria-hidden
+            data-testid="escalations-how-chevron"
+            className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          />
           How escalations work
         </summary>
         <p className="text-body text-text-secondary m-0 mt-2 max-w-prose">
