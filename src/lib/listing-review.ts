@@ -198,7 +198,11 @@ export function priceCheckRows(entry: Pick<ReviewEntry, "listing" | "template" |
  * target day (oldest target first), then everything else newest first.
  */
 export function reviewQueueOrder(entries: readonly ReviewEntry[]): ReviewEntry[] {
-  const checks = entries
+  // A listing the shop has not finished is not work yet: it goes last, under
+  // its own heading, newest first like the rest.
+  const unfinished = newestFirst(entries.filter(isUnfinished));
+  const ready = entries.filter((e) => !isUnfinished(e));
+  const checks = ready
     .filter((e) => isPriceCheck(e) && e.listing.reviewStatus === "pending")
     .sort((a, b) => {
       const at = a.template?.priceCheck?.targetBy ?? "9999-12-31";
@@ -208,8 +212,23 @@ export function reviewQueueOrder(entries: readonly ReviewEntry[]): ReviewEntry[]
         String(a.template?.priceCheck?.submittedAt ?? "").localeCompare(String(b.template?.priceCheck?.submittedAt ?? ""))
       );
     });
-  const rest = newestFirst(entries.filter((e) => !checks.includes(e)));
-  return [...checks, ...rest];
+  const rest = newestFirst(ready.filter((e) => !checks.includes(e)));
+  return [...checks, ...rest, ...unfinished];
+}
+
+/**
+ * Waiting, but the API still lists `reviewBlockers` (no price, no photo…):
+ * nothing to decide until the shop finishes it, so it is not counted as work.
+ */
+export function isUnfinished(entry: Pick<ReviewEntry, "listing" | "blockers">): boolean {
+  return entry.listing.reviewStatus === "pending" && entry.blockers.length > 0;
+}
+
+/** Waiting listings a reviewer can decide now: the Waiting count and the rail's. */
+export function reviewableCount(
+  entries: readonly Pick<ReviewEntry, "listing" | "blockers">[],
+): number {
+  return entries.filter((entry) => !isUnfinished(entry)).length;
 }
 
 /** The API caps a send-back reason at 2,000 characters. */

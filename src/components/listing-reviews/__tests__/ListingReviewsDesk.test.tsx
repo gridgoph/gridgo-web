@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -234,6 +234,47 @@ describe("Listing reviews desk", () => {
     ).toBeVisible();
     expect(screen.getByText(/no spec a client picks from/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Approve listing" })).toBeDisabled();
+  });
+
+  it("lists unfinished listings last under their own heading, and leaves them out of Waiting's count", async () => {
+    api.listCatalogReviews.mockImplementation(async (status: string) =>
+      status === "pending"
+        ? {
+            items: [
+              item({
+                id: "sci_draft",
+                name: "Unpriced flyers",
+                updatedAt: "2026-10-06T00:00:00Z",
+                reviewBlockers: ["base_price"],
+              }),
+              item(),
+            ],
+            nextCursor: null,
+          }
+        : { items: [], nextCursor: null },
+    );
+    render(<ListingReviewsDesk tree="ops" />);
+    const list = await screen.findByRole("list", { name: "Listings" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Die-cut stickers");
+    expect(rows[1]).toHaveTextContent("Unpriced flyers");
+    expect(within(list).getByTestId("unfinished-heading")).toHaveTextContent(
+      "Not finished · 1",
+    );
+    expect(screen.getByRole("button", { name: "Listings · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Waiting · 1" })).toBeInTheDocument();
+    // The newest reviewable listing opens, not the newer unfinished one.
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Die-cut stickers" }),
+    ).toBeVisible();
+  });
+
+  it("draws a No photo plate when a listing photo fails to load", async () => {
+    render(<ListingReviewsDesk tree="ops" />);
+    const photo = await screen.findByRole("img", { name: /Sample photo 1/ });
+    fireEvent.error(photo);
+    expect(await screen.findByRole("img", { name: /Sample photo 1.*no photo/ })).toBeVisible();
+    expect(screen.queryByRole("img", { name: /^Sample photo 1 of [^:]*$/ })).toBeNull();
   });
 
   it("names no fallback artwork formats when the listing accepts none", async () => {

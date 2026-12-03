@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -13,6 +14,7 @@ import {
 import { CircleCheck, SlidersHorizontal } from "lucide-react";
 
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
+import { ListingImage } from "@/components/listing-reviews/ListingImage";
 import { ListingReviewPanel } from "@/components/listing-reviews/ListingReviewPanel";
 import { ProductTypePanel } from "@/components/listing-reviews/ProductTypePanel";
 import { ProductionTimeChecks } from "@/components/listing-reviews/ProductionTimeChecks";
@@ -58,7 +60,9 @@ import {
   normalizeReviewPage,
   approvalDecision,
   isPriceCheck,
+  isUnfinished,
   reviewQueueOrder,
+  reviewableCount,
   reviewChip,
   reviewCountLine,
   reviewErrorMessage,
@@ -515,7 +519,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
           className="flex flex-wrap gap-1"
         >
           <ToggleGroupItem value="listings">
-            Listings{pending ? ` · ${pending.length}` : ""}
+            Listings{pending ? ` · ${reviewableCount(pending)}` : ""}
           </ToggleGroupItem>
           <ToggleGroupItem value="types">
             New product types{pendingRequests != null ? ` · ${pendingRequests}` : ""}
@@ -588,7 +592,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                   {tab.value === "pending"
                     ? view === "listings"
                       ? pending
-                        ? ` · ${pending.length}`
+                        ? ` · ${reviewableCount(pending)}`
                         : ""
                       : pendingRequests != null
                         ? ` · ${pendingRequests}`
@@ -625,46 +629,75 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
             ) : view === "listings" ? (
               entries!.length ? (
                 <div role="list" aria-label="Listings" className="flex flex-col gap-0.5">
-                  {entries!.map((entry) => (
-                    <QueueRow
-                      key={entry.listing.id}
-                      id={entry.listing.id}
-                      active={entry.listing.id === selectedId}
-                      fresh={fresh.has(`listing:${entry.listing.id}`)}
-                      onOpen={open}
-                      thumb={entry.listing.photos[0]?.downloadUrl ?? entry.stockPhoto ?? null}
-                      title={entry.listing.name || "Untitled listing"}
-                      lines={[
-                        `${shopName(entry.listing.supplierId)} · ${typeName(entry.listing.subcategoryCode)}`,
-                      ]}
-                      chips={
-                        <>
-                          <span className="text-caption text-text-primary tabular-nums">
-                            {priceLine(entry.listing)}
+                  {entries!.map((entry, index) => (
+                    <Fragment key={entry.listing.id}>
+                      {status === "pending" &&
+                      isUnfinished(entry) &&
+                      (index === 0 || !isUnfinished(entries![index - 1])) ? (
+                        <div
+                          role="presentation"
+                          className="mt-2 flex flex-col gap-0.5 border-t border-outline px-3 pt-3 pb-1"
+                          data-testid="unfinished-heading"
+                        >
+                          <span
+                            className="text-body text-text-primary"
+                            style={{ fontFamily: "var(--font-medium)" }}
+                          >
+                            Not finished · {entries!.filter(isUnfinished).length}
                           </span>
-                          {isPriceCheck(entry) ? (
-                            <StatusChip tone="info" icon="clock" label="Price check" />
-                          ) : isRevision(entry.listing) ? (
-                            <StatusChip tone="neutral" icon="square-pen" label="Change" />
-                          ) : null}
-                          {entry.listing.express ? <ExpressChip /> : null}
-                          {status === "pending" && entry.blockers.length ? (
-                            <StatusChip {...reviewChip(entry)} />
-                          ) : null}
-                        </>
-                      }
-                      when={
-                        status === "pending"
-                          ? isPriceCheck(entry) && entry.template?.priceCheck?.targetBy
-                            ? priceCheckTargetLine(entry.template.priceCheck.targetBy, manilaToday())
-                            : entry.listing.updatedAt
-                            ? `Changed ${formatDateTime(entry.listing.updatedAt)}`
-                            : null
-                          : entry.listing.reviewedAt
-                            ? `Decided ${formatDateTime(entry.listing.reviewedAt)}`
-                            : null
-                      }
-                    />
+                          <span className="text-caption text-text-secondary">
+                            The shop has to finish these before you can approve them.
+                          </span>
+                        </div>
+                      ) : null}
+                      <QueueRow
+                        id={entry.listing.id}
+                        active={entry.listing.id === selectedId}
+                        fresh={fresh.has(`listing:${entry.listing.id}`)}
+                        onOpen={open}
+                        thumb={
+                          entry.listing.photos[0]?.downloadUrl ?? entry.stockPhoto ?? null
+                        }
+                        title={entry.listing.name || "Untitled listing"}
+                        lines={[
+                          `${shopName(entry.listing.supplierId)} · ${typeName(entry.listing.subcategoryCode)}`,
+                        ]}
+                        chips={
+                          <>
+                            <span className="text-caption text-text-primary tabular-nums">
+                              {priceLine(entry.listing)}
+                            </span>
+                            {isPriceCheck(entry) ? (
+                              <StatusChip tone="info" icon="clock" label="Price check" />
+                            ) : isRevision(entry.listing) ? (
+                              <StatusChip
+                                tone="neutral"
+                                icon="square-pen"
+                                label="Change"
+                              />
+                            ) : null}
+                            {entry.listing.express ? <ExpressChip /> : null}
+                            {status === "pending" && entry.blockers.length ? (
+                              <StatusChip {...reviewChip(entry)} />
+                            ) : null}
+                          </>
+                        }
+                        when={
+                          status === "pending"
+                            ? isPriceCheck(entry) && entry.template?.priceCheck?.targetBy
+                              ? priceCheckTargetLine(
+                                  entry.template.priceCheck.targetBy,
+                                  manilaToday(),
+                                )
+                              : entry.listing.updatedAt
+                                ? `Changed ${formatDateTime(entry.listing.updatedAt)}`
+                                : null
+                            : entry.listing.reviewedAt
+                              ? `Decided ${formatDateTime(entry.listing.reviewedAt)}`
+                              : null
+                        }
+                      />
+                    </Fragment>
                   ))}
                 </div>
               ) : (
@@ -890,22 +923,12 @@ function QueueRow({
         className="flex w-full min-w-0 items-start gap-3 rounded-[var(--radius-field)] px-3 py-2 text-left"
       >
         {thumb !== undefined ? (
-          thumb ? (
-            // Signed, short-lived file URLs: next/image would proxy and cache them.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={thumb}
-              alt=""
-              className="border-outline bg-muted size-12 shrink-0 rounded-md border object-cover"
-            />
-          ) : (
-            <span
-              aria-hidden
-              className="border-outline bg-muted text-text-muted flex size-12 shrink-0 items-center justify-center rounded-md border text-[0.625rem]"
-            >
-              No photo
-            </span>
-          )
+          <ListingImage
+            src={thumb}
+            alt=""
+            compact
+            className="border-outline bg-muted size-12 shrink-0 rounded-md border object-cover"
+          />
         ) : null}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2">

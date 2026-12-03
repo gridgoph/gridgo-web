@@ -9,8 +9,11 @@ import {
   listingChanges,
   normalizeProductTypeRequests,
   normalizeReviewPage,
+  isUnfinished,
   newestFirst,
   productTypeCodeError,
+  reviewQueueOrder,
+  reviewableCount,
   reviewChip,
   reviewErrorMessage,
   suggestProductTypeCode,
@@ -291,3 +294,28 @@ describe("template price check photo (gridgo-supplier#268)", () => {
   });
 });
 
+
+describe("unfinished listings in Waiting", () => {
+  const entry = (id: string, updatedAt: string, blockers: string[] = []) => ({
+    listing: normalizeListing(item({ id, updatedAt }))!,
+    blockers,
+  });
+
+  it("puts listings the shop has not finished last, newest first, and leaves them out of the count", () => {
+    const entries = [
+      entry("old_ready", "2026-10-01T00:00:00Z"),
+      entry("new_draft", "2026-10-09T00:00:00Z", ["base_price"]),
+      entry("new_ready", "2026-10-08T00:00:00Z"),
+      entry("old_draft", "2026-10-02T00:00:00Z", ["photo"]),
+    ];
+    expect(reviewQueueOrder(entries).map((e) => e.listing.id)).toEqual([
+      "new_ready",
+      "old_ready",
+      "new_draft",
+      "old_draft",
+    ]);
+    expect(reviewableCount(entries)).toBe(2);
+    expect(isUnfinished(entries[1])).toBe(true);
+    expect(isUnfinished(entries[0])).toBe(false);
+  });
+});
