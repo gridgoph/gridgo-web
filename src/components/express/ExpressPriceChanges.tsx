@@ -16,10 +16,9 @@ import { MessagesSquare } from "lucide-react";
 
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
 import { ShowTestOrdersSwitch, useShowTestOrders } from "@/components/orders/TestOrders";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DataTable,
-  DataTableRowAction,
   type DataTableColumn,
   type DataTableFacet,
 } from "@/components/ui/data-table";
@@ -28,21 +27,20 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { listExpressPriceChanges } from "@/lib/api/client";
 import {
-  PRICE_CHANGES_PAGE_SIZE,
   RESULT_ORDER,
   chatHref,
   increaseMinor,
-  mergePriceChanges,
   orderHref,
   productLine,
-  readPriceChangesPage,
+  readAllPriceChanges,
   reasonLabel,
   resultChip,
   type ExpressPriceChange,
 } from "@/lib/express-price-changes";
-import { formatDateTime, formatPhp } from "@/lib/format";
+import { formatDate, formatPhp } from "@/lib/format";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
+import { cn } from "@/lib/utils";
 
 type Tree = "ops" | "admin";
 
@@ -56,31 +54,27 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
   const testOrders = useShowTestOrders();
   const includeReviewData = testOrders.include;
   const [rows, setRows] = useState<ExpressPriceChange[] | null>(null);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [complete, setComplete] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState<string | null>(null);
-  // A refresh reads the first page again; a "Show more" from before it is dropped.
+  // Only the newest read lands: a refresh started later wins over an earlier one.
   const generation = useRef(0);
 
+  // The API has no search or filter, so every page is read and the table
+  // searches, filters and sorts the whole list. A live refresh reads it all
+  // again and keeps the rows on screen until it lands.
   const load = useSerializedLoad(
     useCallback(async () => {
       const turn = ++generation.current;
       setLoading(true);
       try {
-        const page = readPriceChangesPage(
-          await listExpressPriceChanges({
-            limit: PRICE_CHANGES_PAGE_SIZE,
-            offset: 0,
-            includeReviewData,
-          }),
+        const all = await readAllPriceChanges((offset, limit) =>
+          listExpressPriceChanges({ limit, offset, includeReviewData }),
         );
         if (turn !== generation.current) return;
-        setRows(page.priceChanges);
-        setNextOffset(page.nextOffset);
+        setRows(all.rows);
+        setComplete(all.complete);
         setError(null);
-        setMoreError(null);
       } catch (err) {
         if (turn !== generation.current) return;
         setError(opsErrorMessage(err, "Could not read the Express price changes."));
@@ -96,30 +90,6 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
   // The API asks staff lists to refresh on chat invalidates.
   useLiveReload(["chat", "orders"], load);
 
-  const showMore = useCallback(async () => {
-    if (nextOffset == null || loadingMore) return;
-    const turn = generation.current;
-    setLoadingMore(true);
-    setMoreError(null);
-    try {
-      const page = readPriceChangesPage(
-        await listExpressPriceChanges({
-          limit: PRICE_CHANGES_PAGE_SIZE,
-          offset: nextOffset,
-          includeReviewData,
-        }),
-      );
-      if (turn !== generation.current) return;
-      setRows((shown) => mergePriceChanges(shown ?? [], page.priceChanges));
-      setNextOffset(page.nextOffset);
-    } catch (err) {
-      if (turn !== generation.current) return;
-      setMoreError(opsErrorMessage(err, "Could not read more price changes."));
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [includeReviewData, loadingMore, nextOffset]);
-
   const columns = useMemo<DataTableColumn<ExpressPriceChange>[]>(
     () => [
       {
@@ -127,8 +97,9 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         header: "Date",
         sortValue: (row) => row.at,
         cell: (row) => (
-          <span className="text-body text-text-secondary tabular-nums whitespace-nowrap">
-            {formatDateTime(row.at)}
+          <span className="flex flex-col whitespace-nowrap tabular-nums">
+            <span className="text-body text-text-primary">{formatDate(row.at)}</span>
+            <span className="text-caption text-text-muted">{formatTime(row.at)}</span>
           </span>
         ),
       },
@@ -159,7 +130,15 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         header: "Shop",
         sortValue: (row) => row.shopName,
         filterValue: (row) => row.shopName,
-        cell: (row) => <span className="text-body text-text-primary">{row.shopName}</span>,
+        // A long trading name wraps within its own width, so Note and Result stay in view.
+        cell: (row) => (
+          <span
+            className="text-body text-text-primary block break-words whitespace-normal md:line-clamp-2 md:w-32"
+            title={row.shopName}
+          >
+            {row.shopName}
+          </span>
+        ),
       },
       {
         id: "listed",
@@ -177,6 +156,20 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         sortValue: (row) => row.newPrintingMinor ?? -1,
         cell: (row) => <NewPrice row={row} />,
       },
+      // The outcome sits beside the prices, so it never scrolls out of view.
+      {
+        id: "result",
+        header: "Result",
+        sortValue: (row) => row.result,
+        cell: (row) => {
+          const chip = resultChip(row.result);
+          return (
+            <span className="inline-flex whitespace-nowrap">
+              <StatusChip tone={chip.tone} icon={chip.icon} label={chip.label} />
+            </span>
+          );
+        },
+      },
       {
         id: "reason",
         header: "Reason",
@@ -185,7 +178,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         cell: (row) => {
           const reason = reasonLabel(row.reason);
           return reason ? (
-            <span className="text-body text-text-primary">{reason}</span>
+            <span className="text-body text-text-primary block whitespace-normal md:w-28">{reason}</span>
           ) : (
             <span className="text-body text-text-muted">—</span>
           );
@@ -197,21 +190,16 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         filterValue: (row) => row.note ?? "",
         cell: (row) =>
           row.note ? (
-            <span className="text-body text-text-primary block max-w-64 whitespace-normal">
+            // Three lines on the table (the full note on hover and on phone cards).
+            <span
+              className="text-body text-text-primary block break-words whitespace-normal md:line-clamp-3 md:w-44"
+              title={row.note}
+            >
               &ldquo;{row.note}&rdquo;
             </span>
           ) : (
             <span className="text-body text-text-muted">—</span>
           ),
-      },
-      {
-        id: "result",
-        header: "Result",
-        sortValue: (row) => row.result,
-        cell: (row) => {
-          const chip = resultChip(row.result);
-          return <StatusChip tone={chip.tone} icon={chip.icon} label={chip.label} />;
-        },
       },
     ],
     [tree],
@@ -267,10 +255,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         filterPlaceholder="Search order, shop or note"
         itemLabel="price changes"
         pageSize={25}
-        rowActionsDensity="labeled"
-        rowActions={(row) => (
-          <DataTableRowAction label="Open chat" icon={MessagesSquare} href={chatHref(tree, row)} />
-        )}
+        rowActions={(row) => <ChatLink href={chatHref(tree, row)} orderNumber={row.orderNumber} />}
         empty={
           <EmptyState
             title="No price changes yet"
@@ -279,20 +264,39 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         }
       />
 
-      {nextOffset != null ? (
-        <div className="flex flex-col items-start gap-1">
-          <Button variant="secondary" disabled={loadingMore} onClick={() => void showMore()}>
-            {loadingMore ? "Reading…" : "Show more price changes"}
-          </Button>
-          {moreError ? (
-            <p className="text-caption text-error m-0" role="alert">
-              {moreError}
-            </p>
-          ) : null}
-        </div>
+      {!complete && rows ? (
+        <p className="text-caption text-text-muted m-0">
+          Showing the newest {rows.length.toLocaleString("en-PH")} price changes. Search and
+          the Result filter cover these only.
+        </p>
       ) : null}
     </div>
   );
+}
+
+/**
+ * A real link (not a button) to the order's chat, named with its order so a
+ * screen reader's list of links tells the rows apart.
+ */
+function ChatLink({ href, orderNumber }: { href: string; orderNumber: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={`Open chat for ${orderNumber}`}
+      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "whitespace-nowrap")}
+    >
+      <MessagesSquare aria-hidden data-icon="inline-start" />
+      <span className="text-foreground">Open chat</span>
+    </Link>
+  );
+}
+
+function formatTime(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-PH", { timeStyle: "short" }).format(new Date(iso));
+  } catch {
+    return "";
+  }
 }
 
 function NewPrice({ row }: { row: ExpressPriceChange }) {

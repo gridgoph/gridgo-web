@@ -5,6 +5,7 @@ import {
   increaseMinor,
   mergePriceChanges,
   productLine,
+  readAllPriceChanges,
   readPriceChangesPage,
   reasonLabel,
   resultChip,
@@ -74,5 +75,29 @@ describe("express price changes", () => {
     const [row] = readPriceChangesPage({ priceChanges: [base] }).priceChanges;
     const other = { ...row, orderId: "order-2" };
     expect(mergePriceChanges([row], [row, other]).map((r) => r.orderId)).toEqual(["order-1", "order-2"]);
+  });
+
+  it("reads every page in hundreds, and stops at the cap or a stuck offset", async () => {
+    const asked: [number, number][] = [];
+    const all = await readAllPriceChanges(async (offset, limit) => {
+      asked.push([offset, limit]);
+      return {
+        priceChanges: [{ ...base, orderId: `o-${offset}` }],
+        nextOffset: offset === 0 ? 100 : null,
+      };
+    });
+    expect(asked).toEqual([[0, 100], [100, 100]]);
+    expect(all).toMatchObject({ complete: true });
+    expect(all.rows.map((r) => r.orderId)).toEqual(["o-0", "o-100"]);
+
+    const capped = await readAllPriceChanges(
+      async (offset) => ({ priceChanges: [{ ...base, orderId: `o-${offset}` }], nextOffset: offset + 100 }),
+      250,
+    );
+    expect(capped.complete).toBe(false);
+    expect(capped.rows).toHaveLength(3);
+
+    const stuck = await readAllPriceChanges(async () => ({ priceChanges: [base], nextOffset: 0 }));
+    expect(stuck).toMatchObject({ complete: true });
   });
 });

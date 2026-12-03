@@ -5,8 +5,10 @@
  * On an Express job the shop can discuss the price in chat and send one
  * higher price; the client agrees, disagrees or lets the clock run out. This
  * page only reads the outcome: `GET /ops/express/price-changes`, newest
- * first, in pages (`limit` ≤ 100, `nextOffset`). No limits, warnings or
- * pauses: GRIDGO observes.
+ * first, in pages (`limit` ≤ 100, `nextOffset`). The API has no search or
+ * filter, so the page reads every page (up to `PRICE_CHANGES_MAX_ROWS`) and
+ * searches, filters and sorts what it read. No limits, warnings or pauses:
+ * GRIDGO observes.
  */
 
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
@@ -49,8 +51,11 @@ export type PriceChangesPage = {
   nextOffset: number | null;
 };
 
-/** Rows per read. The API allows up to 100. */
-export const PRICE_CHANGES_PAGE_SIZE = 50;
+/** Rows per read: the most the API allows. */
+export const PRICE_CHANGES_PAGE_SIZE = 100;
+
+/** The most rows the page reads; beyond it the page says it shows the newest only. */
+export const PRICE_CHANGES_MAX_ROWS = 2000;
 
 const RESULTS: Record<PriceChangeResult, { label: string; tone: StatusTone; icon: StatusIconName }> = {
   agreed: { label: "Agreed", tone: "success", icon: "circle-check" },
@@ -178,4 +183,25 @@ export function mergePriceChanges(
 ): ExpressPriceChange[] {
   const seen = new Set(shown.map((row) => `${row.orderId}|${row.at}`));
   return [...shown, ...next.filter((row) => !seen.has(`${row.orderId}|${row.at}`))];
+}
+
+/**
+ * Reads every page, newest first, so search, filters and sorting cover the
+ * whole list. Stops at `maxRows` and says so (`complete: false`).
+ */
+export async function readAllPriceChanges(
+  fetchPage: (offset: number, limit: number) => Promise<unknown>,
+  maxRows = PRICE_CHANGES_MAX_ROWS,
+): Promise<{ rows: ExpressPriceChange[]; complete: boolean }> {
+  let rows: ExpressPriceChange[] = [];
+  let offset: number | null = 0;
+  while (offset != null && offset < maxRows) {
+    const page = readPriceChangesPage(
+      await fetchPage(offset, Math.min(PRICE_CHANGES_PAGE_SIZE, maxRows - offset)),
+    );
+    rows = mergePriceChanges(rows, page.priceChanges);
+    // A next offset that does not move forward would loop: stop there.
+    offset = page.nextOffset != null && page.nextOffset > offset ? page.nextOffset : null;
+  }
+  return { rows, complete: offset == null };
 }

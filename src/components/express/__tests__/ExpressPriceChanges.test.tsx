@@ -95,7 +95,7 @@ describe("Express price changes", () => {
 
     await screen.findAllByRole("link", { name: "GG-1001" });
     expect(mocks.listExpressPriceChanges).toHaveBeenCalledWith({
-      limit: 50,
+      limit: 100,
       offset: 0,
       includeReviewData: false,
     });
@@ -126,10 +126,11 @@ describe("Express price changes", () => {
     render(<ExpressPriceChanges tree="admin" />);
 
     await screen.findAllByRole("link", { name: "GG-1001" });
-    // The row action is a link drawn as a button (Base UI gives it role="button").
-    const chats = screen
-      .getAllByRole("button", { name: "Open chat" })
-      .map((control) => control.getAttribute("href"));
+    // Real links, each named with its order.
+    const chats = ["GG-1001", "GG-1002", "GG-1003"].map((order) =>
+      screen.getAllByRole("link", { name: `Open chat for ${order}` })[0].getAttribute("href"),
+    );
+    expect(screen.queryAllByRole("button", { name: /open chat/i })).toHaveLength(0);
     expect(chats).toContain("/admin/order-chats?order=order-1");
     expect(chats).toContain("/admin/order-chats?order=order-3");
     expect(chats.every((href) => href?.startsWith("/admin/"))).toBe(true);
@@ -147,25 +148,43 @@ describe("Express price changes", () => {
     expect(screen.queryByRole("button", { name: /show more/i })).toBeNull();
   });
 
-  it("reads the next page from nextOffset and appends it", async () => {
+  it("reads every page, so search finds a row past the first page", async () => {
     mocks.listExpressPriceChanges
-      .mockResolvedValueOnce({ priceChanges: [row({})], nextOffset: 50 })
+      .mockResolvedValueOnce({ priceChanges: [row({})], nextOffset: 100 })
       .mockResolvedValueOnce({
         priceChanges: [row({ orderId: "order-9", orderNumber: "GG-1009", at: "2026-12-01T00:00:00.000Z" })],
         nextOffset: null,
       });
     render(<ExpressPriceChanges tree="ops" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Show more price changes" }));
     await screen.findAllByRole("link", { name: "GG-1009" });
     expect(mocks.listExpressPriceChanges).toHaveBeenLastCalledWith({
-      limit: 50,
-      offset: 50,
+      limit: 100,
+      offset: 100,
       includeReviewData: false,
     });
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Show more price changes" })).toBeNull(),
-    );
+    expect(screen.queryByRole("button", { name: /show more/i })).toBeNull();
+
+    fireEvent.change(screen.getAllByPlaceholderText("Search order, shop or note")[0], {
+      target: { value: "GG-1009" },
+    });
+    await waitFor(() => expect(screen.queryAllByRole("link", { name: "GG-1001" })).toHaveLength(0));
+    expect(screen.getAllByRole("link", { name: "GG-1009" }).length).toBeGreaterThan(0);
+  });
+
+  it("says when it shows only the newest rows", async () => {
+    let call = 0;
+    mocks.listExpressPriceChanges.mockImplementation(async ({ offset, limit }: { offset: number; limit: number }) => {
+      call += 1;
+      const page = Array.from({ length: limit }, (_, i) =>
+        row({ orderId: `o-${offset + i}`, orderNumber: `GG-${offset + i}` }),
+      );
+      return { priceChanges: page, nextOffset: offset + limit };
+    });
+    render(<ExpressPriceChanges tree="ops" />);
+
+    expect(await screen.findByText(/Showing the newest 2,000 price changes/)).toBeVisible();
+    expect(call).toBe(20);
   });
 
   it("shows no write control: no limits, warnings or pauses", async () => {
