@@ -186,7 +186,7 @@ Rules:
 
 1. A bare `<Button>` is **outline**, never yellow.
 2. At most **one** `variant="primary"` on a page-level action surface. Dense queues use outline/secondary row actions.
-3. Do **not** map CSS `--primary` to action-yellow. That would yellow every stock control that uses `bg-primary`. Yellow is only the Button `primary` variant (and the skip-link / active-nav rail indicator).
+3. Do **not** map CSS `--primary` to action-yellow. That would yellow every stock control that uses `bg-primary`. Yellow is only the Button `primary` variant (and the skip-link / the active rail item on the dark rail).
 
 ### What must never be overridden per-component
 
@@ -428,7 +428,7 @@ The following shared surfaces mount one implementation for Operations and Super 
 - AppShell renders `navGroupsForRole(role, { testOperations })` only (a test operations login sees `TEST_OPERATIONS_NAV_IDS`). Do **not** maintain separate nav arrays in components.
 - Middleware authenticates only; `RoleGate` refuses a role URL through its fixed database
   projection. Nav is not a security boundary.
-- Yellow on the rail is the **selected item’s text and icon** only — no left bar, no yellow pill or yellow fill. The active row also keeps the default sidebar-accent wash (same quiet highlight hover uses). Do not force `data-active:bg-transparent`. Elsewhere, yellow is at most one `Button variant="primary"` on a page. The rail must never become a yellow column.
+- The selected rail item is marked by its **text and icon** in `--rail-active` only (ink on the light rail, where yellow on the wash measured 1.16:1; the action yellow on the dark rail) — no left bar, no yellow pill or yellow fill. The active row also keeps the default sidebar-accent wash (same quiet highlight hover uses). Do not force `data-active:bg-transparent`. Elsewhere, yellow is at most one `Button variant="primary"` on a page. The rail must never become a yellow column.
 - `ready: false` → route uses `ComingNext` placeholder (“Coming next” + body from the nav item). Prefer that over a 404.
 - When shipping a real page: replace the placeholder `page.tsx`, set `ready: true` on that nav item, keep the same `href`.
 
