@@ -23,6 +23,14 @@ describe("ROLE_NAV", () => {
     }
   });
 
+  it("titles Daily payouts with its short rail label, so a phone header fits it", () => {
+    for (const role of ["ops_admin", "super_admin"] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/shop-money"));
+      expect(item?.title).toBe("Daily payouts");
+      expect(item?.title).toBe(item?.label);
+    }
+  });
+
 
   it("gives every page in a rail its own icon", () => {
     for (const items of Object.values(ROLE_NAV)) {
