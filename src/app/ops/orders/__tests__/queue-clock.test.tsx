@@ -106,7 +106,8 @@ it("moves the page and the rail together across opening and closing", async () =
     </LiveContext.Provider>,
   );
 
-  expect(await screen.findByRole("heading", { name: "Assign rider 0" })).toBeVisible();
+  expect(await screen.findByTestId("needs-action-empty")).toHaveTextContent(/dispatch|Nothing needs you/);
+  expect(screen.queryByRole("heading", { name: /^Assign rider/ })).toBeNull();
   await vi.waitFor(() => expect(rail()).toBe("0"));
   expect(needsAction()).toBe("0");
   expect(screen.getAllByText("Dispatch today, 8:00 AM").length).toBeGreaterThan(0);
@@ -126,7 +127,8 @@ it("moves the page and the rail together across opening and closing", async () =
     await vi.advanceTimersByTimeAsync(60_000);
   });
   await vi.waitFor(() => expect(rail()).toBe("0"));
-  expect(screen.getByRole("heading", { name: "Assign rider 0" })).toBeVisible();
+  expect(screen.getByTestId("needs-action-empty")).toHaveTextContent(/dispatch|Nothing needs you/);
+  expect(screen.queryByRole("heading", { name: /^Assign rider/ })).toBeNull();
   expect(needsAction()).toBe("0");
 
   expect(listOrders.mock.calls.length).toBe(ordersReads);
@@ -160,7 +162,8 @@ it("follows a shop's own dispatch hours inside GRIDGO's, with no order changing"
     await vi.advanceTimersByTimeAsync(2 * 60_000);
   });
   await vi.waitFor(() => expect(rail()).toBe("0"));
-  expect(screen.getByRole("heading", { name: "Assign rider 0" })).toBeVisible();
+  expect(screen.getByTestId("needs-action-empty")).toHaveTextContent(/dispatch|Nothing needs you/);
+  expect(screen.queryByRole("heading", { name: /^Assign rider/ })).toBeNull();
   expect(needsAction()).toBe("0");
   expect(screen.getByRole("button", { name: /With the shop/ }).textContent).toBe("With the shop1");
   expect(screen.getAllByText("Dispatch when the shop opens").length).toBeGreaterThan(0);
