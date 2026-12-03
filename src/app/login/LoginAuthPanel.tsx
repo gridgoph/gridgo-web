@@ -14,6 +14,13 @@ import { Button } from "@/components/ui/button";
 export const SIGN_IN_APPEARANCE = {
   elements: {
     footerAction__signIn: { display: "none" },
+    // The page already says "Welcome back." above the card; Clerk's own
+    // "Sign in to GRIDGO / Welcome back! Please sign in to continue" said it twice.
+    header: { display: "none" },
+  },
+  options: {
+    // "Continue with Google", with the provider's logo, not a bare word.
+    socialButtonsVariant: "blockButton",
   },
 } as const;
 

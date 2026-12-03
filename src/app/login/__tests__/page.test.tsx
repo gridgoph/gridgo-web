@@ -97,6 +97,23 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("button", { name: /sign up/i })).not.toBeInTheDocument();
   });
 
+  it("greets once and names the sign-in provider (D-01)", () => {
+    render(<LoginPage />);
+
+    // The page's own "Welcome back." is the only greeting: Clerk's header is hidden.
+    expect(screen.getAllByText(/welcome back/i)).toHaveLength(1);
+    expect(signInPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appearance: expect.objectContaining({
+          elements: expect.objectContaining({ header: { display: "none" } }),
+          // "Continue with Google" with its logo, not a bare word.
+          options: expect.objectContaining({ socialButtonsVariant: "blockButton" }),
+        }),
+      }),
+    );
+    expect(screen.queryByText(/authorized accounts only/i)).not.toBeInTheDocument();
+  });
+
   it("lets an already-signed-in operator continue or switch accounts", () => {
     clerkSignedIn.current = true;
     render(<LoginPage />);

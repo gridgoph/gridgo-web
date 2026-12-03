@@ -25,11 +25,9 @@ export default function LoginPage() {
             />
           </div>
           <div className="max-w-xl">
-            <p className="text-overline m-0 uppercase text-text-muted">GRIDGO</p>
-            <h1 className="text-h2 m-0 mt-2 text-text-primary">Partner portal</h1>
+            <h1 className="text-h2 m-0 text-text-primary">Partner portal</h1>
             <p className="text-body-lg m-0 mt-3 text-text-secondary">
-              Sign in with the Google account or email and password already connected to
-              your GRIDGO access.
+              Where print shops and the GRIDGO team run every order.
             </p>
           </div>
         </section>
@@ -37,13 +35,10 @@ export default function LoginPage() {
         <section className="flex min-w-0 items-center justify-center p-6 md:p-10 lg:p-12">
           <div className="flex w-full max-w-md flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <p className="text-overline m-0 uppercase text-text-muted">
-                Authorized accounts only
-              </p>
               <h2 className="text-h2 m-0 text-text-primary">Welcome back.</h2>
               <p className="text-body m-0 text-text-secondary">
-                Portal access is assigned by GRIDGO Operations. New privileged accounts
-                cannot be created here; only a print shop can sign up.
+                Sign in with the account GRIDGO gave access to. New privileged accounts
+                cannot be created here.
               </p>
             </div>
             <LoginAuthPanel />
