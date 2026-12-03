@@ -15,6 +15,23 @@ import {
 } from "@/lib/nav";
 
 describe("ROLE_NAV", () => {
+  it("calls the escalations page by one name on the rail and in the header", () => {
+    for (const role of ["ops_admin", "super_admin"] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/escalations"));
+      expect(item?.label).toBe("Pickup escalations");
+      expect(item?.title).toBe(item?.label);
+    }
+  });
+
+  it("titles Daily payouts with its short rail label, so a phone header fits it", () => {
+    for (const role of ["ops_admin", "super_admin"] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/shop-money"));
+      expect(item?.title).toBe("Daily payouts");
+      expect(item?.title).toBe(item?.label);
+    }
+  });
+
+
   it("gives every page in a rail its own icon", () => {
     for (const items of Object.values(ROLE_NAV)) {
       const icons = items.map((item) => item.icon);
@@ -78,6 +95,7 @@ describe("ROLE_NAV", () => {
       "/ops/escalations",
       "/ops/hub",
       "/ops/schedule",
+      "/ops/express-price-changes",
       "/ops/shop-verification",
       "/ops/rankings",
       "/ops/top-shop-stickers",
@@ -127,6 +145,7 @@ describe("ROLE_NAV", () => {
       "/admin/escalations",
       "/admin/hub",
       "/admin/zones",
+      "/admin/express-price-changes",
       "/admin/verification",
       "/admin/shop-verification",
       "/admin/roles",
@@ -209,6 +228,7 @@ describe("ROLE_NAV", () => {
       "/admin/colour-price-checks",
       "/admin/early-access",
       "/admin/escalations",
+      "/admin/express-price-changes",
       "/admin/express-settings",
       "/admin/featured-prints",
       "/admin/file-retention",
@@ -264,6 +284,7 @@ describe("ROLE_NAV", () => {
       "/ops/dispatch",
       "/ops/early-access",
       "/ops/escalations",
+      "/ops/express-price-changes",
       "/ops/featured-prints",
       "/ops/finished-work",
       "/ops/founding-testers",
@@ -349,6 +370,7 @@ describe("ROLE_NAV", () => {
       "ops-top",
       "Work queue",
       "Field & delivery",
+      "Express",
       "People & shops",
       "Money",
       "Marketing",
@@ -363,6 +385,7 @@ describe("ROLE_NAV", () => {
       "admin-top",
       "Work queue",
       "Field & delivery",
+      "Express",
       "People & shops",
       "Catalogue",
       "Money",
@@ -409,6 +432,7 @@ describe("ROLE_NAV", () => {
         "/ops/hub",
         "/ops/schedule",
       ],
+      "ops-express": ["/ops/express-price-changes"],
       "ops-people": [
         "/ops/shop-verification",
         "/ops/rankings",
@@ -473,6 +497,7 @@ describe("ROLE_NAV", () => {
         "/admin/hub",
         "/admin/zones",
       ],
+      "admin-express": ["/admin/express-price-changes"],
       "admin-people": [
         "/admin/verification",
         "/admin/shop-verification",
@@ -680,6 +705,8 @@ describe("test operations rail", () => {
       "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
+      // Express price changes: the API lists only test orders here.
+      "/ops/express-price-changes",
       // Each shop's page, for its map visibility (gridgo-web#381).
       "/ops/shop-hours",
       "/ops/partner-organizations",

@@ -13,6 +13,7 @@ import {
 import { CircleCheck, SlidersHorizontal } from "lucide-react";
 
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
+import { ListingImage } from "@/components/listing-reviews/ListingImage";
 import { ListingReviewPanel } from "@/components/listing-reviews/ListingReviewPanel";
 import { ProductTypePanel } from "@/components/listing-reviews/ProductTypePanel";
 import { ProductionTimeChecks } from "@/components/listing-reviews/ProductionTimeChecks";
@@ -50,25 +51,30 @@ import {
   DEFAULT_REVIEW_FILTERS,
   PRODUCT_TYPE_SEND_BACK_REASONS,
   REVIEW_KIND_OPTIONS,
+  LISTING_QUEUE_TABS,
   REVIEW_STATUS_TABS,
   SEND_BACK_REASONS,
+  apiStatusOf,
+  queuePriceLine,
+  waitingEntriesFor,
   filterReviewEntries,
   isRevision,
   normalizeProductTypeRequests,
   normalizeReviewPage,
   approvalDecision,
   isPriceCheck,
-  reviewQueueOrder,
+  isUnfinished,
+  reviewableCount,
   reviewChip,
   reviewCountLine,
   reviewErrorMessage,
   reviewFiltersSet,
+  type ListingQueueView,
   type ProductTypeRequest,
   type ReviewEntry,
   type ReviewFilters,
   type ReviewKind,
 } from "@/lib/listing-review";
-import { priceLine } from "@/lib/listings";
 import { manilaToday, priceCheckTargetLine } from "@/lib/product-templates";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
@@ -148,7 +154,11 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   const [view, setView] = useState<View>(viewFromTab(searchParams.get("tab")));
   const [toCheck, setToCheck] = useState<number | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
-  const [status, setStatus] = useState<ReviewQueueStatus>("pending");
+  // Listings add a "Not finished" view over the waiting queue; requests read
+  // the three API states only.
+  const [status, setStatus] = useState<ListingQueueView>("pending");
+  const apiStatus = apiStatusOf(status);
+  const waiting = apiStatus === "pending";
   const [pending, setPending] = useState<ReviewEntry[] | null>(null);
   const [other, setOther] = useState<ReviewEntry[] | null>(null);
   const [partial, setPartial] = useState(false);
@@ -179,7 +189,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
       try {
         const [waiting, decided, asked] = await Promise.all([
           readReviews("pending"),
-          status === "pending" ? Promise.resolve(null) : readReviews(status),
+          apiStatus === "pending" ? Promise.resolve(null) : readReviews(apiStatus),
           readRequests(),
           // The Production time tab's count; the tab reads its own rows.
           listStaffCatalogItems({ productionTimeReview: "required", limit: 1 }).then(
@@ -200,7 +210,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
           ),
         );
       }
-    }, [status]),
+    }, [apiStatus]),
   );
 
   // A submission arriving while the desk is open is marked New and announced,
@@ -281,10 +291,12 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
     [formats],
   );
 
-  const source = status === "pending" ? pending : other;
+  const source = waiting ? pending : other;
   const sorted = useMemo(() => {
     if (!source) return null;
-    if (status === "pending") return reviewQueueOrder(source);
+    if (status === "pending" || status === "unfinished") {
+      return waitingEntriesFor(status, source);
+    }
     return [...source].sort((a, b) =>
       String(b.listing.reviewedAt ?? "").localeCompare(
         String(a.listing.reviewedAt ?? ""),
@@ -297,15 +309,15 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   );
   const shownRequests = useMemo(() => {
     if (!requests) return null;
-    const list = requests.filter((request) => request.status === status);
-    return status === "pending"
+    const list = requests.filter((request) => request.status === apiStatus);
+    return waiting
       ? list.sort((a, b) =>
           String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")),
         )
       : list.sort((a, b) =>
           String(b.reviewedAt ?? "").localeCompare(String(a.reviewedAt ?? "")),
         );
-  }, [requests, status]);
+  }, [requests, apiStatus, waiting]);
 
   const pendingRequests = requests?.filter(
     (request) => request.status === "pending",
@@ -351,13 +363,14 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   function switchView(next: View) {
     if (next === view) return;
     setView(next);
+    if (next !== "listings" && status === "unfinished") setStatus("pending");
     setSelectedId(null);
     setDetailOpen(false);
     setActionError(null);
     setNotice(null);
   }
 
-  function switchStatus(next: ReviewQueueStatus) {
+  function switchStatus(next: ListingQueueView) {
     if (next === status) return;
     setOther(null);
     setStatus(next);
@@ -515,7 +528,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
           className="flex flex-wrap gap-1"
         >
           <ToggleGroupItem value="listings">
-            Listings{pending ? ` · ${pending.length}` : ""}
+            Listings{pending ? ` · ${reviewableCount(pending)}` : ""}
           </ToggleGroupItem>
           <ToggleGroupItem value="types">
             New product types{pendingRequests != null ? ` · ${pendingRequests}` : ""}
@@ -574,7 +587,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
             <ToggleGroup
               value={[status]}
               onValueChange={(values) => {
-                const next = values[0] as ReviewQueueStatus | undefined;
+                const next = values[0] as ListingQueueView | undefined;
                 if (next) switchStatus(next);
               }}
               variant="outline"
@@ -582,18 +595,20 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
               aria-label="Filter by review state"
               className="flex flex-wrap gap-1"
             >
-              {REVIEW_STATUS_TABS.map((tab) => (
+              {(view === "listings" ? LISTING_QUEUE_TABS : REVIEW_STATUS_TABS).map((tab) => (
                 <ToggleGroupItem key={tab.value} value={tab.value}>
                   {view === "types" && tab.value === "approved" ? "Added" : tab.label}
                   {tab.value === "pending"
                     ? view === "listings"
                       ? pending
-                        ? ` · ${pending.length}`
+                        ? ` · ${reviewableCount(pending)}`
                         : ""
                       : pendingRequests != null
                         ? ` · ${pendingRequests}`
                         : ""
-                    : ""}
+                    : tab.value === "unfinished" && pending
+                      ? ` · ${pending.filter(isUnfinished).length}`
+                      : ""}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -632,7 +647,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       active={entry.listing.id === selectedId}
                       fresh={fresh.has(`listing:${entry.listing.id}`)}
                       onOpen={open}
-                      thumb={entry.listing.photos[0]?.downloadUrl ?? entry.stockPhoto ?? null}
+                      thumb={
+                        entry.listing.photos[0]?.downloadUrl ?? entry.stockPhoto ?? null
+                      }
                       title={entry.listing.name || "Untitled listing"}
                       lines={[
                         `${shopName(entry.listing.supplierId)} · ${typeName(entry.listing.subcategoryCode)}`,
@@ -640,26 +657,33 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       chips={
                         <>
                           <span className="text-caption text-text-primary tabular-nums">
-                            {priceLine(entry.listing)}
+                            {queuePriceLine(entry.listing)}
                           </span>
                           {isPriceCheck(entry) ? (
                             <StatusChip tone="info" icon="clock" label="Price check" />
                           ) : isRevision(entry.listing) ? (
-                            <StatusChip tone="neutral" icon="square-pen" label="Change" />
+                            <StatusChip
+                              tone="neutral"
+                              icon="square-pen"
+                              label="Change"
+                            />
                           ) : null}
                           {entry.listing.express ? <ExpressChip /> : null}
-                          {status === "pending" && entry.blockers.length ? (
+                          {waiting && entry.blockers.length ? (
                             <StatusChip {...reviewChip(entry)} />
                           ) : null}
                         </>
                       }
                       when={
-                        status === "pending"
+                        waiting
                           ? isPriceCheck(entry) && entry.template?.priceCheck?.targetBy
-                            ? priceCheckTargetLine(entry.template.priceCheck.targetBy, manilaToday())
+                            ? priceCheckTargetLine(
+                                entry.template.priceCheck.targetBy,
+                                manilaToday(),
+                              )
                             : entry.listing.updatedAt
-                            ? `Changed ${formatDateTime(entry.listing.updatedAt)}`
-                            : null
+                              ? `Changed ${formatDateTime(entry.listing.updatedAt)}`
+                              : null
                           : entry.listing.reviewedAt
                             ? `Decided ${formatDateTime(entry.listing.reviewedAt)}`
                             : null
@@ -675,7 +699,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       ? "Nothing matches these filters"
                       : status === "pending"
                         ? "No listings waiting"
-                        : status === "needs_revision"
+                        : status === "unfinished"
+                          ? "Nothing unfinished"
+                          : status === "needs_revision"
                           ? "Nothing sent back"
                           : "Nothing approved yet"
                   }
@@ -684,7 +710,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       ? "Clear the filters to see the rest of this queue."
                       : status === "pending"
                         ? "A new listing, or a change to a live one, appears here as soon as a shop sends it."
-                        : "Listings land here once someone decides them."
+                        : status === "unfinished"
+                          ? "A sent listing the shop still has to finish waits here, not among the work."
+                          : "Listings land here once someone decides them."
                   }
                   action={
                     filtered ? (
@@ -741,7 +769,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
               aria-live="polite"
             >
               {reviewCountLine(entries.length, sorted.length, filtered)}
-              {status === "pending" ? ", newest first" : ", latest decision first"}
+              {waiting ? ", newest first" : ", latest decision first"}
               {partial ? `. Showing the first ${sorted.length}.` : ""}
             </p>
           ) : null}
@@ -890,22 +918,12 @@ function QueueRow({
         className="flex w-full min-w-0 items-start gap-3 rounded-[var(--radius-field)] px-3 py-2 text-left"
       >
         {thumb !== undefined ? (
-          thumb ? (
-            // Signed, short-lived file URLs: next/image would proxy and cache them.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={thumb}
-              alt=""
-              className="border-outline bg-muted size-12 shrink-0 rounded-md border object-cover"
-            />
-          ) : (
-            <span
-              aria-hidden
-              className="border-outline bg-muted text-text-muted flex size-12 shrink-0 items-center justify-center rounded-md border text-[0.625rem]"
-            >
-              No photo
-            </span>
-          )
+          <ListingImage
+            src={thumb}
+            alt=""
+            compact
+            className="border-outline bg-muted size-12 shrink-0 rounded-md border object-cover"
+          />
         ) : null}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2">

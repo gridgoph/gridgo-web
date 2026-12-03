@@ -8,6 +8,8 @@ import {
   Calculator,
   Gift,
   SwatchBook,
+  FastForward,
+  Tags,
   TestTubes,
   TicketPercent,
   UserRoundMinus,
@@ -272,6 +274,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   "listing-reviews": BadgeCheck,
   "product-setup": LayoutTemplate,
   "colour-price-checks": SwatchBook,
+  "price-changes": Tags,
   "featured-prints": GalleryHorizontal,
   vouchers: TicketPercent,
   promotions: Gift,
@@ -302,6 +305,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   "group-catalog": Library,
   "group-legal": Landmark,
   "group-marketing": Sparkles,
+  "group-express": FastForward,
 };
 
 /** The rows a group draws; `railHidden` pages are reached from their section's page. */
@@ -322,9 +326,13 @@ function railCountSources(role: Role, scope: NavScope): NavCountKey[] {
 const ICON_CELL =
   "group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!";
 
-/** The selected page: yellow text and icon on the accent wash — never a bar or fill. */
+/**
+ * The selected page: `--rail-active` text and icon, medium weight, on the
+ * accent wash — never a bar or fill. That is ink on the light rail (yellow on
+ * the light wash measured 1.16:1) and the action yellow on the dark rail.
+ */
 const ACTIVE_PAGE =
-  "text-[var(--color-action-yellow)] hover:text-[var(--color-action-yellow)] data-active:font-medium data-active:text-[var(--color-action-yellow)]";
+  "text-[var(--rail-active)] hover:text-[var(--rail-active)] data-active:font-medium data-active:text-[var(--rail-active)]";
 
 /** Operational settings are Super Admin only. */
 function settingsHrefForRole(role: Role): "/admin/settings" | null {
@@ -773,7 +781,7 @@ function RailNavFlyout({ group, pathname }: { group: NavGroup; pathname: string 
                   className={cn(
                     "min-h-11",
                     active &&
-                      "bg-accent text-[var(--color-action-yellow)] focus:text-[var(--color-action-yellow)]",
+                      "bg-accent text-[var(--rail-active)] focus:text-[var(--rail-active)]",
                   )}
                 >
                   <ItemIcon strokeWidth={active ? 2.25 : 1.75} aria-hidden />
@@ -1117,7 +1125,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
               {staffLanding ? null : ownerOnly ? (
                 <ShopOwnerOnly />
               ) : fenced ? (
-                <TestOperationsUnavailable />
+                <TestOperationsUnavailable page={title} />
               ) : (
                 <>
                   {testOperations && refusedOn === pathname ? (

@@ -95,6 +95,7 @@ export type NavIconKey =
   | "team"
   | "today"
   | "my-shop"
+  | "price-changes"
   // Labeled rail groups: the parent row that folds a section's pages away.
   | "group-shop"
   | "group-todo"
@@ -105,7 +106,8 @@ export type NavIconKey =
   | "group-people"
   | "group-catalog"
   | "group-legal"
-  | "group-marketing";
+  | "group-marketing"
+  | "group-express";
 
 export type NavItem = {
   /** Stable id for tests / analytics. */
@@ -618,7 +620,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "ops-escalations",
           href: "/ops/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -640,6 +642,25 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Schedule",
           title: "Schedule",
           icon: "schedule",
+          ready: true,
+          placeholderBody: "",
+        },
+      ],
+    },
+    {
+      // Express: what happened on the fast lane. Read-only for both trees
+      // (gridgo-api#529, EXPRESS_API.md "Chat, notifications, and staff read").
+      id: "ops-express",
+      section: "Work",
+      label: "Express",
+      icon: "group-express",
+      items: [
+        {
+          id: "ops-express-price-changes",
+          href: "/ops/express-price-changes",
+          label: "Price changes",
+          title: "Express price changes",
+          icon: "price-changes",
           ready: true,
           placeholderBody: "",
         },
@@ -788,7 +809,9 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           id: "ops-shop-money",
           href: "/ops/shop-money",
           label: "Daily payouts",
-          title: "Daily payouts for shops and riders",
+          // The rail label: the longer "…for shops and riders" clipped on a phone,
+          // and the page's Shops and Riders tabs already say it.
+          title: "Daily payouts",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1091,7 +1114,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           // Mounts the Operations page; its order links stay in /admin.
           id: "admin-escalations",
           href: "/admin/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -1113,6 +1136,25 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Delivery zones",
           title: "Delivery zones",
           icon: "zones",
+          ready: true,
+          placeholderBody: "",
+        },
+      ],
+    },
+    {
+      // Express: what happened on the fast lane. Read-only for both trees
+      // (gridgo-api#529, EXPRESS_API.md "Chat, notifications, and staff read").
+      id: "admin-express",
+      section: "Work",
+      label: "Express",
+      icon: "group-express",
+      items: [
+        {
+          id: "admin-express-price-changes",
+          href: "/admin/express-price-changes",
+          label: "Price changes",
+          title: "Express price changes",
+          icon: "price-changes",
           ready: true,
           placeholderBody: "",
         },
@@ -1323,7 +1365,9 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           id: "admin-shop-money",
           href: "/admin/shop-money",
           label: "Daily payouts",
-          title: "Daily payouts for shops and riders",
+          // The rail label: the longer "…for shops and riders" clipped on a phone,
+          // and the page's Shops and Riders tabs already say it.
+          title: "Daily payouts",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1665,6 +1709,8 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-approvals",
   "ops-listing-reviews",
   "ops-colour-price-checks",
+  // The API lists only test orders' price changes to this login.
+  "ops-express-price-changes",
   "ops-dispatch",
   "ops-riders",
   // The API reads and decides only test riders' cases for this login.

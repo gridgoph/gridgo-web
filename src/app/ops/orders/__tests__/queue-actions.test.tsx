@@ -185,7 +185,8 @@ describe("Confirm payment from the queue", { timeout: 20_000 }, () => {
       { path: "/orders/ord_pay/payments/initial/confirm", body: {} },
     ]);
     // The queue is re-read: the payment no longer waits on you.
-    expect(await screen.findByRole("heading", { name: "Confirm payment 0" })).toBeVisible();
+    expect(await screen.findByTestId("needs-action-empty")).toHaveTextContent(/confirm/);
+    expect(screen.queryByRole("heading", { name: /^Confirm payment/ })).toBeNull();
   });
 
   it("rejects with the same client-visible reason", async () => {
@@ -311,7 +312,8 @@ describe("Assign rider from the queue", { timeout: 20_000 }, () => {
         },
       },
     ]);
-    expect(await screen.findByRole("heading", { name: "Assign rider 0" })).toBeVisible();
+    expect(await screen.findByTestId("needs-action-empty")).toHaveTextContent(/dispatch/);
+    expect(screen.queryByRole("heading", { name: /^Assign rider/ })).toBeNull();
   });
 
   it("says why when the API refuses the rider", async () => {
