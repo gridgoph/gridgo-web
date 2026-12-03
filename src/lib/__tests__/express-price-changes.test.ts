@@ -15,7 +15,7 @@ const base = {
   orderId: "order-1",
   orderNumber: "GG-1001",
   supplierId: "shop-1",
-  shopName: "Corner Print",
+  shopName: "Shop A",
   source: "discussion",
   product: { type: "documents", code: "a3", unit: "page", unitCount: 4, requiresManualSelection: true },
   listedPrintingMinor: 3600,

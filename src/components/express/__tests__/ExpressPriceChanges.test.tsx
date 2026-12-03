@@ -39,7 +39,7 @@ function row(overrides: Record<string, unknown>) {
     orderId: "order-1",
     orderNumber: "GG-1001",
     supplierId: "shop-1",
-    shopName: "Corner Print",
+    shopName: "Shop A",
     source: "discussion",
     product: documents,
     listedPrintingMinor: 3600,
@@ -59,7 +59,7 @@ const threeResults = {
       at: "2026-12-03T01:00:00.000Z",
       orderId: "order-2",
       orderNumber: "GG-1002",
-      shopName: "Plaza Copies",
+      shopName: "Shop B",
       product: { type: "plans", code: "plans", unit: "sheet", unitCount: 1, requiresManualSelection: true },
       listedPrintingMinor: 12000,
       newPrintingMinor: 15000,
@@ -101,7 +101,7 @@ describe("Express price changes", () => {
     });
 
     const agreed = rowFor("GG-1001");
-    expect(agreed).toHaveTextContent("Corner Print");
+    expect(agreed).toHaveTextContent("Shop A");
     expect(agreed).toHaveTextContent("Documents, 12 pages");
     expect(agreed).toHaveTextContent("₱36.00");
     expect(agreed).toHaveTextContent("₱54.00");
