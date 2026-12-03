@@ -12,8 +12,12 @@ export default function LoginPage() {
         id="main-content"
         className="mx-auto grid min-h-[calc(100dvh-2rem)] w-full max-w-6xl overflow-hidden rounded-[var(--radius-xl)] border border-outline-subtle bg-surface shadow-sheet md:min-h-[calc(100dvh-4rem)] lg:grid-cols-[minmax(0,1.08fr)_minmax(24rem,0.92fr)]"
       >
-        <section className="flex min-w-0 flex-col bg-surface-variant p-6 md:p-8 lg:p-12">
-          <Logo />
+        {/* On a phone the form comes first and the picture after it, so Continue
+            is on the first screen; the Logo moves with it, still shown once. */}
+        <section className="order-2 flex min-w-0 flex-col bg-surface-variant p-6 md:p-8 lg:order-1 lg:p-12">
+          <div className="hidden lg:block" data-testid="orientation-logo">
+            <Logo />
+          </div>
           <div className="flex min-h-0 flex-1 items-center justify-center py-6">
             <Image
               src="/illustrations/gridgo-portal-dashboard.png"
@@ -32,8 +36,11 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <section className="flex min-w-0 items-center justify-center p-6 md:p-10 lg:p-12">
+        <section className="order-1 flex min-w-0 items-center justify-center p-6 md:p-10 lg:order-2 lg:p-12">
           <div className="flex w-full max-w-md flex-col gap-4">
+            <div className="lg:hidden" data-testid="phone-logo">
+              <Logo />
+            </div>
             <div className="flex flex-col gap-2">
               <h2 className="text-h2 m-0 text-text-primary">Welcome back.</h2>
               <p className="text-body m-0 text-text-secondary">

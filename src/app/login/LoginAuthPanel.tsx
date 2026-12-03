@@ -11,12 +11,18 @@ import { Button } from "@/components/ui/button";
  * hides that one footer action (`footerAction__signIn`). Other footer actions,
  * such as "Use another method", stay.
  */
+/** The class Clerk puts on the sign-in card's first step (`cl-<flow>-<part>`). */
+export const START_STEP_CLASS = "cl-signIn-start";
+
 export const SIGN_IN_APPEARANCE = {
   elements: {
     footerAction__signIn: { display: "none" },
     // The page already says "Welcome back." above the card; Clerk's own
     // "Sign in to GRIDGO / Welcome back! Please sign in to continue" said it twice.
-    header: { display: "none" },
+    // Hidden on the opening step only (Clerk marks its card `cl-signIn-start`):
+    // later steps keep their header, which holds the chosen email with its edit
+    // control and the instructions for a code.
+    header: { [`.${START_STEP_CLASS} &`]: { display: "none" } },
   },
   options: {
     // "Continue with Google", with the provider's logo, not a bare word.
