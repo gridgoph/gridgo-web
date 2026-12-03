@@ -74,8 +74,10 @@ export function WeekStrip({
 }
 
 /**
- * Seven letters, Monday first, the open days filled: a whole week at a glance
- * in a table cell. The open days are also said in the accessible name.
+ * The week, Monday first, as seven short day names: open days on a neutral
+ * chip, closed days muted and dashed. A whole week at a glance in a table
+ * cell; the open days are also said in the accessible name. Today is
+ * underlined, never marked by colour alone.
  */
 export function WeekLetters({
   week,
@@ -88,29 +90,22 @@ export function WeekLetters({
 }) {
   const open = new Set(week.map((row) => row.weekday));
   return (
-    <span role="img" aria-label={label} className="inline-flex gap-0.5">
+    <span role="img" aria-label={label} className="inline-flex flex-wrap gap-1">
       {WEEKDAYS.map(({ day, short }) => (
         <span
           key={day}
           aria-hidden
+          data-open={open.has(day) ? "true" : "false"}
           className={cn(
-            "inline-flex size-5 items-center justify-center rounded-[5px] text-[11px] leading-none",
+            "text-caption inline-flex h-6 min-w-9 items-center justify-center rounded-pill border px-1.5 leading-none",
             open.has(day)
-              ? "text-text-primary"
-              : "text-text-muted border border-dashed border-outline",
+              ? "border-outline bg-surface-variant text-text-primary"
+              : "border-dashed border-outline text-text-muted",
             day === todayWeekday && "underline decoration-2 underline-offset-[3px]",
           )}
-          style={
-            open.has(day)
-              ? {
-                  background: "var(--season-track-busy)",
-                  boxShadow: "inset 0 0 0 1px var(--color-info)",
-                  fontFamily: "var(--font-medium)",
-                }
-              : undefined
-          }
+          style={open.has(day) ? { fontFamily: "var(--font-medium)" } : undefined}
         >
-          {short.charAt(0)}
+          {short}
         </span>
       ))}
     </span>
