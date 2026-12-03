@@ -263,6 +263,8 @@ describe("Listing reviews desk", () => {
     );
     expect(screen.getByRole("button", { name: "Listings · 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Waiting · 1" })).toBeInTheDocument();
+    // The footer says how many of the listed rows are not finished.
+    expect(screen.getByText(/2 listings, 1 not finished, newest first/)).toBeVisible();
     // The newest reviewable listing opens, not the newer unfinished one.
     expect(
       await screen.findByRole("heading", { level: 2, name: "Die-cut stickers" }),

@@ -774,6 +774,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
               aria-live="polite"
             >
               {reviewCountLine(entries.length, sorted.length, filtered)}
+              {status === "pending" && entries.some(isUnfinished)
+                ? `, ${entries.filter(isUnfinished).length} not finished`
+                : ""}
               {status === "pending" ? ", newest first" : ", latest decision first"}
               {partial ? `. Showing the first ${sorted.length}.` : ""}
             </p>
