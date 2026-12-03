@@ -229,4 +229,34 @@ describe("DataTable", () => {
       expect(button).toHaveTextContent("Suspend");
     }
   });
+
+  it("keeps each variant's text colour on a labelled action (D-02)", () => {
+    // The small size's text-caption makes tailwind-merge drop the variant's
+    // colour from the button, so the label carries it: a filled Pass is never
+    // dark text on a dark fill, and a danger action reads as danger.
+    render(
+      <TooltipProvider>
+        <DataTable
+          columns={COLUMNS}
+          data={[ROWS[0]]}
+          getRowId={(r) => r.id}
+          rowActionsDensity="labeled"
+          rowActions={() => (
+            <>
+              <DataTableRowAction label="Pass" icon={Ban} variant="default" />
+              <DataTableRowAction label="Reject" icon={Ban} variant="danger" />
+            </>
+          )}
+        />
+      </TooltipProvider>,
+    );
+
+    for (const button of screen.getAllByRole("button", { name: "Pass" })) {
+      expect(button.className).toMatch(/bg-primary/);
+      expect(within(button).getByText("Pass")).toHaveClass("text-primary-foreground");
+    }
+    for (const button of screen.getAllByRole("button", { name: "Reject" })) {
+      expect(within(button).getByText("Reject")).toHaveClass("text-destructive");
+    }
+  });
 });

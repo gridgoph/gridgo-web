@@ -143,6 +143,18 @@ export type DataTableRowActionProps = {
   "aria-pressed"?: boolean;
 };
 
+const LABELED_ACTION_TEXT: Record<
+  NonNullable<DataTableRowActionProps["variant"]>,
+  string
+> = {
+  outline: "text-foreground",
+  secondary: "text-foreground",
+  ghost: "text-foreground",
+  default: "text-primary-foreground",
+  danger: "text-destructive",
+  destructive: "text-destructive",
+};
+
 export function DataTableRowAction({
   label,
   icon: Icon,
@@ -161,11 +173,18 @@ export function DataTableRowAction({
     <Icon aria-hidden />
   );
 
-  const contents = (
-    <>
+  // tailwind-merge reads the small size's `text-caption` as a colour and drops
+  // the variant's text colour from the Button, which left a filled Pass blank
+  // and a danger action in ink. The labelled contents carry the colour instead.
+  const contents = labeled ? (
+    <span
+      className={cn("inline-flex items-center gap-1.5", LABELED_ACTION_TEXT[variant])}
+    >
       {icon}
-      {labeled ? label : null}
-    </>
+      {label}
+    </span>
+  ) : (
+    icon
   );
 
   const button = (
