@@ -11,7 +11,13 @@
 
 import type { ReviewQueueStatus } from "@/lib/api/client";
 import { formatPhp } from "@/lib/format";
-import { normalizeListing, priceLine, specs, type Listing } from "@/lib/listings";
+import {
+  fromPriceMinor,
+  normalizeListing,
+  priceLine,
+  specs,
+  type Listing,
+} from "@/lib/listings";
 import { layoutsLine, sameLayouts } from "@/lib/print-layout";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 import {
@@ -259,6 +265,47 @@ export const REVIEW_STATUS_TABS: readonly { value: ReviewQueueStatus; label: str
     { value: "needs_revision", label: "Sent back" },
     { value: "approved", label: "Approved" },
   ];
+
+/**
+ * The listing queue's views. "Not finished" is the API's waiting listings that
+ * still carry `reviewBlockers`: they wait on the shop, not on a reviewer, so
+ * they sit in their own view rather than among the work.
+ */
+export type ListingQueueView = ReviewQueueStatus | "unfinished";
+
+export const LISTING_QUEUE_TABS: readonly { value: ListingQueueView; label: string }[] = [
+  { value: "pending", label: "Waiting" },
+  { value: "unfinished", label: "Not finished" },
+  { value: "needs_revision", label: "Sent back" },
+  { value: "approved", label: "Approved" },
+];
+
+/** Which API status a queue view reads: "Not finished" is part of waiting. */
+export function apiStatusOf(view: ListingQueueView): ReviewQueueStatus {
+  return view === "unfinished" ? "pending" : view;
+}
+
+/** The waiting listings a view shows, in queue order. */
+export function waitingEntriesFor(
+  view: "pending" | "unfinished",
+  entries: readonly ReviewEntry[],
+): ReviewEntry[] {
+  return reviewQueueOrder(entries).filter((entry) =>
+    view === "unfinished" ? isUnfinished(entry) : !isUnfinished(entry),
+  );
+}
+
+/**
+ * A queue row's price. A listing that works out to ₱0.00 (no base price and no
+ * priced required option) says so in words instead of "From ₱0.00", so a
+ * reviewer sees a missing price rather than a free product.
+ */
+export function queuePriceLine(listing: Listing): string {
+  if (!listing.pricedByColour && fromPriceMinor(listing) === 0) {
+    return "No price yet: it works out to ₱0.00";
+  }
+  return priceLine(listing);
+}
 
 export type ReviewKind = "all" | "new" | "revision";
 

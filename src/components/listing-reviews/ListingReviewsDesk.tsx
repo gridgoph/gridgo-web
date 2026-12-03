@@ -2,7 +2,6 @@
 
 import { useSearchParams } from "next/navigation";
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -52,8 +51,12 @@ import {
   DEFAULT_REVIEW_FILTERS,
   PRODUCT_TYPE_SEND_BACK_REASONS,
   REVIEW_KIND_OPTIONS,
+  LISTING_QUEUE_TABS,
   REVIEW_STATUS_TABS,
   SEND_BACK_REASONS,
+  apiStatusOf,
+  queuePriceLine,
+  waitingEntriesFor,
   filterReviewEntries,
   isRevision,
   normalizeProductTypeRequests,
@@ -61,18 +64,17 @@ import {
   approvalDecision,
   isPriceCheck,
   isUnfinished,
-  reviewQueueOrder,
   reviewableCount,
   reviewChip,
   reviewCountLine,
   reviewErrorMessage,
   reviewFiltersSet,
+  type ListingQueueView,
   type ProductTypeRequest,
   type ReviewEntry,
   type ReviewFilters,
   type ReviewKind,
 } from "@/lib/listing-review";
-import { priceLine } from "@/lib/listings";
 import { manilaToday, priceCheckTargetLine } from "@/lib/product-templates";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
@@ -152,7 +154,11 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   const [view, setView] = useState<View>(viewFromTab(searchParams.get("tab")));
   const [toCheck, setToCheck] = useState<number | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
-  const [status, setStatus] = useState<ReviewQueueStatus>("pending");
+  // Listings add a "Not finished" view over the waiting queue; requests read
+  // the three API states only.
+  const [status, setStatus] = useState<ListingQueueView>("pending");
+  const apiStatus = apiStatusOf(status);
+  const waiting = apiStatus === "pending";
   const [pending, setPending] = useState<ReviewEntry[] | null>(null);
   const [other, setOther] = useState<ReviewEntry[] | null>(null);
   const [partial, setPartial] = useState(false);
@@ -183,7 +189,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
       try {
         const [waiting, decided, asked] = await Promise.all([
           readReviews("pending"),
-          status === "pending" ? Promise.resolve(null) : readReviews(status),
+          apiStatus === "pending" ? Promise.resolve(null) : readReviews(apiStatus),
           readRequests(),
           // The Production time tab's count; the tab reads its own rows.
           listStaffCatalogItems({ productionTimeReview: "required", limit: 1 }).then(
@@ -204,7 +210,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
           ),
         );
       }
-    }, [status]),
+    }, [apiStatus]),
   );
 
   // A submission arriving while the desk is open is marked New and announced,
@@ -285,10 +291,12 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
     [formats],
   );
 
-  const source = status === "pending" ? pending : other;
+  const source = waiting ? pending : other;
   const sorted = useMemo(() => {
     if (!source) return null;
-    if (status === "pending") return reviewQueueOrder(source);
+    if (status === "pending" || status === "unfinished") {
+      return waitingEntriesFor(status, source);
+    }
     return [...source].sort((a, b) =>
       String(b.listing.reviewedAt ?? "").localeCompare(
         String(a.listing.reviewedAt ?? ""),
@@ -301,15 +309,15 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   );
   const shownRequests = useMemo(() => {
     if (!requests) return null;
-    const list = requests.filter((request) => request.status === status);
-    return status === "pending"
+    const list = requests.filter((request) => request.status === apiStatus);
+    return waiting
       ? list.sort((a, b) =>
           String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")),
         )
       : list.sort((a, b) =>
           String(b.reviewedAt ?? "").localeCompare(String(a.reviewedAt ?? "")),
         );
-  }, [requests, status]);
+  }, [requests, apiStatus, waiting]);
 
   const pendingRequests = requests?.filter(
     (request) => request.status === "pending",
@@ -355,13 +363,14 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   function switchView(next: View) {
     if (next === view) return;
     setView(next);
+    if (next !== "listings" && status === "unfinished") setStatus("pending");
     setSelectedId(null);
     setDetailOpen(false);
     setActionError(null);
     setNotice(null);
   }
 
-  function switchStatus(next: ReviewQueueStatus) {
+  function switchStatus(next: ListingQueueView) {
     if (next === status) return;
     setOther(null);
     setStatus(next);
@@ -578,7 +587,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
             <ToggleGroup
               value={[status]}
               onValueChange={(values) => {
-                const next = values[0] as ReviewQueueStatus | undefined;
+                const next = values[0] as ListingQueueView | undefined;
                 if (next) switchStatus(next);
               }}
               variant="outline"
@@ -586,7 +595,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
               aria-label="Filter by review state"
               className="flex flex-wrap gap-1"
             >
-              {REVIEW_STATUS_TABS.map((tab) => (
+              {(view === "listings" ? LISTING_QUEUE_TABS : REVIEW_STATUS_TABS).map((tab) => (
                 <ToggleGroupItem key={tab.value} value={tab.value}>
                   {view === "types" && tab.value === "approved" ? "Added" : tab.label}
                   {tab.value === "pending"
@@ -597,7 +606,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       : pendingRequests != null
                         ? ` · ${pendingRequests}`
                         : ""
-                    : ""}
+                    : tab.value === "unfinished" && pending
+                      ? ` · ${pending.filter(isUnfinished).length}`
+                      : ""}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -629,75 +640,55 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
             ) : view === "listings" ? (
               entries!.length ? (
                 <div role="list" aria-label="Listings" className="flex flex-col gap-0.5">
-                  {entries!.map((entry, index) => (
-                    <Fragment key={entry.listing.id}>
-                      {status === "pending" &&
-                      isUnfinished(entry) &&
-                      (index === 0 || !isUnfinished(entries![index - 1])) ? (
-                        <div
-                          role="presentation"
-                          className="mt-2 flex flex-col gap-0.5 border-t border-outline px-3 pt-3 pb-1"
-                          data-testid="unfinished-heading"
-                        >
-                          <span
-                            className="text-body text-text-primary"
-                            style={{ fontFamily: "var(--font-medium)" }}
-                          >
-                            Not finished · {entries!.filter(isUnfinished).length}
+                  {entries!.map((entry) => (
+                    <QueueRow
+                      key={entry.listing.id}
+                      id={entry.listing.id}
+                      active={entry.listing.id === selectedId}
+                      fresh={fresh.has(`listing:${entry.listing.id}`)}
+                      onOpen={open}
+                      thumb={
+                        entry.listing.photos[0]?.downloadUrl ?? entry.stockPhoto ?? null
+                      }
+                      title={entry.listing.name || "Untitled listing"}
+                      lines={[
+                        `${shopName(entry.listing.supplierId)} · ${typeName(entry.listing.subcategoryCode)}`,
+                      ]}
+                      chips={
+                        <>
+                          <span className="text-caption text-text-primary tabular-nums">
+                            {queuePriceLine(entry.listing)}
                           </span>
-                          <span className="text-caption text-text-secondary">
-                            The shop has to finish these before you can approve them.
-                          </span>
-                        </div>
-                      ) : null}
-                      <QueueRow
-                        id={entry.listing.id}
-                        active={entry.listing.id === selectedId}
-                        fresh={fresh.has(`listing:${entry.listing.id}`)}
-                        onOpen={open}
-                        thumb={
-                          entry.listing.photos[0]?.downloadUrl ?? entry.stockPhoto ?? null
-                        }
-                        title={entry.listing.name || "Untitled listing"}
-                        lines={[
-                          `${shopName(entry.listing.supplierId)} · ${typeName(entry.listing.subcategoryCode)}`,
-                        ]}
-                        chips={
-                          <>
-                            <span className="text-caption text-text-primary tabular-nums">
-                              {priceLine(entry.listing)}
-                            </span>
-                            {isPriceCheck(entry) ? (
-                              <StatusChip tone="info" icon="clock" label="Price check" />
-                            ) : isRevision(entry.listing) ? (
-                              <StatusChip
-                                tone="neutral"
-                                icon="square-pen"
-                                label="Change"
-                              />
-                            ) : null}
-                            {entry.listing.express ? <ExpressChip /> : null}
-                            {status === "pending" && entry.blockers.length ? (
-                              <StatusChip {...reviewChip(entry)} />
-                            ) : null}
-                          </>
-                        }
-                        when={
-                          status === "pending"
-                            ? isPriceCheck(entry) && entry.template?.priceCheck?.targetBy
-                              ? priceCheckTargetLine(
-                                  entry.template.priceCheck.targetBy,
-                                  manilaToday(),
-                                )
-                              : entry.listing.updatedAt
-                                ? `Changed ${formatDateTime(entry.listing.updatedAt)}`
-                                : null
-                            : entry.listing.reviewedAt
-                              ? `Decided ${formatDateTime(entry.listing.reviewedAt)}`
+                          {isPriceCheck(entry) ? (
+                            <StatusChip tone="info" icon="clock" label="Price check" />
+                          ) : isRevision(entry.listing) ? (
+                            <StatusChip
+                              tone="neutral"
+                              icon="square-pen"
+                              label="Change"
+                            />
+                          ) : null}
+                          {entry.listing.express ? <ExpressChip /> : null}
+                          {waiting && entry.blockers.length ? (
+                            <StatusChip {...reviewChip(entry)} />
+                          ) : null}
+                        </>
+                      }
+                      when={
+                        waiting
+                          ? isPriceCheck(entry) && entry.template?.priceCheck?.targetBy
+                            ? priceCheckTargetLine(
+                                entry.template.priceCheck.targetBy,
+                                manilaToday(),
+                              )
+                            : entry.listing.updatedAt
+                              ? `Changed ${formatDateTime(entry.listing.updatedAt)}`
                               : null
-                        }
-                      />
-                    </Fragment>
+                          : entry.listing.reviewedAt
+                            ? `Decided ${formatDateTime(entry.listing.reviewedAt)}`
+                            : null
+                      }
+                    />
                   ))}
                 </div>
               ) : (
@@ -708,7 +699,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       ? "Nothing matches these filters"
                       : status === "pending"
                         ? "No listings waiting"
-                        : status === "needs_revision"
+                        : status === "unfinished"
+                          ? "Nothing unfinished"
+                          : status === "needs_revision"
                           ? "Nothing sent back"
                           : "Nothing approved yet"
                   }
@@ -717,7 +710,9 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                       ? "Clear the filters to see the rest of this queue."
                       : status === "pending"
                         ? "A new listing, or a change to a live one, appears here as soon as a shop sends it."
-                        : "Listings land here once someone decides them."
+                        : status === "unfinished"
+                          ? "A sent listing the shop still has to finish waits here, not among the work."
+                          : "Listings land here once someone decides them."
                   }
                   action={
                     filtered ? (
@@ -774,10 +769,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
               aria-live="polite"
             >
               {reviewCountLine(entries.length, sorted.length, filtered)}
-              {status === "pending" && entries.some(isUnfinished)
-                ? `, ${entries.filter(isUnfinished).length} not finished`
-                : ""}
-              {status === "pending" ? ", newest first" : ", latest decision first"}
+              {waiting ? ", newest first" : ", latest decision first"}
               {partial ? `. Showing the first ${sorted.length}.` : ""}
             </p>
           ) : null}

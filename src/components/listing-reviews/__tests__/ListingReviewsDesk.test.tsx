@@ -228,7 +228,9 @@ describe("Listing reviews desk", () => {
       items: [item({ reviewBlockers: ["specs_required", "photo"] })],
       nextCursor: null,
     });
+    const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
+    await user.click(await screen.findByRole("button", { name: "Not finished · 1" }));
     expect(
       await screen.findByText("Not finished, so it cannot be approved yet"),
     ).toBeVisible();
@@ -236,7 +238,7 @@ describe("Listing reviews desk", () => {
     expect(screen.getByRole("button", { name: "Approve listing" })).toBeDisabled();
   });
 
-  it("lists unfinished listings last under their own heading, and leaves them out of Waiting's count", async () => {
+  it("keeps unfinished listings in their own view, out of Waiting and its count", async () => {
     api.listCatalogReviews.mockImplementation(async (status: string) =>
       status === "pending"
         ? {
@@ -253,22 +255,28 @@ describe("Listing reviews desk", () => {
           }
         : { items: [], nextCursor: null },
     );
+    const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
     const list = await screen.findByRole("list", { name: "Listings" });
     const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent("Die-cut stickers");
-    expect(rows[1]).toHaveTextContent("Unpriced flyers");
-    expect(within(list).getByTestId("unfinished-heading")).toHaveTextContent(
-      "Not finished · 1",
-    );
     expect(screen.getByRole("button", { name: "Listings · 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Waiting · 1" })).toBeInTheDocument();
-    // The footer says how many of the listed rows are not finished.
-    expect(screen.getByText(/2 listings, 1 not finished, newest first/)).toBeVisible();
+    expect(screen.getByText(/^1 listing, newest first/)).toBeVisible();
     // The newest reviewable listing opens, not the newer unfinished one.
     expect(
       await screen.findByRole("heading", { level: 2, name: "Die-cut stickers" }),
     ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Not finished · 1" }));
+    const unfinished = within(
+      await screen.findByRole("list", { name: "Listings" }),
+    ).getAllByRole("listitem");
+    expect(unfinished).toHaveLength(1);
+    expect(unfinished[0]).toHaveTextContent("Unpriced flyers");
+    // The waiting queue was not read again for this view.
+    expect(api.listCatalogReviews).not.toHaveBeenCalledWith("unfinished", expect.anything());
   });
 
   it("draws a No photo plate when a listing photo fails to load", async () => {
@@ -284,7 +292,9 @@ describe("Listing reviews desk", () => {
       items: [item({ acceptedFormats: [], reviewBlockers: ["accepted_file_formats"] })],
       nextCursor: null,
     });
+    const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
+    await user.click(await screen.findByRole("button", { name: "Not finished · 1" }));
     expect(await screen.findByText("It accepts no artwork formats.")).toBeVisible();
     expect(screen.queryByText("Artwork accepted")).not.toBeInTheDocument();
     expect(screen.queryByText("The service line's formats")).not.toBeInTheDocument();

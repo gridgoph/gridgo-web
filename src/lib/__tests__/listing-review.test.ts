@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import {
   PHOTO_RULE_CHECKS,
+  apiStatusOf,
   approveBlocker,
   blockerSentence,
   filterReviewEntries,
@@ -12,11 +13,13 @@ import {
   isUnfinished,
   newestFirst,
   productTypeCodeError,
+  queuePriceLine,
   reviewQueueOrder,
   reviewableCount,
   reviewChip,
   reviewErrorMessage,
   suggestProductTypeCode,
+  waitingEntriesFor,
 } from "@/lib/listing-review";
 import { normalizeListing } from "@/lib/listings";
 
@@ -317,5 +320,48 @@ describe("unfinished listings in Waiting", () => {
     expect(reviewableCount(entries)).toBe(2);
     expect(isUnfinished(entries[1])).toBe(true);
     expect(isUnfinished(entries[0])).toBe(false);
+  });
+
+  it("splits the waiting queue into Waiting and Not finished views", () => {
+    const entries = [
+      entry("old_ready", "2026-10-01T00:00:00Z"),
+      entry("new_draft", "2026-10-09T00:00:00Z", ["base_price"]),
+      entry("new_ready", "2026-10-08T00:00:00Z"),
+    ];
+    expect(waitingEntriesFor("pending", entries).map((e) => e.listing.id)).toEqual([
+      "new_ready",
+      "old_ready",
+    ]);
+    expect(waitingEntriesFor("unfinished", entries).map((e) => e.listing.id)).toEqual([
+      "new_draft",
+    ]);
+    // Not finished is read from the API's waiting queue.
+    expect(apiStatusOf("unfinished")).toBe("pending");
+    expect(apiStatusOf("approved")).toBe("approved");
+  });
+});
+
+describe("queue row price", () => {
+  it("says a listing that works out to ₱0.00 has no price yet", () => {
+    const free = normalizeListing(
+      item({
+        basePriceMinor: 0,
+        optionGroups: [
+          {
+            id: "grp_size",
+            name: "Size",
+            kind: "spec",
+            required: true,
+            options: [{ id: "a5", label: "A5", priceModifierMinor: 0, active: true }],
+          },
+        ],
+      }),
+    )!;
+    expect(queuePriceLine(free)).toBe("No price yet: it works out to ₱0.00");
+    expect(queuePriceLine(free)).not.toMatch(/^From/);
+  });
+
+  it("keeps the ordinary price line for a priced listing", () => {
+    expect(queuePriceLine(normalizeListing(item())!)).toMatch(/^From ₱400\.00/);
   });
 });
