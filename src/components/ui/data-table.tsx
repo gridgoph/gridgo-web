@@ -662,19 +662,21 @@ export function DataTable<T>({
   const pageIndex = table.getState().pagination.pageIndex;
   const pageCount = table.getPageCount();
   // With the page kept across refreshes, the reader's own search, filter or
-  // sort still starts again from page one.
+  // sort starts again from page one; that wins over moving an out-of-range
+  // page to the last one, which only applies when the rows alone changed.
   const viewKey = JSON.stringify([globalFilter, columnFilters, sorting]);
   const seenView = React.useRef(viewKey);
   React.useEffect(() => {
-    if (!keepPageOnRefresh || seenView.current === viewKey) return;
-    seenView.current = viewKey;
-    table.setPageIndex(0);
-  }, [keepPageOnRefresh, viewKey, table]);
-  React.useEffect(() => {
-    if (keepPageOnRefresh && pageIndex > 0 && pageIndex >= pageCount) {
+    if (!keepPageOnRefresh) return;
+    if (seenView.current !== viewKey) {
+      seenView.current = viewKey;
+      if (pageIndex !== 0) table.setPageIndex(0);
+      return;
+    }
+    if (pageIndex > 0 && pageIndex >= pageCount) {
       table.setPageIndex(Math.max(0, pageCount - 1));
     }
-  }, [keepPageOnRefresh, pageIndex, pageCount, table]);
+  }, [keepPageOnRefresh, viewKey, pageIndex, pageCount, table]);
   const isFiltered = columnFilters.length > 0 || globalFilter.trim().length > 0;
   const visibleColumns = table.getVisibleLeafColumns();
   const columnCount = visibleColumns.length + (rowActions ? 1 : 0);

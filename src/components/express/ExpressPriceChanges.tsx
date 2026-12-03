@@ -133,7 +133,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         // A long trading name wraps in full within its own width, so it reads
         // without a mouse and Note and Result stay in view.
         cell: (row) => (
-          <span className="text-body text-text-primary block break-words whitespace-normal md:w-32">
+          <span className="text-body text-text-primary block break-words whitespace-normal md:min-w-24 md:max-w-32">
             {row.shopName}
           </span>
         ),
@@ -176,7 +176,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         cell: (row) => {
           const reason = reasonLabel(row.reason);
           return reason ? (
-            <span className="text-body text-text-primary block whitespace-normal md:w-28">{reason}</span>
+            <span className="text-body text-text-primary block whitespace-normal md:min-w-20 md:max-w-28">{reason}</span>
           ) : (
             <span className="text-body text-text-muted">—</span>
           );
@@ -189,7 +189,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         cell: (row) =>
           row.note ? (
             // Notes are at most 100 characters: shown in full, wrapped.
-            <span className="text-body text-text-primary block break-words whitespace-normal md:w-44">
+            <span className="text-body text-text-primary block break-words whitespace-normal md:min-w-32 md:max-w-44">
               &ldquo;{row.note}&rdquo;
             </span>
           ) : (

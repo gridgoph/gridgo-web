@@ -228,6 +228,42 @@ describe("Express price changes", () => {
     await waitFor(() => expect(screen.getByText("Page 1 of 2")).toBeInTheDocument());
   });
 
+  it("from page 7, a new search or sort starts at page 1 rather than the last page", async () => {
+    mocks.listExpressPriceChanges.mockResolvedValue({
+      priceChanges: Array.from({ length: 180 }, (_, i) =>
+        row({
+          orderId: `o-${i}`,
+          orderNumber: `GG-${3000 + i}`,
+          shopName: i < 40 ? "Shop Z" : "Shop Y",
+          at: new Date(Date.UTC(2026, 11, 3, 0, 0, 180 - i)).toISOString(),
+        }),
+      ),
+      nextOffset: null,
+    });
+    render(<ExpressPriceChanges tree="ops" />);
+
+    await screen.findAllByRole("link", { name: "GG-3000" });
+    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 7 of 8")).toBeInTheDocument();
+
+    // 40 matches: two pages. The search wins over the out-of-range clamp.
+    fireEvent.change(screen.getAllByPlaceholderText("Search order, shop or note")[0], {
+      target: { value: "Shop Z" },
+    });
+    await waitFor(() => expect(screen.getByText("Page 1 of 2")).toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+
+    fireEvent.change(screen.getAllByPlaceholderText("Search order, shop or note")[0], {
+      target: { value: "" },
+    });
+    await waitFor(() => expect(screen.getByText("Page 1 of 8")).toBeInTheDocument());
+    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 7 of 8")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Shop/ })[0]);
+    await waitFor(() => expect(screen.getByText("Page 1 of 8")).toBeInTheDocument());
+  }, 30000);
+
   it("shows a long shop name and note in full, with no hover needed", async () => {
     const note = "8 pages are full-page photos and the client wants the darkest ink on thick paper ok";
     mocks.listExpressPriceChanges.mockResolvedValue({
