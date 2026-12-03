@@ -2,15 +2,21 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ listExpressPriceChanges: vi.fn() }));
+// The page's live refresh, captured so a test can fire it like an inbox ping.
+const live = vi.hoisted(() => ({ reload: null as null | (() => void | Promise<void>) }));
 
 vi.stubGlobal("React", React);
 vi.stubGlobal("PointerEvent", MouseEvent);
-vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
+vi.mock("@/lib/live/useLiveReload", () => ({
+  useLiveReload: (_resource: unknown, load: () => void | Promise<void>) => {
+    live.reload = load;
+  },
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -185,6 +191,56 @@ describe("Express price changes", () => {
 
     expect(await screen.findByText(/Showing the newest 2,000 price changes/)).toBeVisible();
     expect(call).toBe(20);
+  });
+
+  it("keeps the reader's page through a live refresh, and a search goes back to page one", async () => {
+    const many = (count: number) => ({
+      priceChanges: Array.from({ length: count }, (_, i) =>
+        row({ orderId: `o-${i}`, orderNumber: `GG-${2000 + i}`, at: `2026-12-03T00:${String(59 - (i % 60)).padStart(2, "0")}:00.000Z` }),
+      ),
+      nextOffset: null,
+    });
+    mocks.listExpressPriceChanges.mockResolvedValue(many(60));
+    render(<ExpressPriceChanges tree="ops" />);
+
+    await screen.findAllByRole("link", { name: "GG-2000" });
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+
+    mocks.listExpressPriceChanges.mockResolvedValue(many(61));
+    await act(async () => {
+      await live.reload?.();
+    });
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(mocks.listExpressPriceChanges).toHaveBeenCalledTimes(2);
+
+    // Fewer rows than the page needs: the reader lands on the last page left.
+    mocks.listExpressPriceChanges.mockResolvedValue(many(30));
+    await act(async () => {
+      await live.reload?.();
+    });
+    await waitFor(() => expect(screen.getByText("Page 2 of 2")).toBeInTheDocument());
+
+    fireEvent.change(screen.getAllByPlaceholderText("Search order, shop or note")[0], {
+      target: { value: "GG-20" },
+    });
+    await waitFor(() => expect(screen.getByText("Page 1 of 2")).toBeInTheDocument());
+  });
+
+  it("shows a long shop name and note in full, with no hover needed", async () => {
+    const note = "8 pages are full-page photos and the client wants the darkest ink on thick paper ok";
+    mocks.listExpressPriceChanges.mockResolvedValue({
+      priceChanges: [row({ shopName: "Shop A Neighbourhood Printing and Copy Centre", note })],
+      nextOffset: null,
+    });
+    render(<ExpressPriceChanges tree="ops" />);
+
+    await screen.findAllByRole("link", { name: "GG-1001" });
+    const noteCell = screen.getAllByText(`\u201c${note}\u201d`)[0];
+    expect(noteCell.className).not.toMatch(/line-clamp|truncate/);
+    const shopCell = screen.getAllByText("Shop A Neighbourhood Printing and Copy Centre")[0];
+    expect(shopCell.className).not.toMatch(/line-clamp|truncate/);
   });
 
   it("shows no write control: no limits, warnings or pauses", async () => {

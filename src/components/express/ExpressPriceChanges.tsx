@@ -130,12 +130,10 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         header: "Shop",
         sortValue: (row) => row.shopName,
         filterValue: (row) => row.shopName,
-        // A long trading name wraps within its own width, so Note and Result stay in view.
+        // A long trading name wraps in full within its own width, so it reads
+        // without a mouse and Note and Result stay in view.
         cell: (row) => (
-          <span
-            className="text-body text-text-primary block break-words whitespace-normal md:line-clamp-2 md:w-32"
-            title={row.shopName}
-          >
+          <span className="text-body text-text-primary block break-words whitespace-normal md:w-32">
             {row.shopName}
           </span>
         ),
@@ -190,11 +188,8 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         filterValue: (row) => row.note ?? "",
         cell: (row) =>
           row.note ? (
-            // Three lines on the table (the full note on hover and on phone cards).
-            <span
-              className="text-body text-text-primary block break-words whitespace-normal md:line-clamp-3 md:w-44"
-              title={row.note}
-            >
+            // Notes are at most 100 characters: shown in full, wrapped.
+            <span className="text-body text-text-primary block break-words whitespace-normal md:w-44">
               &ldquo;{row.note}&rdquo;
             </span>
           ) : (
@@ -255,6 +250,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         filterPlaceholder="Search order, shop or note"
         itemLabel="price changes"
         pageSize={25}
+        keepPageOnRefresh
         rowActions={(row) => <ChatLink href={chatHref(tree, row)} orderNumber={row.orderNumber} />}
         empty={
           <EmptyState

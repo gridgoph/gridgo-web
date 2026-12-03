@@ -576,6 +576,12 @@ type Props<T> = {
   itemLabel?: string;
   /** The search box's text on arrival (a search typed elsewhere, such as the header). */
   initialFilter?: string;
+  /**
+   * Keep the reader's page when `data` changes (a live refresh of the same
+   * list). A search, filter or sort the reader makes still goes back to page
+   * one, and a page that no longer exists moves to the last one.
+   */
+  keepPageOnRefresh?: boolean;
 };
 
 /**
@@ -608,6 +614,7 @@ export function DataTable<T>({
   loading = false,
   itemLabel = "rows",
   initialFilter = "",
+  keepPageOnRefresh = false,
 }: Props<T>) {
   const [sorting, setSorting] = React.useState<SortingState>(
     defaultSortId
@@ -635,6 +642,9 @@ export function DataTable<T>({
     onColumnFiltersChange: setColumnFilters,
     onColumnVisibilityChange: setColumnVisibility,
     onGlobalFilterChange: setGlobalFilter,
+    // TanStack goes back to page one whenever the rows change; a live refresh
+    // of the same list should leave the reader where they were.
+    autoResetPageIndex: !keepPageOnRefresh,
     globalFilterFn: (row, _columnId, value) =>
       searchTextFor(columns, row.original).includes(
         String(value).trim().toLowerCase(),
@@ -649,6 +659,22 @@ export function DataTable<T>({
   });
 
   const rows = table.getRowModel().rows;
+  const pageIndex = table.getState().pagination.pageIndex;
+  const pageCount = table.getPageCount();
+  // With the page kept across refreshes, the reader's own search, filter or
+  // sort still starts again from page one.
+  const viewKey = JSON.stringify([globalFilter, columnFilters, sorting]);
+  const seenView = React.useRef(viewKey);
+  React.useEffect(() => {
+    if (!keepPageOnRefresh || seenView.current === viewKey) return;
+    seenView.current = viewKey;
+    table.setPageIndex(0);
+  }, [keepPageOnRefresh, viewKey, table]);
+  React.useEffect(() => {
+    if (keepPageOnRefresh && pageIndex > 0 && pageIndex >= pageCount) {
+      table.setPageIndex(Math.max(0, pageCount - 1));
+    }
+  }, [keepPageOnRefresh, pageIndex, pageCount, table]);
   const isFiltered = columnFilters.length > 0 || globalFilter.trim().length > 0;
   const visibleColumns = table.getVisibleLeafColumns();
   const columnCount = visibleColumns.length + (rowActions ? 1 : 0);
