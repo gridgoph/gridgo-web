@@ -1117,7 +1117,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
               {staffLanding ? null : ownerOnly ? (
                 <ShopOwnerOnly />
               ) : fenced ? (
-                <TestOperationsUnavailable />
+                <TestOperationsUnavailable page={title} />
               ) : (
                 <>
                   {testOperations && refusedOn === pathname ? (

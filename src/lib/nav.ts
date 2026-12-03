@@ -618,7 +618,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "ops-escalations",
           href: "/ops/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -1091,7 +1091,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           // Mounts the Operations page; its order links stay in /admin.
           id: "admin-escalations",
           href: "/admin/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,

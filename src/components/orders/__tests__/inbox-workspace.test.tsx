@@ -357,6 +357,11 @@ it.each([
       destination,
     );
     expect(screen.getByRole("button", { name: "Give an instruction" })).toBeEnabled();
+    // One Refresh, and the policy behind a disclosure instead of opening the page.
+    expect(screen.getAllByRole("button", { name: "Refresh" })).toHaveLength(1);
+    expect(screen.getByText("How escalations work").closest("details")).not.toHaveAttribute(
+      "open",
+    );
     capture(`${role}-escalations`, role);
   },
   // Two full portal navigations plus a live-stream refresh in one test; the

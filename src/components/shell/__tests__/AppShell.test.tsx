@@ -1227,6 +1227,12 @@ describe("test operations", () => {
     expect(
       screen.getByRole("heading", { name: "Not available for test operations" }),
     ).toBeVisible();
+    // Names the page, and points at the menu rather than "the left", which a
+    // phone does not have.
+    const why = screen.getByText(/test operations login can't open it/);
+    expect(why.textContent).toMatch(/^Supplier payouts works with real customers/);
+    expect(why.textContent).toMatch(/Open the menu/);
+    expect(why.textContent).not.toMatch(/on the left/);
     expect(screen.queryByText("Workspace body")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });

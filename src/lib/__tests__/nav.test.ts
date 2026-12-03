@@ -15,6 +15,15 @@ import {
 } from "@/lib/nav";
 
 describe("ROLE_NAV", () => {
+  it("calls the escalations page by one name on the rail and in the header", () => {
+    for (const role of ["ops_admin", "super_admin"] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/escalations"));
+      expect(item?.label).toBe("Pickup escalations");
+      expect(item?.title).toBe(item?.label);
+    }
+  });
+
+
   it("gives every page in a rail its own icon", () => {
     for (const items of Object.values(ROLE_NAV)) {
       const icons = items.map((item) => item.icon);
