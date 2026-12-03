@@ -8,6 +8,8 @@ import {
   Calculator,
   Gift,
   SwatchBook,
+  FastForward,
+  Tags,
   TestTubes,
   TicketPercent,
   UserRoundMinus,
@@ -272,6 +274,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   "listing-reviews": BadgeCheck,
   "product-setup": LayoutTemplate,
   "colour-price-checks": SwatchBook,
+  "price-changes": Tags,
   "featured-prints": GalleryHorizontal,
   vouchers: TicketPercent,
   promotions: Gift,
@@ -302,6 +305,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   "group-catalog": Library,
   "group-legal": Landmark,
   "group-marketing": Sparkles,
+  "group-express": FastForward,
 };
 
 /** The rows a group draws; `railHidden` pages are reached from their section's page. */

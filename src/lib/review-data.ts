@@ -9,7 +9,7 @@
  * - a test operations login (`testOperations: true` on `/auth/me/ops`), on
  *   every list read below, because the API shows it test data only;
  * - ordinary Operations and Super Admin, only while "Show test orders" is on
- *   for this browser (Orders queue and Finished work).
+ *   for this browser (Orders queue, Finished work and Express price changes).
  *
  * The flag never grants access to a route; it only widens a list the reader
  * could already open.
@@ -28,6 +28,7 @@ const REVIEW_DATA_COLLECTIONS = new Set([
   "/refund-requests",
   "/ops/riders/locations",
   "/ops/colour-price-checks",
+  "/ops/express/price-changes",
   "/ops/shop-failures",
   "/ops/shops/performance",
   "/admin/shop-rankings",

@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  chatHref,
+  increaseMinor,
+  mergePriceChanges,
+  productLine,
+  readPriceChangesPage,
+  reasonLabel,
+  resultChip,
+} from "@/lib/express-price-changes";
+
+const base = {
+  at: "2026-12-03T02:00:00.000Z",
+  orderId: "order-1",
+  orderNumber: "GG-1001",
+  supplierId: "shop-1",
+  shopName: "Corner Print",
+  source: "discussion",
+  product: { type: "documents", code: "a3", unit: "page", unitCount: 4, requiresManualSelection: true },
+  listedPrintingMinor: 3600,
+  newPrintingMinor: 5001,
+  reason: "file_needs_fixing",
+  note: null,
+  result: "agreed",
+  chat: { path: "/orders/order-1/client-shop-chat", messageId: "m-1" },
+};
+
+describe("express price changes", () => {
+  it("reads the API page and drops rows without a known result", () => {
+    const page = readPriceChangesPage({
+      priceChanges: [base, { ...base, orderId: "x", result: "declined" }, null],
+      nextOffset: 50,
+    });
+    expect(page.priceChanges).toHaveLength(1);
+    expect(page.nextOffset).toBe(50);
+    expect(readPriceChangesPage({}).priceChanges).toEqual([]);
+  });
+
+  it("names the three results with an icon and a label, never colour alone", () => {
+    expect(resultChip("agreed")).toMatchObject({ label: "Agreed", icon: "circle-check" });
+    expect(resultChip("disagreed")).toMatchObject({ label: "Disagreed", icon: "circle-x" });
+    expect(resultChip("timed_out")).toMatchObject({ label: "Timed out", icon: "clock" });
+  });
+
+  it("says the shop's reason in its sheet's words", () => {
+    expect(reasonLabel("heavy_ink_or_photos")).toBe("Heavy ink or photos");
+    expect(reasonLabel("special_paper")).toBe("Special paper");
+    expect(reasonLabel("file_needs_fixing")).toBe("File needs fixing");
+    expect(reasonLabel("other")).toBe("Other");
+    expect(reasonLabel(null)).toBeNull();
+  });
+
+  it("shows the product in its own unit, with no product name written in", () => {
+    const row = readPriceChangesPage({ priceChanges: [base] }).priceChanges[0];
+    expect(productLine(row.product)).toBe("A3, 4 pages");
+    expect(productLine({ ...row.product!, code: "plans", unit: "sheet", unitCount: 1 })).toBe("Plans, 1 sheet");
+    expect(productLine(null)).toBeNull();
+  });
+
+  it("works out the increase, and none when the time ran out before a price", () => {
+    const [row] = readPriceChangesPage({ priceChanges: [base] }).priceChanges;
+    expect(increaseMinor(row)).toBe(1401);
+    expect(increaseMinor({ ...row, newPrintingMinor: null })).toBeNull();
+  });
+
+  it("opens the chat in the reader's tree", () => {
+    const [row] = readPriceChangesPage({ priceChanges: [base] }).priceChanges;
+    expect(chatHref("ops", row)).toBe("/ops/order-chats?order=order-1");
+    expect(chatHref("admin", row)).toBe("/admin/order-chats?order=order-1");
+  });
+
+  it("does not repeat a row that slid onto the next page", () => {
+    const [row] = readPriceChangesPage({ priceChanges: [base] }).priceChanges;
+    const other = { ...row, orderId: "order-2" };
+    expect(mergePriceChanges([row], [row, other]).map((r) => r.orderId)).toEqual(["order-1", "order-2"]);
+  });
+});
