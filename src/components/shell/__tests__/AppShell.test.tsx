@@ -528,12 +528,13 @@ describe("AppShell chrome", () => {
     expect(signOutMock).toHaveBeenCalledTimes(1);
   });
 
-  it("marks the active nav item with yellow text, accent wash, and no left bar", () => {
+  it("marks the active nav item with the rail's readable active colour, accent wash, and no left bar", () => {
     const { container } = renderShell("/admin/overview");
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     const current = within(nav).getByRole("link", { name: "Overview" });
     expect(current).toHaveAttribute("aria-current", "page");
-    expect(current.className).toMatch(/action-yellow/);
+    expect(current.className).toMatch(/data-active:text-\[var\(--rail-active\)\]/);
+    expect(current.className).not.toMatch(/action-yellow/);
     expect(current.className).toMatch(/group-data-\[collapsible=icon\]:justify-center/);
     expect(current.className).toMatch(/group-data-\[collapsible=icon\]:size-11/);
     expect(current.className).toMatch(/data-active:bg-sidebar-accent/);
@@ -623,7 +624,7 @@ describe("AppShell chrome", () => {
     );
     const finished = within(nav).getByRole("link", { name: "Finished work" });
     expect(finished).toHaveAttribute("aria-current", "page");
-    expect(finished.className).toMatch(/action-yellow/);
+    expect(finished.className).toMatch(/--rail-active/);
     expect(finished.closest('[data-slot="sidebar-menu-sub"]')).not.toBeNull();
     expect(within(nav).queryByRole("link", { name: "Sign-up approvals" })).toBeNull();
     expect(within(nav).getByRole("link", { name: "Service lines" })).toHaveAttribute(
@@ -1227,6 +1228,12 @@ describe("test operations", () => {
     expect(
       screen.getByRole("heading", { name: "Not available for test operations" }),
     ).toBeVisible();
+    // Names the page, and points at the menu rather than "the left", which a
+    // phone does not have.
+    const why = screen.getByText(/test operations login can't open it/);
+    expect(why.textContent).toMatch(/^Supplier payouts works with real customers/);
+    expect(why.textContent).toMatch(/Open the menu/);
+    expect(why.textContent).not.toMatch(/on the left/);
     expect(screen.queryByText("Workspace body")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });

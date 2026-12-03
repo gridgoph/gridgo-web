@@ -37,7 +37,11 @@ import {
   isApiError,
 } from "@/lib/api/client";
 import { claimBlocksPayout } from "@/lib/api/constraints";
-import { normalizeProductTypeRequests, normalizeReviewPage } from "@/lib/listing-review";
+import {
+  normalizeProductTypeRequests,
+  normalizeReviewPage,
+  reviewableCount,
+} from "@/lib/listing-review";
 import { listCashTopups } from "@/lib/api/cash";
 import { listEarlyAccess } from "@/lib/api/early-access";
 import { waitingTopups } from "@/lib/cash";
@@ -212,7 +216,8 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
         listCatalogReviews("pending").then(normalizeReviewPage),
         listProductTypeRequests("pending").then(normalizeProductTypeRequests),
       ]);
-      return listings.entries.length + requests.requests.length;
+      // A listing the shop has not finished cannot be decided, so it is not counted.
+      return reviewableCount(listings.entries) + requests.requests.length;
     },
   },
   // Template and setup requests waiting on the GRIDGO team (last 100). An API

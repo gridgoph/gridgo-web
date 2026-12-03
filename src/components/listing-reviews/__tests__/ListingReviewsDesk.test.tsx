@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -228,7 +228,9 @@ describe("Listing reviews desk", () => {
       items: [item({ reviewBlockers: ["specs_required", "photo"] })],
       nextCursor: null,
     });
+    const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
+    await user.click(await screen.findByRole("button", { name: "Not finished · 1" }));
     expect(
       await screen.findByText("Not finished, so it cannot be approved yet"),
     ).toBeVisible();
@@ -236,12 +238,63 @@ describe("Listing reviews desk", () => {
     expect(screen.getByRole("button", { name: "Approve listing" })).toBeDisabled();
   });
 
+  it("keeps unfinished listings in their own view, out of Waiting and its count", async () => {
+    api.listCatalogReviews.mockImplementation(async (status: string) =>
+      status === "pending"
+        ? {
+            items: [
+              item({
+                id: "sci_draft",
+                name: "Unpriced flyers",
+                updatedAt: "2026-10-06T00:00:00Z",
+                reviewBlockers: ["base_price"],
+              }),
+              item(),
+            ],
+            nextCursor: null,
+          }
+        : { items: [], nextCursor: null },
+    );
+    const user = userEvent.setup();
+    render(<ListingReviewsDesk tree="ops" />);
+    const list = await screen.findByRole("list", { name: "Listings" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Die-cut stickers");
+    expect(screen.getByRole("button", { name: "Listings · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Waiting · 1" })).toBeInTheDocument();
+    expect(screen.getByText(/^1 listing, newest first/)).toBeVisible();
+    // The newest reviewable listing opens, not the newer unfinished one.
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Die-cut stickers" }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Not finished · 1" }));
+    const unfinished = within(
+      await screen.findByRole("list", { name: "Listings" }),
+    ).getAllByRole("listitem");
+    expect(unfinished).toHaveLength(1);
+    expect(unfinished[0]).toHaveTextContent("Unpriced flyers");
+    // The waiting queue was not read again for this view.
+    expect(api.listCatalogReviews).not.toHaveBeenCalledWith("unfinished", expect.anything());
+  });
+
+  it("draws a No photo plate when a listing photo fails to load", async () => {
+    render(<ListingReviewsDesk tree="ops" />);
+    const photo = await screen.findByRole("img", { name: /Sample photo 1/ });
+    fireEvent.error(photo);
+    expect(await screen.findByRole("img", { name: /Sample photo 1.*no photo/ })).toBeVisible();
+    expect(screen.queryByRole("img", { name: /^Sample photo 1 of [^:]*$/ })).toBeNull();
+  });
+
   it("names no fallback artwork formats when the listing accepts none", async () => {
     api.listCatalogReviews.mockResolvedValue({
       items: [item({ acceptedFormats: [], reviewBlockers: ["accepted_file_formats"] })],
       nextCursor: null,
     });
+    const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
+    await user.click(await screen.findByRole("button", { name: "Not finished · 1" }));
     expect(await screen.findByText("It accepts no artwork formats.")).toBeVisible();
     expect(screen.queryByText("Artwork accepted")).not.toBeInTheDocument();
     expect(screen.queryByText("The service line's formats")).not.toBeInTheDocument();

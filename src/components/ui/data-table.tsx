@@ -143,6 +143,18 @@ export type DataTableRowActionProps = {
   "aria-pressed"?: boolean;
 };
 
+const LABELED_ACTION_TEXT: Record<
+  NonNullable<DataTableRowActionProps["variant"]>,
+  string
+> = {
+  outline: "text-foreground",
+  secondary: "text-foreground",
+  ghost: "text-foreground",
+  default: "text-primary-foreground",
+  danger: "text-destructive",
+  destructive: "text-destructive",
+};
+
 export function DataTableRowAction({
   label,
   icon: Icon,
@@ -161,11 +173,18 @@ export function DataTableRowAction({
     <Icon aria-hidden />
   );
 
-  const contents = (
-    <>
+  // tailwind-merge reads the small size's `text-caption` as a colour and drops
+  // the variant's text colour from the Button, which left a filled Pass blank
+  // and a danger action in ink. The labelled contents carry the colour instead.
+  const contents = labeled ? (
+    <span
+      className={cn("inline-flex items-center gap-1.5", LABELED_ACTION_TEXT[variant])}
+    >
       {icon}
-      {labeled ? label : null}
-    </>
+      {label}
+    </span>
+  ) : (
+    icon
   );
 
   const button = (
@@ -757,7 +776,14 @@ export function DataTable<T>({
                         </div>
                       </div>
                       {rowActions ? (
-                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        // max-w-full keeps the group inside the card: without it
+                        // a shrink-0 group is as wide as all its labels, so on a
+                        // phone the fourth action ran off the card instead of
+                        // wrapping to the next line.
+                        <div
+                          className="flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2"
+                          data-testid="card-row-actions"
+                        >
                           <RowActionsDensityContext.Provider value="labeled">
                             {rowActions(row.original)}
                           </RowActionsDensityContext.Provider>

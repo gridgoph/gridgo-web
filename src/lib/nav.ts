@@ -618,7 +618,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "ops-escalations",
           href: "/ops/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -788,7 +788,9 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           id: "ops-shop-money",
           href: "/ops/shop-money",
           label: "Daily payouts",
-          title: "Daily payouts for shops and riders",
+          // The rail label: the longer "…for shops and riders" clipped on a phone,
+          // and the page's Shops and Riders tabs already say it.
+          title: "Daily payouts",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1091,7 +1093,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           // Mounts the Operations page; its order links stay in /admin.
           id: "admin-escalations",
           href: "/admin/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -1323,7 +1325,9 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           id: "admin-shop-money",
           href: "/admin/shop-money",
           label: "Daily payouts",
-          title: "Daily payouts for shops and riders",
+          // The rail label: the longer "…for shops and riders" clipped on a phone,
+          // and the page's Shops and Riders tabs already say it.
+          title: "Daily payouts",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
