@@ -40,6 +40,7 @@ export type NavIconKey =
   | "rider-reviews"
   | "handoff-reminders"
   | "rankings"
+  | "stickers"
   | "lapses"
   | "performance"
   | "escalations"
@@ -95,6 +96,7 @@ export type NavIconKey =
   | "today"
   | "my-shop"
   | "kiosk"
+  | "price-changes"
   // Labeled rail groups: the parent row that folds a section's pages away.
   | "group-shop"
   | "group-todo"
@@ -105,7 +107,8 @@ export type NavIconKey =
   | "group-people"
   | "group-catalog"
   | "group-legal"
-  | "group-marketing";
+  | "group-marketing"
+  | "group-express";
 
 export type NavItem = {
   /** Stable id for tests / analytics. */
@@ -618,7 +621,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "ops-escalations",
           href: "/ops/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -646,6 +649,25 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
       ],
     },
     {
+      // Express: what happened on the fast lane. Read-only for both trees
+      // (gridgo-api#529, EXPRESS_API.md "Chat, notifications, and staff read").
+      id: "ops-express",
+      section: "Work",
+      label: "Express",
+      icon: "group-express",
+      items: [
+        {
+          id: "ops-express-price-changes",
+          href: "/ops/express-price-changes",
+          label: "Price changes",
+          title: "Express price changes",
+          icon: "price-changes",
+          ready: true,
+          placeholderBody: "",
+        },
+      ],
+    },
+    {
       id: "ops-people",
       section: "Manage",
       label: "People & shops",
@@ -667,6 +689,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Shop rankings",
           title: "Shop rankings",
           icon: "rankings",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          id: "ops-top-shop-stickers",
+          href: "/ops/top-shop-stickers",
+          label: "Top Shop stickers",
+          title: "Top Shop stickers",
+          icon: "stickers",
           ready: true,
           placeholderBody: "",
         },
@@ -774,11 +805,14 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
-          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416).
+          // Daily shop balances, the 4 PM run and Pay GRIDGO (gridgo-api#416),
+          // and the Riders tab: daily rider payouts at the same time (gridgo-api#509).
           id: "ops-shop-money",
           href: "/ops/shop-money",
-          label: "Shop balances",
-          title: "Shop balances and daily payouts",
+          label: "Daily payouts",
+          // The rail label: the longer "…for shops and riders" clipped on a phone,
+          // and the page's Shops and Riders tabs already say it.
+          title: "Daily payouts",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1081,7 +1115,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           // Mounts the Operations page; its order links stay in /admin.
           id: "admin-escalations",
           href: "/admin/escalations",
-          label: "Escalations",
+          label: "Pickup escalations",
           title: "Pickup escalations",
           icon: "escalations",
           ready: true,
@@ -1103,6 +1137,25 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Delivery zones",
           title: "Delivery zones",
           icon: "zones",
+          ready: true,
+          placeholderBody: "",
+        },
+      ],
+    },
+    {
+      // Express: what happened on the fast lane. Read-only for both trees
+      // (gridgo-api#529, EXPRESS_API.md "Chat, notifications, and staff read").
+      id: "admin-express",
+      section: "Work",
+      label: "Express",
+      icon: "group-express",
+      items: [
+        {
+          id: "admin-express-price-changes",
+          href: "/admin/express-price-changes",
+          label: "Price changes",
+          title: "Express price changes",
+          icon: "price-changes",
           ready: true,
           placeholderBody: "",
         },
@@ -1211,6 +1264,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          id: "admin-top-shop-stickers",
+          href: "/admin/top-shop-stickers",
+          label: "Top Shop stickers",
+          title: "Top Shop stickers",
+          icon: "stickers",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "admin-shop-performance",
           href: "/admin/shop-performance",
           label: "Shop performance",
@@ -1303,8 +1365,10 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "admin-shop-money",
           href: "/admin/shop-money",
-          label: "Shop balances",
-          title: "Shop balances and daily payouts",
+          label: "Daily payouts",
+          // The rail label: the longer "…for shops and riders" clipped on a phone,
+          // and the page's Shops and Riders tabs already say it.
+          title: "Daily payouts",
           icon: "shop-money",
           ready: true,
           placeholderBody: "",
@@ -1640,7 +1704,8 @@ export function shopStaffAllowsPath(pathname: string, manager = false): boolean 
 
 /**
  * The Operations pages a test operations login needs to run a test order end
- * to end, plus the review-only partner desk and rider review, and nothing else: no money,
+ * to end, plus the review-only partner desk, rider review, shop map visibility and test
+ * riders' daily payouts, and nothing else: no shop money or other money desks,
  * legal and privacy, account deletion, issue reports or shop administration. The API refuses the rest
  * (`403 test_operations_forbidden`); this list keeps the rail and the address
  * bar from leading there.
@@ -1654,12 +1719,20 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-approvals",
   "ops-listing-reviews",
   "ops-colour-price-checks",
+  // The API lists only test orders' price changes to this login.
+  "ops-express-price-changes",
   "ops-dispatch",
   "ops-riders",
   // The API reads and decides only test riders' cases for this login.
   "ops-rider-reviews",
+  // Each shop's page, to set who sees a test shop on the map (gridgo-web#381).
+  // The API scopes the list to test shops and keeps Temporarily closed.
+  "ops-shop-hours",
   "ops-hub",
   "ops-escalations",
+  // Daily payouts opens on its Riders tab only: the API lists and decides test
+  // riders' payouts for this login and refuses the Shops desk (gridgo-api#509).
+  "ops-shop-money",
   // Review-only: the API lists only test organizations to this login and keeps
   // every partnership and perk write with Super Admin.
   "ops-partner-organizations",
@@ -1684,10 +1757,21 @@ export function navGroupsForRole(
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => TEST_OPERATIONS_NAV_IDS.has(item.id)),
+      items: group.items
+        .filter((item) => TEST_OPERATIONS_NAV_IDS.has(item.id))
+        .map((item) => TEST_OPERATIONS_NAV_OVERRIDES[item.id]?.(item) ?? item),
     }))
     .filter((group) => group.items.length > 0);
 }
+
+/**
+ * How an allowed rail row reads for a test operations login. Daily payouts
+ * shows riders only there, so it drops its count: that count reads the shops
+ * desk, which the API refuses this login.
+ */
+const TEST_OPERATIONS_NAV_OVERRIDES: Readonly<Record<string, (item: NavItem) => NavItem>> = {
+  "ops-shop-money": (item) => ({ ...item, count: undefined }),
+};
 
 export function navForRole(
   role: Role | string,

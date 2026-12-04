@@ -32,11 +32,16 @@ import {
   listRescheduleRequests,
   listShopFailures,
   listUsers,
+  listRiders,
   listPrivacyRequests,
   isApiError,
 } from "@/lib/api/client";
 import { claimBlocksPayout } from "@/lib/api/constraints";
-import { normalizeProductTypeRequests, normalizeReviewPage } from "@/lib/listing-review";
+import {
+  normalizeProductTypeRequests,
+  normalizeReviewPage,
+  reviewableCount,
+} from "@/lib/listing-review";
 import { listCashTopups } from "@/lib/api/cash";
 import { listEarlyAccess } from "@/lib/api/early-access";
 import { waitingTopups } from "@/lib/cash";
@@ -48,7 +53,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import type { NavCountKey } from "@/lib/nav";
 import type { NavCounts } from "@/lib/nav-counts";
 import { refundNeedsStaff } from "@/lib/refunds";
-import { ridersWaitingForReview } from "@/lib/rider-review";
+import { ridersWaitingCount } from "@/lib/rider-review";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
 import { shopMoneyNeedsAction } from "@/lib/shop-money";
 import { buildNeedsOperations } from "@/lib/shop-changes";
@@ -117,11 +122,13 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
     load: async () => {
       const [suppliers, riders, business] = await Promise.all([
         listUsers("supplier"),
-        listUsers("rider"),
+        listRiders(),
         listApprovalCases({ kind: "business_client", status: "pending" }),
       ]);
+      // Riders count only once their documents wait for review (gridgo-web#380).
       return (
-        [...suppliers, ...riders].filter(isAwaitingSignupReview).length +
+        suppliers.filter(isAwaitingSignupReview).length +
+        riders.users.filter((rider) => isAwaitingSignupReview({ ...rider, role: "rider" })).length +
         business.approvalCases.length
       );
     },
@@ -209,7 +216,8 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
         listCatalogReviews("pending").then(normalizeReviewPage),
         listProductTypeRequests("pending").then(normalizeProductTypeRequests),
       ]);
-      return listings.entries.length + requests.requests.length;
+      // A listing the shop has not finished cannot be decided, so it is not counted.
+      return reviewableCount(listings.entries) + requests.requests.length;
     },
   },
   // Template and setup requests waiting on the GRIDGO team (last 100). An API
@@ -265,10 +273,12 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
   // Submitted riders under review; one page (50) is plenty for a hint.
   "rider-reviews-waiting": {
     resources: ["approvals"],
-    load: async () =>
-      ridersWaitingForReview(
-        (await listApprovalCases({ kind: "rider", status: "pending" })).approvalCases,
-      ),
+    // Only riders whose documents wait on Operations; never riders who still
+    // owe documents (gridgo-web#380).
+    load: async () => {
+      const riders = await listRiders();
+      return ridersWaitingCount(riders.users, riders.documentStatusCounts);
+    },
   },
   // One row is enough: the counts come with every page.
   "early-access-waiting": {

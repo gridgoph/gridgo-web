@@ -143,6 +143,18 @@ export type DataTableRowActionProps = {
   "aria-pressed"?: boolean;
 };
 
+const LABELED_ACTION_TEXT: Record<
+  NonNullable<DataTableRowActionProps["variant"]>,
+  string
+> = {
+  outline: "text-foreground",
+  secondary: "text-foreground",
+  ghost: "text-foreground",
+  default: "text-primary-foreground",
+  danger: "text-destructive",
+  destructive: "text-destructive",
+};
+
 export function DataTableRowAction({
   label,
   icon: Icon,
@@ -161,11 +173,18 @@ export function DataTableRowAction({
     <Icon aria-hidden />
   );
 
-  const contents = (
-    <>
+  // tailwind-merge reads the small size's `text-caption` as a colour and drops
+  // the variant's text colour from the Button, which left a filled Pass blank
+  // and a danger action in ink. The labelled contents carry the colour instead.
+  const contents = labeled ? (
+    <span
+      className={cn("inline-flex items-center gap-1.5", LABELED_ACTION_TEXT[variant])}
+    >
       {icon}
-      {labeled ? label : null}
-    </>
+      {label}
+    </span>
+  ) : (
+    icon
   );
 
   const button = (
@@ -557,6 +576,12 @@ type Props<T> = {
   itemLabel?: string;
   /** The search box's text on arrival (a search typed elsewhere, such as the header). */
   initialFilter?: string;
+  /**
+   * Keep the reader's page when `data` changes (a live refresh of the same
+   * list). A search, filter or sort the reader makes still goes back to page
+   * one, and a page that no longer exists moves to the last one.
+   */
+  keepPageOnRefresh?: boolean;
 };
 
 /**
@@ -589,6 +614,7 @@ export function DataTable<T>({
   loading = false,
   itemLabel = "rows",
   initialFilter = "",
+  keepPageOnRefresh = false,
 }: Props<T>) {
   const [sorting, setSorting] = React.useState<SortingState>(
     defaultSortId
@@ -616,6 +642,9 @@ export function DataTable<T>({
     onColumnFiltersChange: setColumnFilters,
     onColumnVisibilityChange: setColumnVisibility,
     onGlobalFilterChange: setGlobalFilter,
+    // TanStack goes back to page one whenever the rows change; a live refresh
+    // of the same list should leave the reader where they were.
+    autoResetPageIndex: !keepPageOnRefresh,
     globalFilterFn: (row, _columnId, value) =>
       searchTextFor(columns, row.original).includes(
         String(value).trim().toLowerCase(),
@@ -630,6 +659,24 @@ export function DataTable<T>({
   });
 
   const rows = table.getRowModel().rows;
+  const pageIndex = table.getState().pagination.pageIndex;
+  const pageCount = table.getPageCount();
+  // With the page kept across refreshes, the reader's own search, filter or
+  // sort starts again from page one; that wins over moving an out-of-range
+  // page to the last one, which only applies when the rows alone changed.
+  const viewKey = JSON.stringify([globalFilter, columnFilters, sorting]);
+  const seenView = React.useRef(viewKey);
+  React.useEffect(() => {
+    if (!keepPageOnRefresh) return;
+    if (seenView.current !== viewKey) {
+      seenView.current = viewKey;
+      if (pageIndex !== 0) table.setPageIndex(0);
+      return;
+    }
+    if (pageIndex > 0 && pageIndex >= pageCount) {
+      table.setPageIndex(Math.max(0, pageCount - 1));
+    }
+  }, [keepPageOnRefresh, viewKey, pageIndex, pageCount, table]);
   const isFiltered = columnFilters.length > 0 || globalFilter.trim().length > 0;
   const visibleColumns = table.getVisibleLeafColumns();
   const columnCount = visibleColumns.length + (rowActions ? 1 : 0);
@@ -757,7 +804,14 @@ export function DataTable<T>({
                         </div>
                       </div>
                       {rowActions ? (
-                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        // max-w-full keeps the group inside the card: without it
+                        // a shrink-0 group is as wide as all its labels, so on a
+                        // phone the fourth action ran off the card instead of
+                        // wrapping to the next line.
+                        <div
+                          className="flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2"
+                          data-testid="card-row-actions"
+                        >
                           <RowActionsDensityContext.Provider value="labeled">
                             {rowActions(row.original)}
                           </RowActionsDensityContext.Provider>

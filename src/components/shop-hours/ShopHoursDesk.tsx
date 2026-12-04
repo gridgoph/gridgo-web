@@ -25,7 +25,8 @@ import {
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { listShopHours } from "@/lib/api/client";
+import { listShopHours, listShopMapVisibility } from "@/lib/api/client";
+import type { ShopMapVisibility } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { closureLabel } from "@/lib/operating-hours";
@@ -46,9 +47,24 @@ import {
   type ShopStatusState,
 } from "@/lib/shop-hours";
 import { shopHoursErrorMessage, shopHoursRouteMissing } from "@/lib/shop-hours-errors";
+import {
+  VISIBILITY_LEVEL_LABEL,
+  visibilityLevel,
+  visibilitySummary,
+  type VisibilityLevel,
+} from "@/lib/shop-map-visibility";
+
+const LEVEL_CHIP: Record<VisibilityLevel, { tone: "success" | "warning" | "error"; icon: "circle-check" | "triangle-alert" | "ban" }> = {
+  0: { tone: "success", icon: "circle-check" },
+  1: { tone: "warning", icon: "triangle-alert" },
+  2: { tone: "error", icon: "ban" },
+};
 
 export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
   const [rows, setRows] = useState<ShopHoursRow[] | null>(null);
+  // Who sees each shop on the map (gridgo-web#381). Null until read, or when
+  // this API has no visibility routes: the column then stays out.
+  const [visibility, setVisibility] = useState<Map<string, ShopMapVisibility> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -58,7 +74,15 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
     useCallback(async () => {
       setLoading(true);
       try {
-        setRows(await listShopHours());
+        const [hours, map] = await Promise.all([
+          listShopHours(),
+          // A failed or missing visibility read never hides the hours.
+          listShopMapVisibility().catch(() => null),
+        ]);
+        setRows(hours);
+        setVisibility(
+          map ? new Map(map.map((shop) => [shop.supplierId, shop.mapVisibility])) : null,
+        );
         setError(null);
         setMissing(false);
       } catch (err) {
@@ -165,8 +189,32 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
           );
         },
       },
+      ...(visibility
+        ? [
+            {
+              id: "map",
+              header: "On the map",
+              sortValue: (row: ShopHoursRow) => {
+                const shop = visibility.get(row.supplierId);
+                return shop ? visibilityLevel(shop) : -1;
+              },
+              cell: (row: ShopHoursRow) => {
+                const shop = visibility.get(row.supplierId);
+                if (!shop) return <span className="text-body text-text-muted">—</span>;
+                const level = visibilityLevel(shop);
+                return (
+                  <StatusChip
+                    tone={LEVEL_CHIP[level].tone}
+                    icon={LEVEL_CHIP[level].icon}
+                    label={visibilitySummary(shop)}
+                  />
+                );
+              },
+            } satisfies DataTableColumn<ShopHoursRow>,
+          ]
+        : []),
     ],
-    [tree, now, today.weekday, today.dayKey],
+    [tree, now, today.weekday, today.dayKey, visibility],
   );
 
   if (missing) {
@@ -242,6 +290,18 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
                 label: SHOP_STATUS_CHIP[state].label,
               })),
           },
+          ...(visibility
+            ? [
+                {
+                  columnId: "map",
+                  title: "On the map",
+                  options: ([0, 1, 2] as VisibilityLevel[]).map((level) => ({
+                    value: String(level),
+                    label: VISIBILITY_LEVEL_LABEL[level],
+                  })),
+                },
+              ]
+            : []),
         ]}
         empty={
           <EmptyState
