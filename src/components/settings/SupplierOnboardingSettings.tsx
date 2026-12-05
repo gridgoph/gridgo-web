@@ -121,7 +121,19 @@ export function SupplierOnboardingSettings({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [conflictVersion, setConflictVersion] = useState<number | null>(null);
+  const [draftVersion, setDraftVersion] = useState(settings.version);
   const stored = settings.supplierOnboarding;
+  if (draftVersion !== settings.version) {
+    setDraftVersion(settings.version);
+    const remaining = { ...draft };
+    for (const { key } of switches) {
+      if (remaining[key] === stored?.[key]) delete remaining[key];
+    }
+    setDraft(remaining);
+    if (!Object.keys(remaining).length) setReason("");
+  }
+  const stale = conflictVersion === settings.version;
+  const alert = stale ? expressSettingsError("settings_version_conflict") : error;
   const available = switches.every(({ key }) => typeof stored?.[key] === "boolean");
   const dirty = switches.some(
     ({ key }) => draft[key] !== undefined && draft[key] !== stored?.[key],
@@ -135,10 +147,11 @@ export function SupplierOnboardingSettings({
       locked ||
       inFlight.current ||
       !reason.trim() ||
-      conflictVersion === settings.version
+      stale
     )
       return;
     inFlight.current = true;
+    setConflictVersion(null);
     setBusy(true);
     setSaved(false);
     setError("");
@@ -154,12 +167,14 @@ export function SupplierOnboardingSettings({
       setReason("");
       setSaved(true);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "settings_version_conflict")
+      if (err instanceof ApiError && err.code === "settings_version_conflict") {
         setConflictVersion(settings.version);
-      setError(
-        (err instanceof ApiError && expressSettingsError(err.code)) ||
-          opsErrorMessage(err, "Could not save supplier onboarding settings."),
-      );
+      } else {
+        setError(
+          (err instanceof ApiError && expressSettingsError(err.code)) ||
+            opsErrorMessage(err, "Could not save supplier onboarding settings."),
+        );
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -228,9 +243,7 @@ export function SupplierOnboardingSettings({
               <Button
                 className="justify-self-start"
                 variant="secondary"
-                disabled={
-                  locked || !reason.trim() || conflictVersion === settings.version
-                }
+                disabled={locked || !reason.trim() || stale}
                 onClick={save}
               >
                 {busy ? "Saving…" : "Save changes"}
@@ -241,10 +254,10 @@ export function SupplierOnboardingSettings({
       ) : (
         <p>Supplier onboarding settings are unavailable.</p>
       )}
-      {error && (
+      {alert && (
         <p role="alert" className="mt-2 text-body text-error">
-          {error}{" "}
-          {conflictVersion === settings.version && (
+          {alert}{" "}
+          {stale && (
             <Button variant="secondary" onClick={onReload}>
               Reload
             </Button>

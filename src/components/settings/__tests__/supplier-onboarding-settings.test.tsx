@@ -125,6 +125,7 @@ it("reloads after a stale version, retains the reason and preserves the other ad
       }}
     />,
   );
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(api.updateSettings).toHaveBeenLastCalledWith({
     expectedVersion: 5,
@@ -132,6 +133,56 @@ it("reloads after a stale version, retains the reason and preserves the other ad
     supplierOnboarding: { autoApproveDocuments: true, unverifiedShopsEnabled: false },
   });
 });
+it.each([false, true])(
+  "drops an edit already applied by another administrator (second edit pending: %s)",
+  async (secondEdit) => {
+    api.updateSettings.mockRejectedValueOnce(
+      new ApiError(409, { error: "settings_version_conflict" }),
+    );
+    const { rerender } = render(<SupplierOnboardingSettings {...props} />);
+    const [prices, unverified] = screen.getAllByRole("switch");
+    fireEvent.click(prices);
+    if (secondEdit) fireEvent.click(unverified);
+    fireEvent.change(screen.getByLabelText("Reason for change"), {
+      target: { value: "Open signup" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("alert");
+    rerender(
+      <SupplierOnboardingSettings
+        {...props}
+        settings={{
+          ...settings,
+          version: 5,
+          supplierOnboarding: {
+            autoApproveDocuments: true,
+            unverifiedShopsEnabled: true,
+          },
+        }}
+      />,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(prices).toBeChecked();
+    if (secondEdit) {
+      expect(screen.getByLabelText("Reason for change")).toHaveValue("Open signup");
+      expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    } else {
+      expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    }
+
+    rerender(
+      <SupplierOnboardingSettings {...props} settings={{ ...settings, version: 6 }} />,
+    );
+    expect(prices).not.toBeChecked();
+    expect(api.updateSettings).toHaveBeenCalledTimes(1);
+    if (secondEdit) {
+      expect(unverified).not.toBeChecked();
+    } else {
+      fireEvent.click(prices);
+      expect(screen.getByLabelText("Reason for change")).toHaveValue("");
+    }
+  },
+);
 it("shows the filtered ten-entry history and keeps redacted values unknown", async () => {
   api.listAuditPage.mockResolvedValue({
     audit: [
