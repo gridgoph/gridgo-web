@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import React from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/lib/api/client";
+import type { PlatformSettings, WaitingShop } from "@/lib/api/types";
+import { SupplierOnboardingSettings } from "../SupplierOnboardingSettings";
+import { WaitingShops } from "../WaitingShops";
+
+const api = vi.hoisted(() => ({
+  listAuditPage: vi.fn(),
+  listWaitingShops: vi.fn(),
+  updateSettings: vi.fn(),
+  approveWaitingShop: vi.fn(),
+  approveSelectedWaitingShops: vi.fn(),
+  listCatalogReviews: vi.fn(),
+}));
+vi.stubGlobal("React", React);
+vi.stubGlobal("PointerEvent", MouseEvent);
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  ...api,
+}));
+vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
+
+const settings: PlatformSettings = {
+  version: 4,
+  deliveryFeeBands: [],
+  issueWindowHours: 24,
+  serviceFeeRateBps: 1000,
+  supplierOnboarding: { autoApproveDocuments: false, unverifiedShopsEnabled: true },
+};
+const props = { settings, disabled: false, onSaved: vi.fn(), onReload: vi.fn() };
+const shop = (id: string, blockingReason: string | null = null): WaitingShop => ({
+  shopId: id,
+  shopName: id,
+  signupAt: "2026-12-03T00:00:00Z",
+  finishedAt: null,
+  area: "Matina",
+  approvalStatus: "pending",
+  listingsWaiting: 1,
+  standardListingsWaiting: 1,
+  listingsNeedingRevision: 0,
+  documentPricesSet: blockingReason !== "no_document_prices",
+  printLayoutsSet: blockingReason !== "no_print_layouts",
+  mapPinSet: blockingReason !== "no_map_pin",
+  blockingReason,
+  reviewVersion: id + "-v1",
+});
+beforeEach(() => {
+  api.listAuditPage.mockResolvedValue({ audit: [] });
+  api.listCatalogReviews.mockResolvedValue({
+    items: ["Alpha", "Beta"].map((id) => ({
+      id: "item-" + id,
+      name: "A4",
+      subcategoryCode: "document_printing",
+      supplierId: id,
+    })),
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it("reads the current switches, requires a trimmed reason and saves both booleans at the displayed version", async () => {
+  api.updateSettings.mockResolvedValue({ ...settings, version: 5 });
+  render(<SupplierOnboardingSettings {...props} />);
+  const [prices, unverified] = screen.getAllByRole("switch");
+  expect(prices).not.toBeChecked();
+  expect(unverified).toBeChecked();
+  fireEvent.click(prices);
+  const save = screen.getByRole("button", { name: "Save changes" });
+  fireEvent.change(screen.getByLabelText("Reason for change"), {
+    target: { value: "   " },
+  });
+  expect(save).toBeDisabled();
+  expect(api.updateSettings).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Reason for change"), {
+    target: { value: "  Publish signup prices  " },
+  });
+  fireEvent.click(save);
+  await screen.findByText("Supplier onboarding settings saved.");
+  expect(api.updateSettings).toHaveBeenCalledExactlyOnceWith({
+    expectedVersion: 4,
+    reason: "Publish signup prices",
+    supplierOnboarding: { autoApproveDocuments: true, unverifiedShopsEnabled: true },
+  });
+});
+it("reloads after a stale version, retains the reason and preserves the other administrator's change", async () => {
+  api.updateSettings
+    .mockRejectedValueOnce(new ApiError(409, { error: "settings_version_conflict" }))
+    .mockResolvedValue({ ...settings, version: 6 });
+  const { rerender } = render(<SupplierOnboardingSettings {...props} />);
+  fireEvent.click(screen.getAllByRole("switch")[0]);
+  fireEvent.change(screen.getByLabelText("Reason for change"), {
+    target: { value: "Open signup" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Someone else saved settings. Reload, then try again.",
+  );
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+  expect(props.onReload).toHaveBeenCalledTimes(1);
+  rerender(
+    <SupplierOnboardingSettings
+      {...props}
+      settings={{
+        ...settings,
+        version: 5,
+        supplierOnboarding: {
+          autoApproveDocuments: false,
+          unverifiedShopsEnabled: false,
+        },
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(api.updateSettings).toHaveBeenLastCalledWith({
+    expectedVersion: 5,
+    reason: "Open signup",
+    supplierOnboarding: { autoApproveDocuments: true, unverifiedShopsEnabled: false },
+  });
+});
+it("shows the filtered ten-entry history and keeps redacted values unknown", async () => {
+  api.listAuditPage.mockResolvedValue({
+    audit: [
+      {
+        id: "event",
+        actorName: "Tala",
+        at: "2026-10-10T03:00:00Z",
+        reason: "Open orders",
+        before: { supplierOnboarding: { unverifiedShopsEnabled: false } },
+        after: { supplierOnboarding: { unverifiedShopsEnabled: true } },
+      },
+    ],
+  });
+  render(<SupplierOnboardingSettings {...props} />);
+  expect(await screen.findByText("Open orders")).toBeVisible();
+  expect(screen.getByText(/Tala/)).toBeVisible();
+  expect(screen.getByText(/Not recorded → Not recorded/)).toBeVisible();
+  expect(screen.getByText(/Off → On/)).toBeVisible();
+  expect(api.listAuditPage).toHaveBeenCalledWith({
+    settingsSection: "supplierOnboarding",
+    limit: 10,
+  });
+});
+it("keeps Operations read-only and never reads the settings history", async () => {
+  api.listWaitingShops.mockResolvedValue([shop("Alpha")]);
+  render(<WaitingShops canApprove={false} />);
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByText("Alpha")).toBeVisible();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+  expect(api.listAuditPage).not.toHaveBeenCalled();
+});
+it.each([
+  ["no_document_prices", "No document prices yet"],
+  ["no_print_layouts", "No print layouts"],
+  ["no_map_pin", "No map pin"],
+])("disables single and bulk approval for %s", async (code, reason) => {
+  api.listWaitingShops.mockResolvedValue([shop("Alpha", code)]);
+  render(<WaitingShops canApprove />);
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByText(reason)).toBeVisible();
+  expect(table.getByRole("button", { name: "Approve shop and listings" })).toBeDisabled();
+  expect(table.getByRole("checkbox")).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("button", { name: "Approve selected" })).toBeDisabled();
+});
+it.each([false, true])(
+  "requires manual photo checks and reports each shop's outcome, bulk=%s",
+  async (bulk) => {
+    api.listWaitingShops.mockResolvedValue([shop("Alpha"), shop("Beta")]);
+    const approved = {
+      shopId: "Alpha",
+      outcome: "approved",
+      approvedListingIds: ["item-Alpha"],
+    };
+    api.approveSelectedWaitingShops.mockResolvedValue([
+      approved,
+      { shopId: "Beta", status: 409, error: "waiting_shop_stale" },
+    ]);
+    api.approveWaitingShop.mockResolvedValue(approved);
+    render(<WaitingShops canApprove />);
+    const table = within(await screen.findByRole("table"));
+    if (bulk) {
+      for (const name of ["Select Alpha", "Select Beta"]) fireEvent.click(table.getByRole("checkbox", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "Approve selected (2)" }));
+    } else
+      fireEvent.click(
+        table.getAllByRole("button", { name: "Approve shop and listings" })[0],
+      );
+    const review = within(await screen.findByRole("dialog"));
+    const checks = await review.findAllByRole("checkbox");
+    const confirm = review.getByRole("button", {
+      name: bulk ? "Approve selected" : "Approve shop and listings",
+    });
+    expect(confirm).toBeDisabled();
+    expect(api.approveWaitingShop).not.toHaveBeenCalled();
+    expect(api.approveSelectedWaitingShops).not.toHaveBeenCalled();
+    checks.forEach((b) => fireEvent.click(b));
+    fireEvent.click(confirm);
+    await screen.findByText("Alpha · Approved · 1 listing approved");
+    const decision = (id: string) => ({
+      shopId: id,
+      reviewVersion: id + "-v1",
+      photosUnbranded: true,
+    });
+    if (bulk) {
+      expect(api.approveSelectedWaitingShops).toHaveBeenCalledExactlyOnceWith([
+        decision("Alpha"),
+        decision("Beta"),
+      ]);
+      expect(screen.getByText("Beta · The shop changed. Review it again.")).toBeVisible();
+    } else
+      expect(api.approveWaitingShop).toHaveBeenCalledExactlyOnceWith(decision("Alpha"));
+    await waitFor(() => expect(api.listWaitingShops).toHaveBeenCalledTimes(2));
+  },
+);

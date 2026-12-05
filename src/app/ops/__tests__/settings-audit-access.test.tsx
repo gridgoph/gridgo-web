@@ -22,6 +22,7 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
   getSettings,
   getTaxonomy,
+  listWaitingShops: async () => [],
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -79,6 +80,17 @@ describe("Operations settings and audit routes", () => {
     expect(screen.queryByRole("form")).toBeNull();
     expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
     expect(screen.queryByLabelText(/delivery/i)).toBeNull();
+  });
+
+  it("shows the waiting list without approval controls or onboarding switches, including for a dual member", async () => {
+    auth.memberships = BOTH;
+    getSettings.mockResolvedValue(SETTINGS);
+    render(<OpsSettingsPage />);
+    const queue = await screen.findByRole("region", { name: "Shops waiting for approval" });
+    expect(await within(queue).findByText("No shops waiting for approval.")).toBeVisible();
+    expect(within(queue).queryByRole("checkbox")).toBeNull();
+    expect(within(queue).queryByRole("button", { name: /approve/i })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Supplier onboarding" })).toBeNull();
   });
 
   it("lets Operations read the service fee brackets, with nothing to change", async () => {

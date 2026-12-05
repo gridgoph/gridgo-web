@@ -307,7 +307,7 @@ export function ListingReviewPanel({
 }
 
 /** Every sample, large, on a neutral plate; the cover is the first. */
-function PhotoBench({ listing, stockPhoto }: { listing: Listing; stockPhoto: string | null }) {
+export function PhotoBench({ listing, stockPhoto }: { listing: Listing; stockPhoto: string | null }) {
   if (!listing.photos.length && stockPhoto) {
     return (
       <figure className="m-0 flex max-w-xs flex-col gap-1">
