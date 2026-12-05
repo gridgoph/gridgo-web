@@ -263,8 +263,7 @@ export function opsErrorMessage(err: unknown, fallback: string): string {
       : "The shop is closed for dispatch. Assign a rider when it opens.";
   }
 
-  const specific = CODE_COPY[err.code];
-  if (specific) return specific;
+  if (Object.hasOwn(CODE_COPY, err.code)) return CODE_COPY[err.code];
 
   switch (err.kind) {
     case "unauthorized":

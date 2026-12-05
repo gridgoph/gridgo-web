@@ -136,7 +136,7 @@ function blocker(row: WaitingShop, canApprove: boolean) {
         ]
       : undefined,
   };
-  const destination = links[code];
+  const destination = Object.hasOwn(links, code) ? links[code] : undefined;
   return (
     <span className="text-caption text-text-secondary block whitespace-normal">
       <StatusChip
@@ -216,7 +216,9 @@ export function WaitingShops({ canApprove }: { canApprove: boolean }) {
       );
     } catch (err) {
       const message =
-        (err instanceof ApiError && reasons[err.code]) ||
+        (err instanceof ApiError &&
+          Object.hasOwn(reasons, err.code) &&
+          reasons[err.code]) ||
         opsErrorMessage(
           err,
           "Could not confirm the approval. Check the refreshed list before trying again.",

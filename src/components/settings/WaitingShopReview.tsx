@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { SamplePhoto } from "@/lib/listings";
 import { listCatalogReviews } from "@/lib/api/client";
 import type { WaitingShop, WaitingShopDecision } from "@/lib/api/types";
 import {
@@ -72,7 +73,28 @@ export function WaitingShopReview({
   const [documents, setDocuments] = useState<ReviewEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [checked, setChecked] = useState(new Set<string>());
-  const hasPhotos = documents?.some(({ listing }) => listing.photos.length > 0);
+  const [attempt, setAttempt] = useState(0);
+  const [previews, setPreviews] = useState(new Map<SamplePhoto, boolean>());
+  const photos = documents?.flatMap(({ listing }) => listing.photos) ?? [];
+  const allLoaded = photos.every(
+    (photo) => photo.downloadUrl && previews.get(photo) === true,
+  );
+  const unavailable = photos.some(
+    (photo) => !photo.downloadUrl || previews.get(photo) === false,
+  );
+
+  function previewChanged(photo: SamplePhoto, loaded: boolean) {
+    setPreviews((current) => new Map(current).set(photo, loaded));
+    if (!loaded) setChecked(new Set());
+  }
+
+  function reloadPhotos() {
+    setDocuments(null);
+    setFailed(false);
+    setChecked(new Set());
+    setPreviews(new Map());
+    setAttempt((current) => current + 1);
+  }
   useEffect(() => {
     let active = true;
     pendingDocuments(shops).then(
@@ -86,8 +108,9 @@ export function WaitingShopReview({
     return () => {
       active = false;
     };
-  }, [shops]);
-  const ready = documents !== null && (!hasPhotos || photoRuleComplete(checked));
+  }, [shops, attempt]);
+  const ready =
+    documents !== null && allLoaded && (!photos.length || photoRuleComplete(checked));
   const label = bulk ? "Approve selected" : "Approve shop and listings";
   return (
     <Dialog
@@ -118,7 +141,12 @@ export function WaitingShopReview({
                 .map(({ listing, stockPhoto }) => (
                   <div key={listing.id}>
                     <p className="text-body">{listing.name}</p>
-                    <PhotoBench listing={listing} stockPhoto={stockPhoto ?? null} />
+                    <PhotoBench
+                      key={attempt}
+                      listing={listing}
+                      stockPhoto={stockPhoto ?? null}
+                      onPreviewChange={previewChanged}
+                    />
                   </div>
                 ))}
             </div>
@@ -129,14 +157,22 @@ export function WaitingShopReview({
             </p>
           ) : !documents ? (
             <p role="status">Loading listings…</p>
-          ) : hasPhotos ? (
-            <fieldset disabled={busy} className="space-y-1">
+          ) : unavailable ? (
+            <div role="alert" className="space-y-2">
+              <p>Some sample photos could not be opened. Reload them to continue.</p>
+              <Button variant="secondary" onClick={reloadPhotos}>
+                Reload photos
+              </Button>
+            </div>
+          ) : photos.length ? (
+            <fieldset disabled={busy || !allLoaded} className="space-y-1">
               <legend className="text-body font-medium">
-                Check the available sample photos for
+                Check every sample photo for
               </legend>
               {PHOTO_RULE_CHECKS.map((check) => (
                 <label key={check.id} className="flex min-h-11 items-center gap-3">
                   <Checkbox
+                    disabled={busy || !allLoaded}
                     checked={checked.has(check.id)}
                     onCheckedChange={(v) =>
                       setChecked((prev) => {

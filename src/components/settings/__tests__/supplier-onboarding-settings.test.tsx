@@ -289,35 +289,40 @@ it.each(["missing listing", "wrong version", "wrong shop", "missing projection"]
     expect(api.approveWaitingShop).not.toHaveBeenCalled();
   },
 );
-it("approves an empty standard listing set without fetching unrelated photos and reports a stale single decision", async () => {
-  const row = {
-    ...shop("Alpha"),
-    standardListingsWaiting: 0,
-    pendingStandardListings: [],
-  };
-  api.listWaitingShops.mockResolvedValue([row]);
-  api.approveWaitingShop.mockRejectedValue(
-    new ApiError(409, { error: "waiting_shop_stale" }),
-  );
-  render(<WaitingShops canApprove />);
-  const table = within(await screen.findByRole("table"));
-  fireEvent.click(table.getByRole("button", { name: "Approve shop and listings" }));
-  const dialog = within(await screen.findByRole("dialog"));
-  const confirm = dialog.getByRole("button", { name: "Approve shop and listings" });
-  await waitFor(() => expect(confirm).toBeEnabled());
-  expect(dialog.queryByRole("checkbox")).toBeNull();
-  fireEvent.click(confirm);
-  expect(
-    await screen.findByText("Alpha · The shop changed. Review it again."),
-  ).toBeVisible();
-  expect(api.approveWaitingShop).toHaveBeenCalledExactlyOnceWith({
-    shopId: row.shopId,
-    reviewVersion: row.reviewVersion,
-    expectedStandardListings: [],
-    photosUnbranded: false,
-  });
-  expect(api.listCatalogReviews).not.toHaveBeenCalled();
-});
+it.each([
+  ["waiting_shop_stale", "The shop changed. Review it again."],
+  [
+    "constructor",
+    "The platform refused this change because the record moved on. Refresh and review where it stands now.",
+  ],
+])(
+  "approves an empty standard listing set without fetching photos and reports %s",
+  async (code, message) => {
+    const row = {
+      ...shop("Alpha"),
+      standardListingsWaiting: 0,
+      pendingStandardListings: [],
+    };
+    api.listWaitingShops.mockResolvedValue([row]);
+    api.approveWaitingShop.mockRejectedValue(new ApiError(409, { error: code }));
+    render(<WaitingShops canApprove />);
+    const table = within(await screen.findByRole("table"));
+    fireEvent.click(table.getByRole("button", { name: "Approve shop and listings" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const confirm = dialog.getByRole("button", { name: "Approve shop and listings" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(dialog.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(confirm);
+    expect(await screen.findByText("Alpha · " + message)).toBeVisible();
+    expect(api.approveWaitingShop).toHaveBeenCalledExactlyOnceWith({
+      shopId: row.shopId,
+      reviewVersion: row.reviewVersion,
+      expectedStandardListings: [],
+      photosUnbranded: false,
+    });
+    expect(api.listCatalogReviews).not.toHaveBeenCalled();
+  },
+);
 
 it("explains a photo-free review without requesting a photo attestation", async () => {
   api.listWaitingShops.mockResolvedValue([shop("Beta")]);
@@ -405,6 +410,7 @@ it.each([false, true])(
     expect(confirm).toBeDisabled();
     expect(api.approveWaitingShop).not.toHaveBeenCalled();
     expect(api.approveSelectedWaitingShops).not.toHaveBeenCalled();
+    fireEvent.load(review.getByRole("img"));
     checks.forEach((b) => fireEvent.click(b));
     fireEvent.click(confirm);
     await screen.findByText("Alpha · Approved · 1 listing approved");
@@ -426,6 +432,74 @@ it.each([false, true])(
   },
 );
 
+it.each(["missing signed URL", "failed preview"])(
+  "blocks attestation after a %s and reloads every preview before accepting fresh checks",
+  async (failure) => {
+    api.listWaitingShops.mockResolvedValue([shop("Alpha")]);
+    const catalog = (secondUrl: string | null) => ({
+      items: [
+        {
+          id: "item-Alpha",
+          name: "A4",
+          supplierId: "Alpha",
+          version: 3,
+          photos: [
+            { fileId: "first", downloadUrl: "/first.jpg" },
+            { fileId: "second", downloadUrl: secondUrl },
+          ],
+        },
+      ],
+    });
+    api.listCatalogReviews
+      .mockResolvedValueOnce(catalog(failure === "failed preview" ? "/failed.jpg" : null))
+      .mockResolvedValueOnce(catalog("/fresh.jpg"));
+    api.approveWaitingShop.mockResolvedValue({
+      shopId: "Alpha",
+      outcome: "approved",
+      approvedListingIds: ["item-Alpha"],
+    });
+    render(<WaitingShops canApprove />);
+    const table = within(await screen.findByRole("table"));
+    const label = "Approve shop and listings";
+    fireEvent.click(table.getByRole("button", { name: label }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const approve = dialog.getByRole("button", { name: label });
+    fireEvent.load(await dialog.findByAltText("Sample photo 1 of A4"));
+    expect(approve).toBeDisabled();
+    if (failure === "failed preview") {
+      const second = dialog.getByAltText("Sample photo 2 of A4");
+      const checks = dialog.getAllByRole("checkbox");
+      for (const c of checks) expect(c).toHaveAttribute("aria-disabled", "true");
+      fireEvent.load(second);
+      checks.forEach((c) => fireEvent.click(c));
+      expect(approve).toBeEnabled();
+      fireEvent.error(second);
+    }
+    expect(await dialog.findByRole("alert")).toHaveTextContent("could not be opened");
+    expect(approve).toBeDisabled();
+    fireEvent.click(approve);
+    expect(api.approveWaitingShop).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Reload photos" }));
+    const fresh = await dialog.findByAltText("Sample photo 2 of A4");
+    expect(fresh).toHaveAttribute("src", "/fresh.jpg");
+    fireEvent.load(fresh);
+    expect(approve).toBeDisabled();
+    fireEvent.load(dialog.getByAltText("Sample photo 1 of A4"));
+    for (const c of dialog.getAllByRole("checkbox")) {
+      expect(c).not.toBeChecked();
+      fireEvent.click(c);
+    }
+    fireEvent.click(approve);
+    await screen.findByText("Alpha · Approved · 1 listing approved");
+    expect(api.approveWaitingShop).toHaveBeenCalledExactlyOnceWith({
+      shopId: "Alpha",
+      reviewVersion: "Alpha-v1",
+      expectedStandardListings: [{ id: "item-Alpha", version: 3 }],
+      photosUnbranded: true,
+    });
+  },
+);
+
 it.each([
   ["service_not_live", "Open service lines", "/admin/verification?tab=services"],
   ["item_inactive", "Open supplier products", "/admin/supplier-products?shop=Alpha"],
@@ -439,6 +513,7 @@ it.each([
 
 it.each([
   ["express_off", undefined, "Express off"],
+  ["constructor", undefined, "Constructor"],
   [
     "no_live_document_listing",
     "No Express document listing yet.",
@@ -457,6 +532,7 @@ it.each([
     const { rerender } = render(<WaitingShops canApprove={false} />);
     const table = within(await screen.findByRole("table"));
     expect(table.getByText(expected)).toBeVisible();
+    expect(table.queryByRole("link")).toBeNull();
     rerender(<WaitingShops canApprove />);
     expect(table.getByText(expected)).toBeVisible();
     expect(
