@@ -81,6 +81,44 @@ describe("the order pipeline", () => {
     expect(actionableCount(orders, "done")).toBe(0);
   });
 
+  it("lists an Express receipt still waiting to be confirmed under Payment (gridgo-web#401)", () => {
+    // Under the instant limit the shop starts printing while GRIDGO still
+    // has to confirm the QR receipt: the state is past payment, the money is not.
+    const express = order("payment_authorized", {
+      id: "ord_express",
+      orderType: "express",
+      payments: { initial: { code: "initial", status: "pending_confirmation", amountMinor: 14650 } },
+    } as unknown as Partial<Order>);
+    const confirmed = order("payment_authorized", {
+      id: "ord_express_confirmed",
+      orderType: "express",
+      payments: { initial: { code: "initial", status: "confirmed", amountMinor: 690 } },
+    } as unknown as Partial<Order>);
+    const regular = order("initial_payment_review", {
+      id: "ord_regular",
+      payments: { downpayment: { status: "pending_confirmation" } },
+    } as Partial<Order>);
+    // A closed order owes no decision, even with a receipt never confirmed.
+    const finished = order("completed", {
+      id: "ord_finished",
+      payments: { initial: { status: "pending_confirmation" } },
+    } as unknown as Partial<Order>);
+    const orders = [express, confirmed, regular, finished];
+
+    expect(ordersInStage(orders, "payment").map((row) => row.id)).toEqual([
+      "ord_express",
+      "ord_regular",
+    ]);
+    expect(stageCounts(orders).payment).toBe(2);
+    expect(actionableCount(orders, "payment")).toBe(2);
+    // The shop is printing it, so it stays with the shop as well.
+    expect(ordersInStage(orders, "production").map((row) => row.id)).toEqual([
+      "ord_express",
+      "ord_express_confirmed",
+    ]);
+    expect(ordersInStage(orders, "done").map((row) => row.id)).toEqual(["ord_finished"]);
+  });
+
   it("makes exactly one step current, with everything ahead of it locked", () => {
     const steps = stepsFor(order("needs_qa"));
     expect(steps.map((step) => step.id)).toEqual(["payment", "qa", "production", "delivery"]);

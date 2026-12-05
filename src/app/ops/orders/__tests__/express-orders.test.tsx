@@ -66,3 +66,29 @@ it("filters the queue to Express orders", async () => {
   expect(within(table).queryByText("Calling cards")).not.toBeInTheDocument();
   expect(within(table).queryByText("Old flyers")).not.toBeInTheDocument();
 });
+
+it("lists an Express receipt the shop is already printing under Payment (gridgo-web#401)", async () => {
+  // A QR receipt under the instant limit starts the print (`payment_authorized`)
+  // while GRIDGO still has to confirm it; Needs action already lists it.
+  listOrders.mockResolvedValue([
+    groupOrder({
+      id: "ord_express_printing",
+      title: "Same-day handouts",
+      basketId: null,
+      express: true,
+      state: "payment_authorized",
+    }),
+    groupOrder({ id: "ord_plain", title: "Calling cards", basketId: null }),
+  ]);
+  render(<OpsOrdersPage />);
+
+  const table = within(await screen.findByRole("table", { name: "Orders at Payment" }));
+  const row = table.getByText("Same-day handouts").closest("tr")!;
+  expect(within(row).getByText("Express")).toBeInTheDocument();
+  expect(within(row).getByText("Confirm payment")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Open" })).toHaveAttribute(
+    "href",
+    "/ops/orders/ord_express_printing",
+  );
+  expect(table.getByText("Calling cards")).toBeInTheDocument();
+});

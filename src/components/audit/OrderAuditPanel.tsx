@@ -10,6 +10,7 @@ import { useAuditExport } from "@/components/audit/useAuditExport";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { isApiError, listOrderAudit } from "@/lib/api/client";
+import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
 import type { AuditEntry } from "@/lib/api/types";
 import {
   auditErrorMessage,
@@ -24,10 +25,19 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 const PAGE_SIZE = 50;
 
+/** The Audit row for a login the API never shows an order's history. */
+const HISTORY_UNAVAILABLE = "History not available";
+
 export type OrderAuditState = {
   entries: AuditEntry[] | null;
   nextOffset: number | null;
   error: string | null;
+  /**
+   * The API will not show this login the order's history at all (`403
+   * test_operations_forbidden`): a fact about the login, not a failed read,
+   * so the row says so calmly and offers no retry.
+   */
+  unavailable: boolean;
   loading: boolean;
   loadingMore: boolean;
   moreError: string | null;
@@ -44,6 +54,7 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
@@ -53,6 +64,7 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
     useCallback(async () => {
       setLoading(true);
       setError(null);
+      setUnavailable(false);
       setMoreError(null);
       try {
         const page = await listOrderAudit(orderId, { limit: PAGE_SIZE });
@@ -60,6 +72,10 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
         setNextOffset(page.nextOffset);
       } catch (err) {
         setEntries(null);
+        if (isApiError(err) && err.code === TEST_OPERATIONS_FORBIDDEN) {
+          setUnavailable(true);
+          return;
+        }
         setError(
           isApiError(err) && err.status === 404 && err.code !== "order_not_found"
             ? "This server does not keep an audit list per order yet. It arrives with the next API update."
@@ -76,6 +92,7 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
     setEntries(null);
     setNextOffset(null);
     setError(null);
+    setUnavailable(false);
   }, [orderId]);
 
   useEffect(() => {
@@ -106,11 +123,25 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
     }
   }
 
-  return { entries, nextOffset, error, loading, loadingMore, moreError, reload, showMore };
+  return {
+    entries,
+    nextOffset,
+    error,
+    unavailable,
+    loading,
+    loadingMore,
+    moreError,
+    reload,
+    showMore,
+  };
 }
 
 /** The Audit row's one-line summary, before and after it has been read. */
-export function orderAuditSummary(state: Pick<OrderAuditState, "entries" | "error">, tree: "admin" | "ops"): string {
+export function orderAuditSummary(
+  state: Pick<OrderAuditState, "entries" | "error"> & Partial<Pick<OrderAuditState, "unavailable">>,
+  tree: "admin" | "ops",
+): string {
+  if (state.unavailable) return HISTORY_UNAVAILABLE;
   if (state.error) return "The audit entries could not be loaded";
   if (!state.entries) {
     return tree === "admin"
@@ -144,18 +175,22 @@ export function OrderAuditPanel({
 }) {
   const [open, setOpen] = useState<AuditEntry | null>(null);
   const exporter = useAuditExport();
-  const { entries, error, loading } = state;
+  const { entries, error, unavailable, loading } = state;
 
   return (
     <div className="flex flex-col gap-3">
-      {tree === "ops" ? (
+      {tree === "ops" && !unavailable ? (
         <p className="text-caption text-text-muted m-0">
           Operations sees staff corrections, refused step changes and file deletions here. Super Admin
           sees every action on the order.
         </p>
       ) : null}
 
-      {error ? (
+      {unavailable ? (
+        <p className="text-body text-text-secondary m-0">
+          {HISTORY_UNAVAILABLE} for test operations. The rest of the order is unaffected.
+        </p>
+      ) : error ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-body text-destructive m-0" role="alert">
             {error}

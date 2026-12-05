@@ -313,10 +313,26 @@ export function ordersForAction(
   return matched;
 }
 
-export function ordersInStage(orders: readonly Order[], stage: Stage): Order[] {
-  return orders.filter((order) => stageOf(order) === stage);
+/**
+ * Whether the queue's stage tab lists this order.
+ *
+ * An order sits in the stage its state names. The Payment tab also lists any
+ * open order whose own payment is waiting on Operations, whatever its state:
+ * an Express QR receipt under the instant limit lets the shop start printing
+ * (`payment_authorized`) while the receipt still waits to be confirmed, and a
+ * 75/25 balance arrives while the order is printing or on the road. Those
+ * orders stay in their own stage's tab too; only Payment adds them.
+ */
+export function inQueueStage(order: Order, stage: Stage): boolean {
+  if (stageOf(order) === stage) return true;
+  return stage === "payment" && pendingInstallment(order) !== null;
 }
 
+export function ordersInStage(orders: readonly Order[], stage: Stage): Order[] {
+  return orders.filter((order) => inQueueStage(order, stage));
+}
+
+/** Each tab's total: the orders its table lists (`inQueueStage`). */
 export function stageCounts(orders: readonly Order[]): Record<Stage, number> {
   const counts: Record<Stage, number> = {
     payment: 0,
@@ -325,7 +341,9 @@ export function stageCounts(orders: readonly Order[]): Record<Stage, number> {
     delivery: 0,
     done: 0,
   };
-  for (const order of orders) counts[stageOf(order)] += 1;
+  for (const order of orders) {
+    for (const entry of STAGES) if (inQueueStage(order, entry.id)) counts[entry.id] += 1;
+  }
   return counts;
 }
 
@@ -341,7 +359,7 @@ export function actionableCount(
   context: QueueContext = {},
 ): number {
   return orders.filter(
-    (order) => stageOf(order) === stage && operationsAction(order, context) !== null,
+    (order) => inQueueStage(order, stage) && operationsAction(order, context) !== null,
   ).length;
 }
 
