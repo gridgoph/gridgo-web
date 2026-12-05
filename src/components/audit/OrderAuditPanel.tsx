@@ -10,6 +10,7 @@ import { useAuditExport } from "@/components/audit/useAuditExport";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { isApiError, listOrderAudit } from "@/lib/api/client";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
 import type { AuditEntry } from "@/lib/api/types";
 import {
@@ -59,6 +60,10 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const started = useRef(false);
+  // A permanent refusal for this login and order: live events, reconnects and
+  // the disconnected-stream poll must not ask again.
+  const refused = useRef(false);
+  const testOperations = useTestOperations();
 
   const reload = useSerializedLoad(
     useCallback(async () => {
@@ -73,6 +78,7 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
       } catch (err) {
         setEntries(null);
         if (isApiError(err) && err.code === TEST_OPERATIONS_FORBIDDEN) {
+          refused.current = true;
           setUnavailable(true);
           return;
         }
@@ -89,11 +95,12 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
 
   useEffect(() => {
     started.current = false;
+    refused.current = false;
     setEntries(null);
     setNextOffset(null);
     setError(null);
     setUnavailable(false);
-  }, [orderId]);
+  }, [orderId, testOperations]);
 
   useEffect(() => {
     if (active && !started.current) {
@@ -102,7 +109,10 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
     }
   }, [active, reload]);
 
-  const live = useCallback(() => (started.current ? reload() : undefined), [reload]);
+  const live = useCallback(
+    () => (started.current && !refused.current ? reload() : undefined),
+    [reload],
+  );
   useLiveReload(["orders", "payouts"], live, { matchId: orderId });
 
   async function showMore() {

@@ -43,3 +43,13 @@ describe("Express listings", () => {
     expect(expressFactLine(false)).toBe("Off");
   });
 });
+
+describe("Express document orders (gridgo-web#402 review)", () => {
+  it("reads orderType express as Express even with the compatibility flag false", () => {
+    expect(isExpressOrder({ express: false, orderType: "express" } as never)).toBe(true);
+    expect(orderSpeed({ express: false, orderType: "express" } as never)).toBe("Express");
+    expect(isExpressOrder({ express: true } as never)).toBe(true);
+    expect(isExpressOrder({ express: false, orderType: "standard" } as never)).toBe(false);
+    expect(orderSpeed({} as never)).toBe("Standard");
+  });
+});

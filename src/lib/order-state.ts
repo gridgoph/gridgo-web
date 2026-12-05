@@ -110,6 +110,10 @@ export function presentOrderState(
       return { label: "Ready for rider pickup", tone: "success", icon: "circle-check" };
     }
   }
+  // The order's own payment, read for its current state only (a timeline
+  // entry keeps the words of its event).
+  const unpaid = unpaidAuthorization(state, order);
+  if (unpaid) return unpaid;
   if (order && balanceNotRequired(order)) {
     const upfront = UPFRONT_PAYMENT_STATES[state];
     if (upfront) return upfront;
@@ -192,6 +196,38 @@ export function presentTimelineActor(by: string | null | undefined): string {
   if (by === "user_admin") return "Super Admin";
   if (by.startsWith("user_")) return "Team";
   return by;
+}
+
+const RECEIPT_TO_CONFIRM: StatePresentation = {
+  label: "Payment needs confirming",
+  tone: "warning",
+  icon: "triangle-alert",
+};
+const CASH_DUE_AT_PICKUP: StatePresentation = {
+  label: "Cash due at pickup",
+  tone: "warning",
+  icon: "clock",
+};
+
+/**
+ * `payment_authorized` lets an Express shop start printing before the money
+ * is in: a QR receipt under the instant limit still waits for Operations, and
+ * cash at pickup is still owed (gridgo-api `express-accept-first.js`). Its
+ * usual words ("Paid in full", "Downpayment confirmed") would then claim a
+ * payment nobody has confirmed, so the first installment decides.
+ */
+function unpaidAuthorization(
+  state: string,
+  order?: PaymentSplitSource,
+): StatePresentation | null {
+  if (state !== "payment_authorized" || !order || typeof order !== "object") return null;
+  const current = order as Partial<Pick<Order, "state" | "paymentStatus">>;
+  if (current.state !== undefined && current.state !== state) return null;
+  const first = paymentOf(order, "downpayment");
+  if (first?.status === "pending_confirmation") return RECEIPT_TO_CONFIRM;
+  if (paymentIsSettled(first)) return null;
+  if (current.paymentStatus === "cash_due" || first?.method === "cash") return CASH_DUE_AT_PICKUP;
+  return null;
 }
 
 /** The payment states in the words of an order paid in full up front. */
