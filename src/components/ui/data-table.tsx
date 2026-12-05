@@ -89,6 +89,8 @@ export type DataTableColumn<T> = {
   id: string;
   /** Header label for desktop table, and field label on the mobile card. */
   header: string;
+  /** Full accessible label when the visible heading is abbreviated. */
+  headerLabel?: string;
   /** Cell content. */
   cell: (row: T) => React.ReactNode;
   /**
@@ -549,6 +551,7 @@ type Props<T> = {
   getRowId: (row: T) => string;
   /** Trailing actions. Pinned on desktop so scrolling wide rows never hides them. */
   rowActions?: (row: T) => React.ReactNode;
+  renderMobileCard?: (row: T) => React.ReactNode;
   /**
    * Desktop row actions are icon-only unless this is `labeled`. Phone cards
    * always show the verb. Opt in on the screens that need the words visible.
@@ -601,6 +604,7 @@ export function DataTable<T>({
   data,
   getRowId,
   rowActions,
+  renderMobileCard,
   rowActionsDensity = "icon",
   empty,
   className,
@@ -685,7 +689,7 @@ export function DataTable<T>({
   if (!loading && !data.length && empty) return <>{empty}</>;
 
   const showToolbar = Boolean(
-    toolbar || filterPlaceholder || facets?.length || table.getAllColumns().length >= 4,
+    toolbar || filterPlaceholder || facets?.length || table.getAllColumns().filter((column) => column.getCanHide()).length >= 4,
   );
 
   function clearFilters() {
@@ -769,6 +773,13 @@ export function DataTable<T>({
             </li>
           ) : (
             rows.map((row) => {
+              if (renderMobileCard) {
+                return (
+                  <li key={row.id} className="border-outline-subtle border-b p-3 last:border-b-0">
+                    {renderMobileCard(row.original)}
+                  </li>
+                );
+              }
               const cells = row.getVisibleCells();
               const primaryCell =
                 cells.find(
@@ -853,6 +864,8 @@ export function DataTable<T>({
                     return (
                       <TableHead
                         key={header.id}
+                        title={meta.gridgo.headerLabel}
+                        aria-label={meta.gridgo.headerLabel}
                         className={cn("text-caption text-text-secondary", meta.gridgo.className)}
                         aria-sort={
                           !header.column.getCanSort()

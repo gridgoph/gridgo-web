@@ -40,6 +40,8 @@ import {
 } from "@/components/settings/RiderDeliveryShare";
 import { CheckoutPayment, checkoutPaymentLabel } from "@/components/settings/CheckoutPayment";
 import { DeliveryZones, DeliveryZonesSkeleton } from "@/components/settings/DeliveryZones";
+import { SupplierOnboardingSettings } from "./SupplierOnboardingSettings";
+import { WaitingShops } from "./WaitingShops";
 import { CashSettings } from "@/components/settings/CashSettings";
 import { HandoverCodeSettings } from "@/components/settings/HandoverCodeSettings";
 import { ShopMoveCover } from "@/components/settings/ShopMoveCover";
@@ -648,7 +650,22 @@ export function OperationalSettings() {
         in a release.
       </p>
 
-      {/* First: every clock on the platform counts against this week. */}
+      {settings.supplierOnboarding && (
+        <>
+          <SupplierOnboardingSettings
+            settings={settings}
+            disabled={busy || refreshError !== null}
+            onSaved={(next) => {
+              settingsRef.current = next;
+              setSettings(next);
+            }}
+            onReload={() => load(true)}
+          />
+          <WaitingShops canApprove />
+        </>
+      )}
+
+      {/* Every clock on the platform counts against this week. */}
       <OperatingHoursSettings
         settings={settings}
         canEdit

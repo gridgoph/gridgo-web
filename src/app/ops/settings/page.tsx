@@ -1,3 +1,4 @@
+import { WaitingShops } from "@/components/settings/WaitingShops";
 import { SuperAdminOnly } from "@/components/shell/SuperAdminOnly";
 import { ArtworkGuidanceView } from "@/components/settings/ArtworkGuidanceView";
 import { ReceiptScanSetting } from "@/components/settings/ReceiptScanSetting";
@@ -11,6 +12,7 @@ export default function OpsSettingsPage() {
         adminHref="/admin/settings"
         adminLabel="Open settings as Super Admin"
       />
+      <WaitingShops canApprove={false} />
       <ServiceFeeView />
       <ReceiptScanSetting canEdit={false} />
       <ArtworkGuidanceView />

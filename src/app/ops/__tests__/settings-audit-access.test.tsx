@@ -7,6 +7,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RoleMembership } from "@/lib/api/types";
+import { TestOperationsProvider } from "@/lib/auth/test-operations";
 import { guidanceSettings, guidanceTaxonomy } from "@/test/artwork-guidance";
 
 const auth = vi.hoisted(() => ({ memberships: [] as RoleMembership[] }));
@@ -22,6 +23,7 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
   getSettings,
   getTaxonomy,
+  listWaitingShops: async () => [],
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -38,7 +40,12 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("@/components/listing-reviews/ListingReviewsDesk", () => ({
+  ListingReviewsDesk: () => <h1>Listing reviews</h1>,
+}));
+
 import OpsAuditPage from "@/app/ops/audit/page";
+import OpsListingReviewsPage from "@/app/ops/listing-reviews/page";
 import OpsSettingsPage from "@/app/ops/settings/page";
 
 const OPS_ONLY = [{ role: "ops_admin" }] as RoleMembership[];
@@ -69,6 +76,22 @@ afterEach(() => {
 });
 
 describe("Operations settings and audit routes", () => {
+  it("links regular Operations to waiting shops and keeps Test Operations on its review desk", () => {
+    const { rerender } = render(<OpsListingReviewsPage />);
+    const link = { name: "Shops waiting for approval" };
+    expect(screen.getByRole("link", link)).toHaveAttribute(
+      "href",
+      "/ops/settings#shops-waiting-for-approval",
+    );
+    rerender(
+      <TestOperationsProvider value>
+        <OpsListingReviewsPage />
+      </TestOperationsProvider>,
+    );
+    expect(screen.queryByRole("link", link)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Listing reviews" })).toBeVisible();
+  });
+
   it("shows Super Admin only on settings, with no form, and says who to ask", () => {
     auth.memberships = OPS_ONLY;
     getSettings.mockResolvedValue(SETTINGS);
@@ -79,6 +102,17 @@ describe("Operations settings and audit routes", () => {
     expect(screen.queryByRole("form")).toBeNull();
     expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
     expect(screen.queryByLabelText(/delivery/i)).toBeNull();
+  });
+
+  it("shows the waiting list without approval controls or onboarding switches, including for a dual member", async () => {
+    auth.memberships = BOTH;
+    getSettings.mockResolvedValue(SETTINGS);
+    render(<OpsSettingsPage />);
+    const queue = await screen.findByRole("region", { name: "Shops waiting for approval" });
+    expect(await within(queue).findByText("No shops waiting for approval.")).toBeVisible();
+    expect(within(queue).queryByRole("checkbox")).toBeNull();
+    expect(within(queue).queryByRole("button", { name: /approve/i })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Supplier onboarding" })).toBeNull();
   });
 
   it("lets Operations read the service fee brackets, with nothing to change", async () => {
