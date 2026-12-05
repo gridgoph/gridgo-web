@@ -194,7 +194,8 @@ it.each([false, true])(
     render(<WaitingShops canApprove />);
     const table = within(await screen.findByRole("table"));
     if (bulk) {
-      for (const name of ["Select Alpha", "Select Beta"]) fireEvent.click(table.getByRole("checkbox", { name }));
+      for (const name of ["Select Alpha", "Select Beta"])
+        fireEvent.click(table.getByRole("checkbox", { name }));
       fireEvent.click(screen.getByRole("button", { name: "Approve selected (2)" }));
     } else
       fireEvent.click(
@@ -227,3 +228,14 @@ it.each([false, true])(
     await waitFor(() => expect(api.listWaitingShops).toHaveBeenCalledTimes(2));
   },
 );
+
+it.each([
+  ["service_not_live", "Open service lines", "/admin/verification?tab=services"],
+  ["item_inactive", "Open supplier products", "/admin/supplier-products?shop=Alpha"],
+])("links a blocked shop to the matching review for %s", async (code, label, href) => {
+  api.listWaitingShops.mockResolvedValue([shop("Alpha", code)]);
+  render(<WaitingShops canApprove />);
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByRole("button", { name: "Approve shop and listings" })).toBeDisabled();
+  expect(table.getByRole("link", { name: label })).toHaveAttribute("href", href);
+});

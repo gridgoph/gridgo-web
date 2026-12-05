@@ -31,6 +31,8 @@ const reasons: Record<string, string> = {
   invalid_approval_transition: "Shop verification needs review",
   listing_incomplete: "Listing incomplete",
   manual_listing_review_required: "Listings need manual review",
+  service_not_live: "The owning service line needs review or restoration.",
+  item_inactive: "The listing is hidden or taken down.",
   waiting_shop_stale: "The shop changed. Review it again.",
   waiting_shop_not_found: "This shop is no longer waiting.",
   photo_review_required: "Check every photo before approving.",
@@ -57,25 +59,39 @@ const settingsColumns: DataTableColumn<WaitingShop>[] = [
 function blocker(row: WaitingShop, canApprove: boolean) {
   const code = row.blockingReason;
   if (!code) return null;
-  let href: string | null = null;
-  if (code === "listing_incomplete" || code === "manual_listing_review_required")
-    href = canApprove ? "/admin/listing-reviews" : "/ops/listing-reviews";
-  if (
-    canApprove &&
-    (code === "supplier_profile_incomplete" || code === "invalid_approval_transition")
-  )
-    href = "/admin/verification";
+  const listingReviews: [string, string] = [
+    canApprove ? "/admin/listing-reviews" : "/ops/listing-reviews",
+    "Open Listing reviews",
+  ];
+  const verification: [string, string] | undefined = canApprove
+    ? ["/admin/verification", "Open Shop verification"]
+    : undefined;
+  const links: Record<string, [string, string] | undefined> = {
+    listing_incomplete: listingReviews,
+    manual_listing_review_required: listingReviews,
+    supplier_profile_incomplete: verification,
+    invalid_approval_transition: verification,
+    service_not_live: [
+      canApprove ? "/admin/verification?tab=services" : "/ops/service-lines",
+      "Open service lines",
+    ],
+    item_inactive: canApprove
+      ? [
+          `/admin/supplier-products?shop=${encodeURIComponent(row.shopId)}`,
+          "Open supplier products",
+        ]
+      : undefined,
+  };
+  const destination = links[code];
   return (
     <span className="text-caption text-text-secondary block whitespace-normal">
       {reasons[code] || "Approval needs review"}
-      {href && (
+      {destination && (
         <>
           {" "}
           ·{" "}
-          <Link href={href} className="underline">
-            {href.endsWith("verification")
-              ? "Open Shop verification"
-              : "Open Listing reviews"}
+          <Link href={destination[0]} className="underline">
+            {destination[1]}
           </Link>
         </>
       )}

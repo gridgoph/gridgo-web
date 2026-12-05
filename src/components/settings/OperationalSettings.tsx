@@ -650,16 +650,20 @@ export function OperationalSettings() {
         in a release.
       </p>
 
-      <SupplierOnboardingSettings
-        settings={settings}
-        disabled={busy || refreshError !== null}
-        onSaved={(next) => {
-          settingsRef.current = next;
-          setSettings(next);
-        }}
-        onReload={() => load(true)}
-      />
-      <WaitingShops canApprove />
+      {settings.supplierOnboarding && (
+        <>
+          <SupplierOnboardingSettings
+            settings={settings}
+            disabled={busy || refreshError !== null}
+            onSaved={(next) => {
+              settingsRef.current = next;
+              setSettings(next);
+            }}
+            onReload={() => load(true)}
+          />
+          <WaitingShops canApprove />
+        </>
+      )}
 
       {/* Every clock on the platform counts against this week. */}
       <OperatingHoursSettings

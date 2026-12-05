@@ -185,6 +185,9 @@ export function SupplierOnboardingSettings({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-caption text-text-secondary">
+                    {draft[key] !== undefined && draft[key] !== stored[key]
+                      ? "In force: "
+                      : ""}
                     {valueLabel(stored[key])}
                   </span>
                   <Switch
