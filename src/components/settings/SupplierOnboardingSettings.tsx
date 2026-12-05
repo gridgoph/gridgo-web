@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,7 +32,7 @@ const switches = [
 ] as const;
 
 function valueLabel(value: unknown) {
-  if (typeof value !== "boolean") return "Not recorded";
+  if (typeof value !== "boolean") return "value not recorded";
   return value ? "On" : "Off";
 }
 
@@ -64,23 +67,31 @@ function SwitchHistory({ version }: { version: number }) {
     <div className="mt-4 border-t border-outline pt-3">
       <h3 className="text-body font-medium">Last 10 changes</h3>
       {error ? (
-        <div role="alert">
-          {error}{" "}
-          <Button variant="ghost" onClick={load}>
-            Retry
-          </Button>
-        </div>
+        <ErrorState
+          title="Could not load switch history"
+          body={error}
+          action={
+            <Button variant="secondary" onClick={load}>
+              Retry
+            </Button>
+          }
+        />
       ) : !rows ? (
         <p className="text-caption text-text-muted">Loading changes…</p>
       ) : !rows.length ? (
-        <p className="text-caption text-text-muted">No switch changes recorded yet.</p>
+        <EmptyState
+          title="No switch changes recorded yet."
+          body="Saved changes to these two switches appear here with their reasons."
+        />
       ) : (
         <ol className="divide-y divide-outline">
           {rows.map((row) => (
             <li key={row.id} className="space-y-1 py-2 text-body">
               <p className="text-caption text-text-secondary">
-                {row.actorName || row.actorId || "Unknown"} ·{" "}
-                <time dateTime={row.at}>{formatDateTime(row.at)}</time>
+                {row.actorRole === "system"
+                  ? "System (direct database change)"
+                  : row.actorName || row.actorId || "Unknown"}{" "}
+                · <time dateTime={row.at}>{formatDateTime(row.at)}</time>
               </p>
               {switches.map(({ key, label }) => {
                 const before = snapshotValue(row.before, key),
@@ -88,7 +99,10 @@ function SwitchHistory({ version }: { version: number }) {
                 if (before === after && typeof before === "boolean") return null;
                 return (
                   <p key={key}>
-                    {label} · {valueLabel(before)} → {valueLabel(after)}
+                    {label} ·{" "}
+                    {typeof before !== "boolean" && typeof after !== "boolean"
+                      ? "value not recorded"
+                      : `${valueLabel(before)} → ${valueLabel(after)}`}
                   </p>
                 );
               })}
@@ -138,6 +152,59 @@ export function SupplierOnboardingSettings({
   const dirty = switches.some(
     ({ key }) => draft[key] !== undefined && draft[key] !== stored?.[key],
   );
+  useEffect(() => {
+    if (!dirty) return;
+    const warning = "Leave without saving the supplier onboarding changes?";
+    function unloading(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    function followLink(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>("a[href]")
+          : null;
+      if (
+        !link ||
+        link.hasAttribute("download") ||
+        (link.target && link.target !== "_self") ||
+        link.origin !== location.origin
+      )
+        return;
+      if (link.pathname === location.pathname && link.search === location.search) return;
+      if (!window.confirm(warning)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    function traverse(event: Event) {
+      if (
+        event.cancelable &&
+        "navigationType" in event &&
+        event.navigationType === "traverse" &&
+        !window.confirm(warning)
+      )
+        event.preventDefault();
+    }
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    window.addEventListener("beforeunload", unloading);
+    document.addEventListener("click", followLink, true);
+    navigation?.addEventListener("navigate", traverse);
+    return () => {
+      window.removeEventListener("beforeunload", unloading);
+      document.removeEventListener("click", followLink, true);
+      navigation?.removeEventListener("navigate", traverse);
+    };
+  }, [dirty]);
   const locked = disabled || busy;
   async function save() {
     if (
@@ -199,12 +266,18 @@ export function SupplierOnboardingSettings({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-caption text-text-secondary">
-                    {draft[key] !== undefined && draft[key] !== stored[key]
-                      ? "In force: "
-                      : ""}
-                    {valueLabel(stored[key])}
-                  </span>
+                  <div className="grid max-w-32 gap-1 text-caption text-text-secondary">
+                    <span>In force: {valueLabel(stored[key])}</span>
+                    {draft[key] !== undefined && draft[key] !== stored[key] && (
+                      <span
+                        role="status"
+                        className="flex items-start gap-1 font-medium text-warning"
+                      >
+                        <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                        Not saved: will turn {valueLabel(draft[key])}
+                      </span>
+                    )}
+                  </div>
                   <Switch
                     id={key}
                     aria-describedby={key + "-help"}
@@ -224,10 +297,6 @@ export function SupplierOnboardingSettings({
               </div>
             ))}
           </div>
-          <p className="text-body text-text-secondary">
-            New shops show on the Express map automatically only when both are on, from
-            the moment they finish onboarding.
-          </p>
           {dirty && (
             <div className="mt-3 grid max-w-prose gap-2">
               <label className="text-body font-medium" htmlFor="onboarding-reason">
@@ -250,6 +319,10 @@ export function SupplierOnboardingSettings({
               </Button>
             </div>
           )}
+          <p className="text-body text-text-secondary">
+            New shops show on the Express map automatically only when both are on, from
+            the moment they finish onboarding.
+          </p>
         </>
       ) : (
         <p>Supplier onboarding settings are unavailable.</p>

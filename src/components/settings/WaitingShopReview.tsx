@@ -72,7 +72,7 @@ export function WaitingShopReview({
   const [documents, setDocuments] = useState<ReviewEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [checked, setChecked] = useState(new Set<string>());
-  const hasListings = shops.some((shop) => shop.standardListingsWaiting > 0);
+  const hasPhotos = documents?.some(({ listing }) => listing.photos.length > 0);
   useEffect(() => {
     let active = true;
     pendingDocuments(shops).then(
@@ -87,7 +87,7 @@ export function WaitingShopReview({
       active = false;
     };
   }, [shops]);
-  const ready = documents !== null && (!hasListings || photoRuleComplete(checked));
+  const ready = documents !== null && (!hasPhotos || photoRuleComplete(checked));
   const label = bulk ? "Approve selected" : "Approve shop and listings";
   return (
     <Dialog
@@ -96,40 +96,43 @@ export function WaitingShopReview({
         if (!open && !busy) onCancel();
       }}
     >
-      <DialogContent className="max-h-[85dvh] overflow-y-auto" showCloseButton={!busy}>
+      <DialogContent
+        className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl"
+        showCloseButton={!busy}
+      >
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
             Review the shop and its pending standard document listings before approving.
           </DialogDescription>
         </DialogHeader>
-        {shops.map((shop) => (
-          <div key={shop.shopId} className="space-y-2 border-t border-outline pt-2">
-            <h3 className="text-body font-medium">{shop.shopName || "Unnamed shop"}</h3>
-            <p className="text-caption text-text-secondary">
-              Standard listings waiting · {shop.standardListingsWaiting}
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+          {shops.map((shop) => (
+            <div key={shop.shopId} className="space-y-2 border-t border-outline pt-2">
+              <h3 className="text-body font-medium">{shop.shopName || "Unnamed shop"}</h3>
+              <p className="text-caption text-text-secondary">
+                Standard listings waiting · {shop.standardListingsWaiting}
+              </p>
+              {documents
+                ?.filter(({ listing }) => listing.supplierId === shop.shopId)
+                .map(({ listing, stockPhoto }) => (
+                  <div key={listing.id}>
+                    <p className="text-body">{listing.name}</p>
+                    <PhotoBench listing={listing} stockPhoto={stockPhoto ?? null} />
+                  </div>
+                ))}
+            </div>
+          ))}
+          {failed ? (
+            <p role="alert">
+              Could not read all the listings. Close this review and try again.
             </p>
-            {documents
-              ?.filter(({ listing }) => listing.supplierId === shop.shopId)
-              .map(({ listing, stockPhoto }) => (
-                <div key={listing.id}>
-                  <p className="text-body">{listing.name}</p>
-                  <PhotoBench listing={listing} stockPhoto={stockPhoto ?? null} />
-                </div>
-              ))}
-          </div>
-        ))}
-        {failed ? (
-          <p role="alert">
-            Could not read all the listings. Close this review and try again.
-          </p>
-        ) : !documents ? (
-          <p role="status">Loading listings…</p>
-        ) : (
-          hasListings && (
+          ) : !documents ? (
+            <p role="status">Loading listings…</p>
+          ) : hasPhotos ? (
             <fieldset disabled={busy} className="space-y-1">
               <legend className="text-body font-medium">
-                Check every standard listing’s photos for
+                Check the available sample photos for
               </legend>
               {PHOTO_RULE_CHECKS.map((check) => (
                 <label key={check.id} className="flex min-h-11 items-center gap-3">
@@ -148,9 +151,15 @@ export function WaitingShopReview({
                 </label>
               ))}
             </fieldset>
-          )
-        )}
-        <DialogFooter>
+          ) : (
+            documents.length > 0 && (
+              <p className="text-body text-text-secondary">
+                These listings have no sample photos to check.
+              </p>
+            )
+          )}
+        </div>
+        <DialogFooter className="shrink-0">
           <Button variant="secondary" disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
@@ -163,7 +172,12 @@ export function WaitingShopReview({
                     shopId,
                     reviewVersion,
                     expectedStandardListings: pendingStandardListings,
-                    photosUnbranded: true,
+                    photosUnbranded:
+                      photoRuleComplete(checked) &&
+                      documents?.some(
+                        ({ listing }) =>
+                          listing.supplierId === shopId && listing.photos.length > 0,
+                      ) === true,
                   })),
                 );
             }}

@@ -71,6 +71,7 @@ beforeEach(() => {
       {
         id: "item-" + id,
         name: "Standard A4 for " + id,
+        photos: id === "Alpha" ? [{ fileId: "photo", downloadUrl: "/sample.jpg" }] : [],
         version: 3,
         subcategoryCode: "document_printing",
         supplierId: id,
@@ -107,6 +108,35 @@ it("reads the current switches, requires a trimmed reason and saves both boolean
     supplierOnboarding: { autoApproveDocuments: true, unverifiedShopsEnabled: true },
   });
 });
+it("marks the draft and warns on leaving until the switch is reverted", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  try {
+    render(
+      <>
+        <SupplierOnboardingSettings {...props} />
+        <a href="/elsewhere">Leave settings</a>
+      </>,
+    );
+    await screen.findByText("No switch changes recorded yet.");
+    const prices = screen.getAllByRole("switch")[0];
+    fireEvent.click(prices);
+    expect(screen.getByText("Not saved: will turn On")).toBeVisible();
+    expect(screen.getByText("In force: Off")).toBeVisible();
+    expect(fireEvent.click(screen.getByText("Leave settings"))).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(
+      false,
+    );
+    fireEvent.click(prices);
+    expect(screen.queryByText("Not saved: will turn On")).toBeNull();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(
+      true,
+    );
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
 it("reloads after a stale version, retains the reason and preserves the other administrator's change", async () => {
   api.updateSettings
     .mockRejectedValueOnce(new ApiError(409, { error: "settings_version_conflict" }))
@@ -199,7 +229,7 @@ it("shows the filtered ten-entry history and keeps redacted values unknown", asy
     audit: [
       {
         id: "event",
-        actorName: "Tala",
+        actorRole: "system",
         at: "2026-10-10T03:00:00Z",
         reason: "Open orders",
         before: { supplierOnboarding: { unverifiedShopsEnabled: false } },
@@ -209,8 +239,8 @@ it("shows the filtered ten-entry history and keeps redacted values unknown", asy
   });
   render(<SupplierOnboardingSettings {...props} />);
   expect(await screen.findByText("Open orders")).toBeVisible();
-  expect(screen.getByText(/Tala/)).toBeVisible();
-  expect(screen.getByText(/Not recorded → Not recorded/)).toBeVisible();
+  expect(screen.getByText(/System \(direct database change\)/)).toBeVisible();
+  expect(screen.getByText(/value not recorded$/)).toBeVisible();
   expect(screen.getByText(/Off → On/)).toBeVisible();
   expect(api.listAuditPage).toHaveBeenCalledWith({
     settingsSection: "supplierOnboarding",
@@ -284,9 +314,38 @@ it("approves an empty standard listing set without fetching unrelated photos and
     shopId: row.shopId,
     reviewVersion: row.reviewVersion,
     expectedStandardListings: [],
-    photosUnbranded: true,
+    photosUnbranded: false,
   });
   expect(api.listCatalogReviews).not.toHaveBeenCalled();
+});
+
+it("explains a photo-free review without requesting a photo attestation", async () => {
+  api.listWaitingShops.mockResolvedValue([shop("Beta")]);
+  api.approveWaitingShop.mockResolvedValue({
+    shopId: "Beta",
+    outcome: "approved",
+    approvedListingIds: ["item-Beta"],
+  });
+  render(<WaitingShops canApprove />);
+  const table = within(await screen.findByRole("table"));
+  fireEvent.click(table.getByRole("button", { name: "Approve shop and listings" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(
+    await dialog.findByText("These listings have no sample photos to check."),
+  ).toBeVisible();
+  expect(dialog.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(dialog.getByRole("button", { name: "Approve shop and listings" }));
+  await screen.findByText("Beta · Approved · 1 listing approved");
+  expect(api.approveWaitingShop.mock.calls[0][0].photosUnbranded).toBe(false);
+});
+
+it("explains the queue scope when empty and offers retry after a failed read", async () => {
+  api.listWaitingShops.mockRejectedValueOnce(new Error()).mockResolvedValue([]);
+  render(<WaitingShops canApprove />);
+  const error = within(await screen.findByRole("alert"));
+  fireEvent.click(error.getByRole("button", { name: "Retry" }));
+  await screen.findByText(/approved shops missing the setup/);
+  expect(screen.queryByRole("button", { name: "Approve selected" })).toBeNull();
 });
 
 it("keeps Operations read-only and never reads the settings history", async () => {
@@ -353,7 +412,7 @@ it.each([false, true])(
       shopId: id,
       reviewVersion: id + "-v1",
       expectedStandardListings: [{ id: "item-" + id, version: 3 }],
-      photosUnbranded: true,
+      photosUnbranded: id === "Alpha",
     });
     if (bulk) {
       expect(api.approveSelectedWaitingShops).toHaveBeenCalledExactlyOnceWith([

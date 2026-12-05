@@ -2672,7 +2672,7 @@ export type WaitingShopDecision = {
   shopId: string;
   reviewVersion: string;
   expectedStandardListings?: StandardListingVersion[];
-  photosUnbranded: true;
+  photosUnbranded: boolean;
 };
 
 export type WaitingShopApproval = {
