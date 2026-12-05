@@ -14,15 +14,24 @@ import type { Order } from "@/lib/api/types";
 
 export const EXPRESS_LABEL = "Express";
 
-/** Orders placed before Express carry no field; that reads as not Express. */
-export function isExpressOrder(order: Pick<Order, "express"> | null | undefined): boolean {
-  return order?.express === true;
+/**
+ * An Express order: the promised-deadline tag (`express: true`), or an Express
+ * document order (`orderType: "express"`, gridgo-api `EXPRESS_API.md`), which
+ * checkout sets independently and which can carry `express: false`. Orders
+ * placed before Express carry neither field; that reads as not Express.
+ */
+export function isExpressOrder(
+  order: (Pick<Order, "express"> & Partial<Pick<Order, "orderType">>) | null | undefined,
+): boolean {
+  return order?.express === true || order?.orderType === "express";
 }
 
 /** The Orders queue's Speed filter: one value per order, matching the facet. */
 export type OrderSpeed = "Express" | "Standard";
 
-export function orderSpeed(order: Pick<Order, "express">): OrderSpeed {
+export function orderSpeed(
+  order: Pick<Order, "express"> & Partial<Pick<Order, "orderType">>,
+): OrderSpeed {
   return isExpressOrder(order) ? "Express" : "Standard";
 }
 

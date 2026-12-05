@@ -124,6 +124,25 @@ describe("OrderAuditPanel", () => {
     expect(screen.getByTestId("summary")).toHaveTextContent("No corrections or deletions recorded");
   });
 
+  it("says history is not available to a test operations login, with no retry (gridgo-web#400)", async () => {
+    const user = userEvent.setup();
+    api.listOrderAudit.mockRejectedValue(
+      new ApiError(403, { error: "test_operations_forbidden" }),
+    );
+    render(<Harness tree="ops" />);
+    await user.click(screen.getByRole("button", { name: "Open row" }));
+
+    expect(
+      await screen.findByText(
+        "History not available for test operations. The rest of the order is unaffected.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("summary")).toHaveTextContent(/^History not available$/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only Super Admin/)).not.toBeInTheDocument();
+  });
+
   it("downloads this order's entries only", async () => {
     const user = userEvent.setup();
     api.downloadAuditCsv.mockResolvedValue(new Blob(["id\r\n"]));

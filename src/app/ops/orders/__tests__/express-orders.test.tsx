@@ -66,3 +66,56 @@ it("filters the queue to Express orders", async () => {
   expect(within(table).queryByText("Calling cards")).not.toBeInTheDocument();
   expect(within(table).queryByText("Old flyers")).not.toBeInTheDocument();
 });
+
+it("lists an Express receipt the shop is already printing under Payment (gridgo-web#401)", async () => {
+  // The wire shape production sends: an Express document order
+  // (`orderType: "express"`) with the compatibility flag false, and its QR
+  // receipt under the instant limit still waiting on `payments.initial` while
+  // the shop prints (`payment_authorized`).
+  const receipt = {
+    amountMinor: 14650,
+    method: "qr_manual",
+    status: "pending_confirmation",
+    reference: "SAMPLE-REF-1",
+    submittedAt: "2026-12-05T18:10:00Z",
+    confirmedAt: null,
+    confirmedBy: null,
+    confirmationSource: null,
+  };
+  listOrders.mockResolvedValue([
+    groupOrder({
+      id: "ord_express_printing",
+      title: "Same-day handouts",
+      basketId: null,
+      express: false,
+      orderType: "express",
+      state: "payment_authorized",
+      payments: { initial: receipt } as never,
+    }),
+    groupOrder({ id: "ord_plain", title: "Calling cards", basketId: null }),
+  ]);
+  render(<OpsOrdersPage />);
+
+  const table = within(await screen.findByRole("table", { name: "Orders at Payment" }));
+  const row = table.getByText("Same-day handouts").closest("tr")!;
+  expect(within(row).getByText("Express")).toBeInTheDocument();
+  expect(within(row).queryByText("Standard")).not.toBeInTheDocument();
+  // Never "Paid in full" while the receipt waits.
+  expect(within(row).getByText("Payment needs confirming")).toBeInTheDocument();
+  expect(within(row).queryByText("Paid in full")).not.toBeInTheDocument();
+  expect(within(row).getByText("Confirm payment")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Open" })).toHaveAttribute(
+    "href",
+    "/ops/orders/ord_express_printing",
+  );
+  expect(table.getByText("Calling cards")).toBeInTheDocument();
+
+  // The Speed filter keeps it under Express.
+  const filter = screen
+    .getAllByRole("button", { name: /^Speed/ })
+    .find((button) => button.hasAttribute("aria-haspopup"))!;
+  fireEvent.click(filter);
+  fireEvent.click(await screen.findByRole("button", { name: /^Express\s*1$/ }));
+  expect(table.getByText("Same-day handouts")).toBeInTheDocument();
+  expect(table.queryByText("Calling cards")).not.toBeInTheDocument();
+});

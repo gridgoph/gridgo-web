@@ -182,6 +182,36 @@ describe("reading the split from the order", () => {
     expect(presentOrderState("downpayment_review").label).toBe("Downpayment needs confirming");
   });
 
+  it("never reads an Express job printing on an unconfirmed payment as paid (gridgo-web#402 review)", () => {
+    const printing = (initial: PaymentRecord, extra: Partial<Order> = {}) =>
+      base({
+        state: "payment_authorized",
+        downpaymentPercent: 100,
+        balanceMinor: 0,
+        payments: { initial } as unknown as OrderPayments,
+        ...extra,
+      });
+    // A QR receipt under the instant limit: printing starts, Operations still confirms.
+    const pending = printing(record({ status: "pending_confirmation", amountMinor: 14650 }));
+    expect(presentOrderState("payment_authorized", pending)).toMatchObject({
+      label: "Payment needs confirming",
+      tone: "warning",
+    });
+    // Confirmed, it is paid in full.
+    const confirmed = printing(record({ status: "confirmed", amountMinor: 14650 }));
+    expect(presentOrderState("payment_authorized", confirmed).label).toBe("Paid in full");
+    // Cash at pickup is still owed.
+    const cash = printing(record({ status: "not_submitted", amountMinor: 690, method: "cash" }), {
+      paymentStatus: "cash_due",
+    });
+    expect(presentOrderState("payment_authorized", cash).label).toBe("Cash due at pickup");
+    // A timeline entry for an earlier authorization keeps its event's words.
+    const later = { ...confirmed, state: "production" } as Order;
+    expect(presentOrderState("payment_authorized", { ...later, payments: pending.payments }).label).toBe(
+      "Paid in full",
+    );
+  });
+
   it("names a not_required installment calmly rather than as unknown", () => {
     expect(presentPaymentStatus("not_required").label).toBe("Nothing to pay");
     // Anything else the API adds later still reads as a payment, not an error.
