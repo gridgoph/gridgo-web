@@ -121,6 +121,10 @@ import type {
   TaxonomyMaterial,
   TaxonomySubcategory,
   UpdateSettingsInput,
+  WaitingShop,
+  WaitingShopDecision,
+  WaitingShopApproval,
+  WaitingShopResult,
   ServiceFeePreview,
   ServiceFeePreviewInput,
   UpdateSupplierServiceInput,
@@ -1353,6 +1357,27 @@ export async function updateSettings(
       body: JSON.stringify(input),
     }),
   );
+}
+
+const waitingShopsPath = "/ops/supplier-onboarding/waiting-shops";
+
+export async function listWaitingShops(): Promise<WaitingShop[]> {
+  return (await request<{ shops: WaitingShop[] }>(waitingShopsPath)).shops;
+}
+
+export function approveWaitingShop({ shopId, ...decision }: WaitingShopDecision) {
+  return request<WaitingShopApproval>(`${waitingShopsPath}/${encodeURIComponent(shopId)}/approve`, {
+    method: "POST",
+    body: JSON.stringify(decision),
+  });
+}
+
+export async function approveSelectedWaitingShops(shops: WaitingShopDecision[]) {
+  const { results } = await request<{ results: WaitingShopResult[] }>(`${waitingShopsPath}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ shops }),
+  });
+  return results;
 }
 
 /**
@@ -3007,6 +3032,7 @@ export async function listAudit(filters?: {
 
 /** Search, filters and paging the permanent log accepts (AUDIT_API.md). */
 export type AuditPageQuery = {
+  settingsSection?: "supplierOnboarding";
   q?: string;
   person?: string;
   actorId?: string;

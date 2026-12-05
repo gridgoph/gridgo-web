@@ -2642,7 +2642,54 @@ export type CashSettings = {
   noShowWaitSeconds: number;
 };
 
+export type SupplierOnboardingSwitches = {
+  autoApproveDocuments: boolean;
+  unverifiedShopsEnabled: boolean;
+};
+
+export type StandardListingVersion = { id: string; version: number };
+
+export type WaitingShop = {
+  shopId: string;
+  shopName: string | null;
+  signupAt: string;
+  finishedAt: string | null;
+  area: string | null;
+  approvalStatus: string;
+  listingsWaiting: number;
+  standardListingsWaiting: number;
+  pendingStandardListings: StandardListingVersion[];
+  listingsNeedingRevision: number;
+  documentPricesSet: boolean;
+  printLayoutsSet: boolean;
+  mapPinSet: boolean;
+  blockingReason: string | null;
+  blockingReasonText?: string | null;
+  reviewVersion: string;
+};
+
+export type WaitingShopDecision = {
+  shopId: string;
+  reviewVersion: string;
+  expectedStandardListings?: StandardListingVersion[];
+  photosUnbranded: boolean;
+};
+
+export type WaitingShopApproval = {
+  shopId: string;
+  outcome: "approved" | "already_approved";
+  approvedListingIds: string[];
+};
+
+export type WaitingShopResult = WaitingShopApproval | {
+  shopId: string;
+  status: number;
+  error: string;
+  blockingReasonText?: string | null;
+};
+
 export type PlatformSettings = {
+  supplierOnboarding?: SupplierOnboardingSwitches;
   /**
    * The settings row's version, quoted back as `expectedVersion` on every
    * save so a stale screen cannot overwrite a newer change.
@@ -2881,6 +2928,7 @@ export type PlatformSettings = {
 };
 
 export type UpdateSettingsInput = {
+  supplierOnboarding?: SupplierOnboardingSwitches;
   issueWindowHours?: number;
   serviceFeeRateBps?: number;
   serviceFeeVisibleToClient?: boolean;

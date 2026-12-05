@@ -33,6 +33,7 @@ import {
   printerCapLine,
   productionTimeLine,
   type Listing,
+  type SamplePhoto,
 } from "@/lib/listings";
 import { readyInLine } from "@/lib/production-time";
 import { expressFactLine } from "@/lib/express";
@@ -307,7 +308,11 @@ export function ListingReviewPanel({
 }
 
 /** Every sample, large, on a neutral plate; the cover is the first. */
-function PhotoBench({ listing, stockPhoto }: { listing: Listing; stockPhoto: string | null }) {
+export function PhotoBench({ listing, stockPhoto, onPreviewChange }: {
+  listing: Listing;
+  stockPhoto: string | null;
+  onPreviewChange?: (photo: SamplePhoto, loaded: boolean) => void;
+}) {
   if (!listing.photos.length && stockPhoto) {
     return (
       <figure className="m-0 flex max-w-xs flex-col gap-1">
@@ -342,6 +347,7 @@ function PhotoBench({ listing, stockPhoto }: { listing: Listing; stockPhoto: str
               >
                 <ListingImage
                   src={photo.downloadUrl}
+                  onPreviewChange={(loaded) => onPreviewChange?.(photo, loaded)}
                   alt={
                     photo.altText ||
                     `Sample photo ${index + 1} of ${listing.name || "this listing"}`

@@ -16,12 +16,14 @@ export function ListingImage({
   alt,
   className,
   compact = false,
+  onPreviewChange,
 }: {
   src: string | null | undefined;
   alt: string;
   className?: string;
   /** The queue's 48px thumbnail: words only, no icon. */
   compact?: boolean;
+  onPreviewChange?: (loaded: boolean) => void;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!src || failed === src) {
@@ -44,6 +46,15 @@ export function ListingImage({
   return (
     // Signed, short-lived file URLs: next/image would proxy and cache them.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className={className} onError={() => setFailed(src)} />
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onLoad={() => onPreviewChange?.(true)}
+      onError={() => {
+        setFailed(src);
+        onPreviewChange?.(false);
+      }}
+    />
   );
 }
