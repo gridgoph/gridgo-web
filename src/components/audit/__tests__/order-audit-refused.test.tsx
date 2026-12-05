@@ -25,10 +25,54 @@ vi.mock("@/lib/live/useLiveReload", () => ({
 
 import { orderAuditSummary, useOrderAudit } from "@/components/audit/OrderAuditPanel";
 import { ApiError } from "@/lib/api/client";
+import { TestOperationsProvider } from "@/lib/auth/test-operations";
 
-function Harness() {
+function Row() {
   const state = useOrderAudit("ord_1", true);
   return <p data-testid="summary">{orderAuditSummary(state, "ops")}</p>;
+}
+
+/** The open Audit row, under a test operations login or an ordinary one. */
+function Harness({ testOperations = true }: { testOperations?: boolean }) {
+  return (
+    <TestOperationsProvider value={testOperations}>
+      <Row />
+    </TestOperationsProvider>
+  );
+}
+
+const REFUSED = () => new ApiError(403, { error: "test_operations_forbidden" });
+const page = (count: number) => ({
+  audit: Array.from({ length: count }, (_, i) => ({
+    id: `aud_${i}`,
+    at: "2026-12-05T18:00:00.000Z",
+    actorId: "user_ops",
+    actorName: "Operations",
+    actorRole: "ops_admin",
+    action: "order.production_override",
+    entityType: "order",
+    entityId: "ord_1",
+    orderId: "ord_1",
+    before: null,
+    after: null,
+    detail: null,
+    reason: "Moved on",
+  })),
+  limit: 50,
+  offset: 0,
+  nextOffset: null,
+  legacy: false,
+});
+
+/** A read the test settles by hand. */
+function deferred() {
+  let resolve!: (value: unknown) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }
 
 /** What the live hook would do on an order event or a disconnected poll. */
@@ -54,6 +98,55 @@ it("does not read a refused history again on live events", async () => {
   await liveEvent();
   await liveEvent();
   expect(api.listOrderAudit).toHaveBeenCalledTimes(1);
+});
+
+it("drops a refresh queued while the first read was in flight once that read is refused", async () => {
+  const first = deferred();
+  api.listOrderAudit.mockReturnValueOnce(first.promise).mockRejectedValue(REFUSED());
+  render(<Harness />);
+  await vi.waitFor(() => expect(api.listOrderAudit).toHaveBeenCalledTimes(1));
+
+  // An order event arrives before the first answer: it is queued behind it.
+  let queued: unknown;
+  act(() => {
+    queued = live.handlers[live.handlers.length - 1]?.();
+  });
+  await act(async () => {
+    first.reject(REFUSED());
+    await queued;
+  });
+
+  expect(await screen.findByText("History not available")).toBeInTheDocument();
+  expect(api.listOrderAudit).toHaveBeenCalledTimes(1);
+});
+
+it("reads an open row again when the login changes, and ignores the old login's answer", async () => {
+  const first = deferred();
+  api.listOrderAudit.mockReturnValueOnce(first.promise).mockResolvedValue(page(1));
+  const view = render(<Harness testOperations />);
+  await vi.waitFor(() => expect(api.listOrderAudit).toHaveBeenCalledTimes(1));
+
+  // The shell refreshes the projection to an ordinary Operations login while
+  // the row is open and the test login's read is still out.
+  view.rerender(<Harness testOperations={false} />);
+  await act(async () => {
+    first.reject(REFUSED());
+  });
+
+  expect(await screen.findByText(/^1 entry\./)).toBeInTheDocument();
+  expect(screen.queryByText("History not available")).not.toBeInTheDocument();
+  expect(api.listOrderAudit).toHaveBeenCalledTimes(2);
+});
+
+it("reads an already refused open row again when the login changes", async () => {
+  api.listOrderAudit.mockRejectedValueOnce(REFUSED()).mockResolvedValue(page(1));
+  const view = render(<Harness testOperations />);
+  expect(await screen.findByText("History not available")).toBeInTheDocument();
+
+  view.rerender(<Harness testOperations={false} />);
+
+  expect(await screen.findByText(/^1 entry\./)).toBeInTheDocument();
+  expect(api.listOrderAudit).toHaveBeenCalledTimes(2);
 });
 
 it("still reloads after an ordinary failure", async () => {

@@ -64,18 +64,30 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
   // the disconnected-stream poll must not ask again.
   const refused = useRef(false);
   const testOperations = useTestOperations();
+  // The order and the login it is read for. A change starts a new generation:
+  // an answer from the old one is dropped, so it cannot set this scope's note.
+  const scope = `${orderId}|${testOperations ? "test" : "staff"}`;
+  const scopeRef = useRef(scope);
+  const generation = useRef(0);
 
   const reload = useSerializedLoad(
     useCallback(async () => {
+      // Checked when the read runs, not when it was asked for: a refresh
+      // queued behind the read that was refused is dropped here.
+      if (refused.current) return;
+      const asked = generation.current;
+      const current = () => asked === generation.current;
       setLoading(true);
       setError(null);
       setUnavailable(false);
       setMoreError(null);
       try {
         const page = await listOrderAudit(orderId, { limit: PAGE_SIZE });
+        if (!current()) return;
         setEntries(page.audit);
         setNextOffset(page.nextOffset);
       } catch (err) {
+        if (!current()) return;
         setEntries(null);
         if (isApiError(err) && err.code === TEST_OPERATIONS_FORBIDDEN) {
           refused.current = true;
@@ -93,21 +105,24 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
     }, [orderId]),
   );
 
+  // A new order or login resets the row and, if it is open, reads it again
+  // in the same pass, so an open row never stalls on the old scope's note.
   useEffect(() => {
-    started.current = false;
-    refused.current = false;
-    setEntries(null);
-    setNextOffset(null);
-    setError(null);
-    setUnavailable(false);
-  }, [orderId, testOperations]);
-
-  useEffect(() => {
+    if (scopeRef.current !== scope) {
+      scopeRef.current = scope;
+      generation.current += 1;
+      started.current = false;
+      refused.current = false;
+      setEntries(null);
+      setNextOffset(null);
+      setError(null);
+      setUnavailable(false);
+    }
     if (active && !started.current) {
       started.current = true;
       void reload();
     }
-  }, [active, reload]);
+  }, [scope, active, reload]);
 
   const live = useCallback(
     () => (started.current && !refused.current ? reload() : undefined),
