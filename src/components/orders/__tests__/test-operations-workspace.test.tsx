@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 /**
- * gridgo-web#400: the order workspace for a test operations login. The API
- * refuses that login every history read (`403 test_operations_forbidden` on
- * `/audit` and `/orders/:id/audit`); the page must still show the order, and
- * no side read's missing list may take the page down.
+ * gridgo-web#400: the order workspace as production's test operations login
+ * opened it. The crash itself was the Express line's print-layout check:
+ * once GRIDGO prepared the print file the API sends only
+ * `{ prepared, outputAlreadyApplied }`, and the page read `files.find` on it.
+ * The API also refuses that login every history read (`403
+ * test_operations_forbidden` on `/audit` and `/orders/:id/audit`); the page
+ * must still show the order, and no side read's missing list may take it down.
  */
 import React from "react";
 import "@testing-library/jest-dom/vitest";
@@ -57,6 +60,18 @@ function expressOrder(): Order {
     createdAt: "2026-12-05T18:00:00Z",
     updatedAt: "2026-12-05T18:10:00Z",
     timeline: [],
+    // The line exactly as production sent it (keys only were captured).
+    productionItems: [
+      {
+        id: "line_1",
+        itemName: "Document printing",
+        quantity: 25,
+        measurement: null,
+        options: [],
+        printLayout: "actual_size_centered",
+        printLayoutCheck: { prepared: true, outputAlreadyApplied: true },
+      },
+    ],
     payments: {
       initial: {
         status: "pending_confirmation",
@@ -115,6 +130,17 @@ describe("OrderWorkspace for a test operations login", () => {
       await screen.findByText(/^History not available for test operations\./),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Document printing" })).toBeInTheDocument();
+  });
+
+  it("shows a line whose print file GRIDGO already prepared", async () => {
+    serve(() => Response.json({ error: "test_operations_forbidden" }, { status: 403 }));
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    expect(await screen.findByRole("heading", { name: "Document printing" })).toBeInTheDocument();
+    expect(
+      screen.getAllByText("GRIDGO already prepared this file for the paper. Print it as it is.")
+        .length,
+    ).toBeGreaterThan(0);
   });
 
   it("shows the order when side reads answer without their lists", async () => {

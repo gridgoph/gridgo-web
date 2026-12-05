@@ -136,3 +136,30 @@ describe("the agreed layout on an order line", () => {
     expect(layoutItems({ productionItems: undefined })).toEqual([]);
   });
 });
+
+describe("a file GRIDGO already prepared for the paper (gridgo-web#400)", () => {
+  // The exact check an Express line carries once GRIDGO prepared its output
+  // (gridgo-api order-match-routes.js, express-file-replacement.js): no
+  // files, paper or fit fields at all. Production's order page threw reading
+  // `files.find` on it.
+  const prepared = layoutLine({
+    printLayout: "actual_size_centered",
+    printLayoutCheck: { prepared: true, outputAlreadyApplied: true } as never,
+  });
+
+  it("reads the line without throwing and says the file is ready to print", () => {
+    const spec = layoutSpec(prepared);
+    expect(spec).not.toBeNull();
+    expect(spec!.label).toBe("Actual size, centred");
+    expect(spec!.page).toBeNull();
+    expect(spec!.paper).toBeNull();
+    expect(spec!.mixed).toBe(false);
+    expect(spec!.suggestion).toBeNull();
+    expect(spec!.outcome).toEqual({
+      tone: "neutral",
+      text: "GRIDGO already prepared this file for the paper. Print it as it is.",
+    });
+    expect(layoutItems({ productionItems: [prepared] })).toHaveLength(1);
+    expect(ticketLayoutLine(spec!, prepared)).toBe("Layout: Actual size, centred");
+  });
+});

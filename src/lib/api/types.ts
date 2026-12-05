@@ -1225,21 +1225,29 @@ export type PrintLayoutFilePage = {
   mixedPageSizes?: boolean | null;
 };
 
-/** The fit check: the file's page against the chosen paper. */
+/**
+ * The fit check: the file's page against the chosen paper. When GRIDGO has
+ * already prepared the file for the paper (an Express line's prepared
+ * output), the API sends only `{ prepared: true, outputAlreadyApplied: true }`
+ * and none of the fit fields, so every field below may be absent. Read it
+ * through `@/lib/print-layout`.
+ */
 export type PrintLayoutCheck = {
-  supportedLayouts: PrintLayoutCode[];
-  layout: PrintLayoutCode | null;
-  paper: PrintLayoutPaper | null;
-  files: Array<{
+  prepared?: boolean;
+  outputAlreadyApplied?: boolean;
+  supportedLayouts?: PrintLayoutCode[];
+  layout?: PrintLayoutCode | null;
+  paper?: PrintLayoutPaper | null;
+  files?: Array<{
     fileId: string;
     page: PrintLayoutFilePage | null;
     exceedsPaper: boolean | null;
   }>;
-  exceedsPaper: boolean | null;
-  cutOff: boolean | null;
-  scaleChanges: boolean | null;
-  suggestedPaper: PrintLayoutPaper | null;
-  unknown: Array<{ code: string; fileId?: string | null }>;
+  exceedsPaper?: boolean | null;
+  cutOff?: boolean | null;
+  scaleChanges?: boolean | null;
+  suggestedPaper?: PrintLayoutPaper | null;
+  unknown?: Array<{ code: string; fileId?: string | null }>;
 };
 
 // ---- Artwork guidance ----
