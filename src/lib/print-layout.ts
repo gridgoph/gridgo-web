@@ -141,8 +141,18 @@ export function pageLine(page: PrintLayoutFilePage): string {
 
 /** The first page GRIDGO could measure, as the client's preview drew it. */
 function firstPage(check: PrintLayoutCheck): PrintLayoutFilePage | null {
-  return check.files.find((file) => file.page)?.page ?? null;
+  return (check.files ?? []).find((file) => file.page)?.page ?? null;
 }
+
+/** GRIDGO already made the print file for the paper: there was no fit to check. */
+function preparedOutput(check: PrintLayoutCheck | null): boolean {
+  return check?.outputAlreadyApplied === true;
+}
+
+const PREPARED_NOTE: LayoutNote = {
+  tone: "neutral",
+  text: "GRIDGO already prepared this file for the paper. Print it as it is.",
+};
 
 /** A page's name for a sentence: "A3" or "297 × 420 mm". */
 function pageName(page: PrintLayoutFilePage | null): string {
@@ -206,8 +216,8 @@ export function layoutSpec(
     press: isKnownLayout(code) ? PRESS[code] : null,
     paper: paper ? paperLine(paper) : null,
     page: page ? pageLine(page) : null,
-    mixed: Boolean(check?.files.some((file) => file.page?.mixedPageSizes)),
-    outcome: check ? outcomeOf(code, check, page) : null,
+    mixed: Boolean(check?.files?.some((file) => file.page?.mixedPageSizes)),
+    outcome: preparedOutput(check) ? PREPARED_NOTE : check ? outcomeOf(code, check, page) : null,
     suggestion:
       check?.exceedsPaper && check.suggestedPaper && code !== "fit_to_paper"
         ? `${check.suggestedPaper.label} would have printed it whole.`
