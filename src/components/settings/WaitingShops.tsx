@@ -39,6 +39,14 @@ const reasons: Record<string, string> = {
   forbidden: "Only Super Admin can approve here.",
 };
 
+function reasonLabel(code: string, text?: string | null) {
+  if (text?.trim()) return text.trim();
+  if (Object.hasOwn(reasons, code)) return reasons[code];
+  if (/\s/.test(code.trim())) return code.trim();
+  const words = code.trim().replace(/[_-]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const settingsColumns: DataTableColumn<WaitingShop>[] = [
   { id: "signup", header: "Signup date", cell: (row) => formatDate(row.signupAt) },
   { id: "area", header: "Area", cell: (row) => row.area || "—" },
@@ -85,7 +93,7 @@ function blocker(row: WaitingShop, canApprove: boolean) {
   const destination = links[code];
   return (
     <span className="text-caption text-text-secondary block whitespace-normal">
-      {reasons[code] || "Approval needs review"}
+      {reasonLabel(code, row.blockingReasonText)}
       {destination && (
         <>
           {" "}
@@ -101,7 +109,7 @@ function blocker(row: WaitingShop, canApprove: boolean) {
 
 function resultText(row: WaitingShopResult) {
   if ("error" in row)
-    return reasons[row.error] || "Approval failed. Review this shop and try again.";
+    return reasonLabel(row.error, row.blockingReasonText);
   if (row.outcome === "already_approved") return "Already approved";
   const n = row.approvedListingIds.length;
   return `Approved · ${n} ${n === 1 ? "listing" : "listings"} approved`;

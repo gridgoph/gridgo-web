@@ -239,3 +239,31 @@ it.each([
   expect(table.getByRole("button", { name: "Approve shop and listings" })).toBeDisabled();
   expect(table.getByRole("link", { name: label })).toHaveAttribute("href", href);
 });
+
+it.each([
+  ["express_off", undefined, "Express off"],
+  [
+    "no_live_document_listing",
+    "No Express document listing yet.",
+    "No Express document listing yet.",
+  ],
+])(
+  "shows future blockers on already approved shops for both roles",
+  async (code, text, expected) => {
+    const finishedShop = {
+      ...shop("Alpha", code),
+      approvalStatus: "approved",
+      listingsWaiting: 0,
+      blockingReasonText: text,
+    };
+    api.listWaitingShops.mockResolvedValue([finishedShop]);
+    const { rerender } = render(<WaitingShops canApprove={false} />);
+    const table = within(await screen.findByRole("table"));
+    expect(table.getByText(expected)).toBeVisible();
+    rerender(<WaitingShops canApprove />);
+    expect(table.getByText(expected)).toBeVisible();
+    expect(
+      table.getByRole("button", { name: "Approve shop and listings" }),
+    ).toBeDisabled();
+  },
+);

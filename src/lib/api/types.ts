@@ -2661,6 +2661,7 @@ export type WaitingShop = {
   printLayoutsSet: boolean;
   mapPinSet: boolean;
   blockingReason: string | null;
+  blockingReasonText?: string | null;
   reviewVersion: string;
 };
 
@@ -2680,6 +2681,7 @@ export type WaitingShopResult = WaitingShopApproval | {
   shopId: string;
   status: number;
   error: string;
+  blockingReasonText?: string | null;
 };
 
 export type PlatformSettings = {
