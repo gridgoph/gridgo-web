@@ -179,6 +179,7 @@ describe("ROLE_NAV", () => {
       "/admin/privacy-requests",
       "/admin/account-deletion",
       "/admin/settings",
+      "/admin/kiosk",
       "/admin/express-settings",
       "/admin/audit",
       "/admin/planning",
@@ -239,6 +240,7 @@ describe("ROLE_NAV", () => {
       "/admin/home-promos",
       "/admin/hub",
       "/admin/issue-reports",
+      "/admin/kiosk",
       "/admin/late-production",
       "/admin/legal",
       "/admin/listing-reviews",
@@ -542,6 +544,7 @@ describe("ROLE_NAV", () => {
       ],
       "admin-system": [
         "/admin/settings",
+        "/admin/kiosk",
         "/admin/express-settings",
         "/admin/audit",
         "/admin/planning",
