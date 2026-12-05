@@ -16,6 +16,7 @@ import { ChevronLeft } from "lucide-react";
 import { ClosureRows } from "@/components/shop-hours/ClosureRows";
 import { DispatchNotice } from "@/components/shop-hours/DispatchNotice";
 import { ShopStatusPanel } from "@/components/shop-hours/ShopStatusPanel";
+import { ShopMapVisibilityCard } from "@/components/shop-visibility/ShopMapVisibilityCard";
 import { WeekStrip } from "@/components/shop-hours/WeekStrip";
 import { shopHoursHref, type ShopHoursTree } from "@/components/shop-hours/paths";
 import { useTicker } from "@/components/shop-hours/useConfirm";
@@ -43,6 +44,7 @@ import {
   setShopTemporarilyClosed,
 } from "@/lib/api/client";
 import type { ShopHours } from "@/lib/api/types";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import {
@@ -74,6 +76,9 @@ export function ShopHoursDetail({
   const [notice, setNotice] = useState<string | null>(null);
   const now = useTicker(30_000);
   const busy = useRef(false);
+  // A test operations login reads hours and sets who sees the shop, but the
+  // API keeps Temporarily closed with the rest of the team.
+  const testOperations = useTestOperations();
 
   const load = useSerializedLoad(
     useCallback(async () => {
@@ -156,7 +161,8 @@ export function ShopHoursDetail({
         <h2 className="text-h2 text-text-primary m-0">{shopLabel}</h2>
         <p className="text-body text-text-secondary m-0 max-w-prose">
           The shop sets its own hours, closure dates and extensions, on the website or in the shop
-          app. The GRIDGO Team can close it for now. Times are Philippine time.
+          app. The GRIDGO Team can close it for now and choose who sees it on the map. Times are
+          Philippine time.
         </p>
       </header>
 
@@ -189,7 +195,7 @@ export function ShopHoursDetail({
                 <Switch
                   id="staff-temporarily-closed"
                   checked={hours.temporarilyClosed}
-                  disabled={closing !== null}
+                  disabled={closing !== null || testOperations}
                   onCheckedChange={(checked) => {
                     setNotice(null);
                     setClosing(Boolean(checked));
@@ -197,6 +203,11 @@ export function ShopHoursDetail({
                 />
               </span>
             </div>
+            {testOperations ? (
+              <p className="text-caption text-text-muted m-0">
+                A test operations login cannot close a shop.
+              </p>
+            ) : null}
             {notice ? (
               <p className="text-caption text-success m-0" role="status">
                 {notice}
@@ -232,6 +243,8 @@ export function ShopHoursDetail({
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
+          <ShopMapVisibilityCard supplierId={supplierId} shopLabel={shopLabel} />
+
           <section
             className="rounded-card border border-outline bg-surface flex flex-col gap-3 p-4"
             aria-labelledby="staff-week-heading"

@@ -15,6 +15,23 @@ import {
 } from "@/lib/nav";
 
 describe("ROLE_NAV", () => {
+  it("calls the escalations page by one name on the rail and in the header", () => {
+    for (const role of ["ops_admin", "super_admin"] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/escalations"));
+      expect(item?.label).toBe("Pickup escalations");
+      expect(item?.title).toBe(item?.label);
+    }
+  });
+
+  it("titles Daily payouts with its short rail label, so a phone header fits it", () => {
+    for (const role of ["ops_admin", "super_admin"] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/shop-money"));
+      expect(item?.title).toBe("Daily payouts");
+      expect(item?.title).toBe(item?.label);
+    }
+  });
+
+
   it("gives every page in a rail its own icon", () => {
     for (const items of Object.values(ROLE_NAV)) {
       const icons = items.map((item) => item.icon);
@@ -78,8 +95,10 @@ describe("ROLE_NAV", () => {
       "/ops/escalations",
       "/ops/hub",
       "/ops/schedule",
+      "/ops/express-price-changes",
       "/ops/shop-verification",
       "/ops/rankings",
+      "/ops/top-shop-stickers",
       "/ops/shop-hours",
       "/ops/shop-performance",
       "/ops/late-production",
@@ -126,6 +145,7 @@ describe("ROLE_NAV", () => {
       "/admin/escalations",
       "/admin/hub",
       "/admin/zones",
+      "/admin/express-price-changes",
       "/admin/verification",
       "/admin/shop-verification",
       "/admin/roles",
@@ -136,6 +156,7 @@ describe("ROLE_NAV", () => {
       "/admin/play-testers",
       "/admin/early-access",
       "/admin/shop-hours",
+      "/admin/top-shop-stickers",
       "/admin/shop-performance",
       "/admin/late-production",
       "/admin/catalogue",
@@ -158,6 +179,7 @@ describe("ROLE_NAV", () => {
       "/admin/privacy-requests",
       "/admin/account-deletion",
       "/admin/settings",
+      "/admin/kiosk",
       "/admin/express-settings",
       "/admin/audit",
       "/admin/planning",
@@ -207,6 +229,7 @@ describe("ROLE_NAV", () => {
       "/admin/colour-price-checks",
       "/admin/early-access",
       "/admin/escalations",
+      "/admin/express-price-changes",
       "/admin/express-settings",
       "/admin/featured-prints",
       "/admin/file-retention",
@@ -217,6 +240,7 @@ describe("ROLE_NAV", () => {
       "/admin/home-promos",
       "/admin/hub",
       "/admin/issue-reports",
+      "/admin/kiosk",
       "/admin/late-production",
       "/admin/legal",
       "/admin/listing-reviews",
@@ -248,6 +272,7 @@ describe("ROLE_NAV", () => {
       "/admin/supplier-invoices",
       "/admin/supplier-products",
       "/admin/survey-responses",
+      "/admin/top-shop-stickers",
       "/admin/tracker",
       "/admin/verification",
       "/admin/vouchers",
@@ -261,6 +286,7 @@ describe("ROLE_NAV", () => {
       "/ops/dispatch",
       "/ops/early-access",
       "/ops/escalations",
+      "/ops/express-price-changes",
       "/ops/featured-prints",
       "/ops/finished-work",
       "/ops/founding-testers",
@@ -296,6 +322,7 @@ describe("ROLE_NAV", () => {
       "/ops/shop-performance",
       "/ops/shop-verification",
       "/ops/supplier-invoices",
+      "/ops/top-shop-stickers",
       "/ops/vouchers",
       "/supplier/capacity",
       "/supplier/catalogue",
@@ -345,6 +372,7 @@ describe("ROLE_NAV", () => {
       "ops-top",
       "Work queue",
       "Field & delivery",
+      "Express",
       "People & shops",
       "Money",
       "Marketing",
@@ -359,6 +387,7 @@ describe("ROLE_NAV", () => {
       "admin-top",
       "Work queue",
       "Field & delivery",
+      "Express",
       "People & shops",
       "Catalogue",
       "Money",
@@ -405,9 +434,11 @@ describe("ROLE_NAV", () => {
         "/ops/hub",
         "/ops/schedule",
       ],
+      "ops-express": ["/ops/express-price-changes"],
       "ops-people": [
         "/ops/shop-verification",
         "/ops/rankings",
+        "/ops/top-shop-stickers",
         "/ops/shop-hours",
         "/ops/shop-performance",
         "/ops/late-production",
@@ -468,6 +499,7 @@ describe("ROLE_NAV", () => {
         "/admin/hub",
         "/admin/zones",
       ],
+      "admin-express": ["/admin/express-price-changes"],
       "admin-people": [
         "/admin/verification",
         "/admin/shop-verification",
@@ -479,6 +511,7 @@ describe("ROLE_NAV", () => {
         "/admin/play-testers",
         "/admin/early-access",
         "/admin/shop-hours",
+        "/admin/top-shop-stickers",
         "/admin/shop-performance",
         "/admin/late-production",
       ],
@@ -511,6 +544,7 @@ describe("ROLE_NAV", () => {
       ],
       "admin-system": [
         "/admin/settings",
+        "/admin/kiosk",
         "/admin/express-settings",
         "/admin/audit",
         "/admin/planning",
@@ -659,7 +693,7 @@ describe("test operations rail", () => {
     (item) => item.href,
   );
 
-  it("keeps only the pages a test order runs through, plus the review-only partner desk and rider review", () => {
+  it("keeps only the pages a test order runs through, plus the review-only partner desk, rider review and shop pages", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
@@ -674,26 +708,46 @@ describe("test operations rail", () => {
       "/ops/rider-reviews",
       "/ops/escalations",
       "/ops/hub",
+      // Express price changes: the API lists only test orders here.
+      "/ops/express-price-changes",
+      // Each shop's page, for its map visibility (gridgo-web#381).
+      "/ops/shop-hours",
       "/ops/partner-organizations",
+      // Daily payouts, which opens on test riders' payouts only.
+      "/ops/shop-money",
     ]);
   });
 
-  it("drops Money, Legal & privacy, account deletion and issue reports", () => {
-    const labels = navGroupsForRole("ops_admin", { testOperations: true }).map(
-      (group) => group.label,
-    );
-    expect(labels).not.toContain("Money");
+  it("keeps only Daily payouts from Money, and drops Legal & privacy, account deletion and issue reports", () => {
+    const groups = navGroupsForRole("ops_admin", { testOperations: true });
+    const labels = groups.map((group) => group.label);
     expect(labels).not.toContain("Legal & privacy");
+    const money = groups.find((group) => group.label === "Money");
+    expect(money?.items.map((item) => item.href)).toEqual(["/ops/shop-money"]);
     for (const hidden of [
       "/ops/account-deletion",
       "/ops/issue-reports",
       "/ops/payouts",
       "/ops/refunds",
+      "/ops/cash",
+      "/ops/supplier-invoices",
       "/ops/privacy-requests",
       "/ops/settings",
     ]) {
       expect(hrefs).not.toContain(hidden);
     }
+  });
+
+  it("shows Daily payouts without the shops count the API refuses this login", () => {
+    const testItem = navForRole("ops_admin", { testOperations: true }).find(
+      (item) => item.id === "ops-shop-money",
+    );
+    expect(testItem?.count).toBeUndefined();
+    expect(testOperationsAllowsPath("/ops/shop-money")).toBe(true);
+    // Ordinary Operations keeps the count.
+    expect(ROLE_NAV.ops_admin.find((item) => item.id === "ops-shop-money")?.count).toBe(
+      "shop-money-open",
+    );
   });
 
   it("changes nothing for ordinary Operations or another role", () => {

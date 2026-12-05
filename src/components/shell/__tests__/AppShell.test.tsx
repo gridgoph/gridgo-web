@@ -128,6 +128,10 @@ const { ordersRef, listOrdersMock, countMocks } = vi.hoisted(() => {
         approvalCases: [] as unknown[],
         nextCursor: null,
       })),
+      listRiders: vi.fn(async () => ({
+        users: [] as Array<Record<string, unknown>>,
+        documentStatusCounts: null as Record<string, number> | null,
+      })),
       listCatalogReviews: vi.fn(async () => ({
         items: [] as Array<{ id: string }>,
         nextCursor: null,
@@ -140,6 +144,7 @@ const { ordersRef, listOrdersMock, countMocks } = vi.hoisted(() => {
         counts: { new: 0, published: 0, dismissed: 0 },
       })),
       listJobs: vi.fn(async () => [] as Array<Record<string, unknown>>),
+      getShopMoneyDesk: vi.fn(async () => ({ shops: [], runs: [], transfers: [] })),
       listSupportChatThreads: vi.fn(async () => [] as Array<{ unreadCount: number }>),
       getTracker: vi.fn(async () => ({
         fetchedAt: "2026-09-25T00:00:00.000Z",
@@ -176,12 +181,14 @@ vi.mock("@/lib/api/client", () => ({
   listOrders: listOrdersMock,
   listUsers: countMocks.listUsers,
   listApprovalCases: countMocks.listApprovalCases,
+  listRiders: countMocks.listRiders,
   listCatalogReviews: countMocks.listCatalogReviews,
   listProductTypeRequests: countMocks.listProductTypeRequests,
   listEscalations: countMocks.listEscalations,
   listClaims: countMocks.listClaims,
   listIssueReports: countMocks.listIssueReports,
   listJobs: countMocks.listJobs,
+  getShopMoneyDesk: countMocks.getShopMoneyDesk,
   getTracker: countMocks.getTracker,
   getSettings: countMocks.getSettings,
   listDispatchOffers: countMocks.listDispatchOffers,
@@ -521,12 +528,13 @@ describe("AppShell chrome", () => {
     expect(signOutMock).toHaveBeenCalledTimes(1);
   });
 
-  it("marks the active nav item with yellow text, accent wash, and no left bar", () => {
+  it("marks the active nav item with the rail's readable active colour, accent wash, and no left bar", () => {
     const { container } = renderShell("/admin/overview");
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     const current = within(nav).getByRole("link", { name: "Overview" });
     expect(current).toHaveAttribute("aria-current", "page");
-    expect(current.className).toMatch(/action-yellow/);
+    expect(current.className).toMatch(/data-active:text-\[var\(--rail-active\)\]/);
+    expect(current.className).not.toMatch(/action-yellow/);
     expect(current.className).toMatch(/group-data-\[collapsible=icon\]:justify-center/);
     expect(current.className).toMatch(/group-data-\[collapsible=icon\]:size-11/);
     expect(current.className).toMatch(/data-active:bg-sidebar-accent/);
@@ -616,7 +624,7 @@ describe("AppShell chrome", () => {
     );
     const finished = within(nav).getByRole("link", { name: "Finished work" });
     expect(finished).toHaveAttribute("aria-current", "page");
-    expect(finished.className).toMatch(/action-yellow/);
+    expect(finished.className).toMatch(/--rail-active/);
     expect(finished.closest('[data-slot="sidebar-menu-sub"]')).not.toBeNull();
     expect(within(nav).queryByRole("link", { name: "Sign-up approvals" })).toBeNull();
     expect(within(nav).getByRole("link", { name: "Service lines" })).toHaveAttribute(
@@ -1092,33 +1100,67 @@ describe("AppShell chrome", () => {
       ).toHaveAttribute("href", "/ops/listing-reviews");
     });
 
-    it("counts riders waiting for review on the Rider review row", async () => {
-      countMocks.listApprovalCases.mockImplementation(async () => ({
-        approvalCases: [
-          { id: "apc_1", status: "pending", riderVerification: { status: "under_review" } },
-          { id: "apc_2", status: "pending", riderVerification: { status: "needs_reupload" } },
-        ] as unknown[],
-        nextCursor: null,
+    it("counts only riders waiting for review on the Rider review row", async () => {
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [
+          { id: "r1", role: "rider", documentStatus: "waiting_for_review" },
+          { id: "r2", role: "rider", documentStatus: "needs_documents" },
+          { id: "r3", role: "rider", documentStatus: "starter" },
+          { id: "r4", role: "rider", documentStatus: "reupload_requested" },
+        ],
+        documentStatusCounts: null,
       }));
       renderShell("/ops/rider-reviews");
       expect(
         await screen.findByRole("link", { name: "Rider review, 1 rider to review" }),
       ).toHaveAttribute("href", "/ops/rider-reviews");
-      countMocks.listApprovalCases.mockImplementation(async () => ({
-        approvalCases: [] as unknown[],
-        nextCursor: null,
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [],
+        documentStatusCounts: null,
       }));
     });
 
-    it("reads only rider cases for Operations but keeps the Super Admin count", async () => {
+    it("takes the Waiting count over the whole rider list from the API", async () => {
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [{ id: "r1", role: "rider", documentStatus: "waiting_for_review" }],
+        documentStatusCounts: { waiting_for_review: 3, needs_documents: 40 },
+      }));
+      renderShell("/ops/rider-reviews");
+      expect(
+        await screen.findByRole("link", { name: "Rider review, 3 riders to review" }),
+      ).toBeInTheDocument();
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [],
+        documentStatusCounts: null,
+      }));
+    });
+
+    it("leaves riders who still owe documents out of the Super Admin sign-up count", async () => {
+      countMocks.listRiders.mockImplementation(async () => ({
+        users: [
+          { id: "r1", role: "rider", verificationStatus: "pending", documentStatus: "waiting_for_review" },
+          { id: "r2", role: "rider", verificationStatus: "pending", documentStatus: "needs_documents" },
+          { id: "r3", role: "rider", verificationStatus: "pending", documentStatus: "starter" },
+        ],
+        documentStatusCounts: null,
+      }));
+      countMocks.listUsers.mockImplementation(async (role?: string) =>
+        role === "supplier" ? [{ id: "s1", role: "supplier", verificationStatus: "pending" }] : [],
+      );
+      renderShell("/admin/verification");
+      // One shop and one rider wait; the two riders still sending documents do not.
+      expect(await screen.findByRole("link", { name: /^Accreditation, 2 / })).toBeInTheDocument();
+      countMocks.listRiders.mockImplementation(async () => ({ users: [], documentStatusCounts: null }));
+      countMocks.listUsers.mockImplementation(async () => []);
+    });
+
+    it("reads rider counts from the rider list, never sign-up cases, for Operations", async () => {
       countMocks.listApprovalCases.mockClear();
       renderShell("/ops/service-lines");
       await vi.waitFor(() => expect(listOrdersMock).toHaveBeenCalled());
-      // Operations may read rider cases only (RIDER_ONBOARDING_API.md); every
-      // other sign-up stays Super Admin's.
-      for (const call of countMocks.listApprovalCases.mock.calls as unknown[][]) {
-        expect(call[0]).toEqual({ kind: "rider", status: "pending" });
-      }
+      await vi.waitFor(() => expect(countMocks.listRiders).toHaveBeenCalled());
+      // Operations reads no other sign-up cases; they stay Super Admin's.
+      expect(countMocks.listApprovalCases).not.toHaveBeenCalled();
       cleanup();
       renderShell("/admin/verification");
       await vi.waitFor(() => expect(countMocks.listApprovalCases).toHaveBeenCalled());
@@ -1140,6 +1182,7 @@ describe("AppShell chrome", () => {
       // Once, shared by the Orders and Finished work counts.
       await vi.waitFor(() => expect(listOrdersMock).toHaveBeenCalledTimes(1));
       await vi.waitFor(() => expect(countMocks.listEscalations).toHaveBeenCalled());
+      await vi.waitFor(() => expect(countMocks.getShopMoneyDesk).toHaveBeenCalled());
       expect(countMocks.listJobs).not.toHaveBeenCalled();
     });
   });
@@ -1158,13 +1201,21 @@ describe("test operations", () => {
     );
   }
 
-  it("keeps the test data banner on screen and the rail to the test desk", () => {
+  it("keeps the test data banner on screen and the rail to the test desk", async () => {
+    countMocks.getShopMoneyDesk.mockClear();
+    countMocks.listEscalations.mockClear();
     renderTestOps("/ops/orders");
     expect(screen.getByRole("note", { name: "Test operations" })).toHaveTextContent(
       "Test operations. You only see test data.",
     );
     const rail = within(screen.getByRole("navigation", { name: "Primary navigation" }));
-    expect(rail.queryByText("Money")).toBeNull();
+    // Money holds Daily payouts alone, which shows test riders' payouts only.
+    expect(rail.getByText("Money")).toBeInTheDocument();
+    expect(rail.queryByText("Supplier payouts")).toBeNull();
+    expect(rail.queryByText("Refunds")).toBeNull();
+    // Its count reads the shops desk the API refuses this login, so it is never asked.
+    await vi.waitFor(() => expect(countMocks.listEscalations).toHaveBeenCalled());
+    expect(countMocks.getShopMoneyDesk).not.toHaveBeenCalled();
     expect(rail.queryByText("Legal & privacy")).toBeNull();
     expect(rail.queryByText("Account deletion")).toBeNull();
     expect(rail.queryByText("Issue reports")).toBeNull();
@@ -1177,6 +1228,12 @@ describe("test operations", () => {
     expect(
       screen.getByRole("heading", { name: "Not available for test operations" }),
     ).toBeVisible();
+    // Names the page, and points at the menu rather than "the left", which a
+    // phone does not have.
+    const why = screen.getByText(/test operations login can't open it/);
+    expect(why.textContent).toMatch(/^Supplier payouts works with real customers/);
+    expect(why.textContent).toMatch(/Open the menu/);
+    expect(why.textContent).not.toMatch(/on the left/);
     expect(screen.queryByText("Workspace body")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });

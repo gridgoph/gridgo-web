@@ -229,4 +229,64 @@ describe("DataTable", () => {
       expect(button).toHaveTextContent("Suspend");
     }
   });
+
+  it("lets a card's labelled actions wrap inside the card on a phone", () => {
+    // jsdom has no layout, so this pins the classes that make the group wrap:
+    // a shrink-0 group without a width cap is as wide as all of its labels,
+    // and at 390px the fourth action (Open) ran off the card.
+    render(
+      <TooltipProvider>
+        <DataTable
+          columns={COLUMNS}
+          data={[ROWS[0]]}
+          getRowId={(r) => r.id}
+          rowActionsDensity="labeled"
+          rowActions={() => (
+            <>
+              <DataTableRowAction label="Pass" icon={Ban} variant="default" />
+              <DataTableRowAction label="Send back" icon={Ban} />
+              <DataTableRowAction label="Prohibited item…" icon={Ban} variant="danger" />
+              <DataTableRowAction label="Open" icon={Ban} href="/ops/orders/ord_1" />
+            </>
+          )}
+        />
+      </TooltipProvider>,
+    );
+
+    const group = screen.getByTestId("card-row-actions");
+    expect(group).toHaveClass("flex-wrap", "max-w-full", "min-w-0");
+    for (const name of ["Pass", "Send back", "Prohibited item…", "Open"]) {
+      expect(within(group).getByRole("button", { name })).toBeVisible();
+    }
+  });
+
+  it("keeps each variant's text colour on a labelled action (D-02)", () => {
+    // The small size's text-caption makes tailwind-merge drop the variant's
+    // colour from the button, so the label carries it: a filled Pass is never
+    // dark text on a dark fill, and a danger action reads as danger.
+    render(
+      <TooltipProvider>
+        <DataTable
+          columns={COLUMNS}
+          data={[ROWS[0]]}
+          getRowId={(r) => r.id}
+          rowActionsDensity="labeled"
+          rowActions={() => (
+            <>
+              <DataTableRowAction label="Pass" icon={Ban} variant="default" />
+              <DataTableRowAction label="Reject" icon={Ban} variant="danger" />
+            </>
+          )}
+        />
+      </TooltipProvider>,
+    );
+
+    for (const button of screen.getAllByRole("button", { name: "Pass" })) {
+      expect(button.className).toMatch(/bg-primary/);
+      expect(within(button).getByText("Pass")).toHaveClass("text-primary-foreground");
+    }
+    for (const button of screen.getAllByRole("button", { name: "Reject" })) {
+      expect(within(button).getByText("Reject")).toHaveClass("text-destructive");
+    }
+  });
 });

@@ -4,6 +4,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -142,18 +143,35 @@ export default function OpsEscalationsPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body text-text-secondary m-0 max-w-prose">
+          Riders stopped at a shop&rsquo;s counter wait here for your instruction.
+        </p>
+        <Button variant="secondary" disabled={loading} onClick={() => void load()}>
+          Refresh
+        </Button>
+      </div>
+      <details className="gg-card group p-3" data-testid="escalations-how">
+        <summary
+          className="text-body text-text-primary min-h-11 flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden"
+          style={{ fontFamily: "var(--font-medium)" }}
+        >
+          {/* The chevron says it opens: points right when closed, down when open. */}
+          <ChevronRight
+            aria-hidden
+            data-testid="escalations-how-chevron"
+            className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          />
+          How escalations work
+        </summary>
+        <p className="text-body text-text-secondary m-0 mt-2 max-w-prose">
           A rider whose count at the counter comes up short, or who fails any of the six
           pickup checks, must not take the order. They photograph the problem and wait
           here for instruction. A defect that leaves the supplier unlogged becomes
           GRIDGO&rsquo;s liability rather than the supplier&rsquo;s, which is what the
           Zero-Risk Reprint Guarantee rests on.
         </p>
-        <Button variant="secondary" disabled={loading} onClick={() => void load()}>
-          Refresh
-        </Button>
-      </div>
+      </details>
 
       {actionOk ? (
         <p className="text-body text-success m-0" role="status">
@@ -176,11 +194,6 @@ export default function OpsEscalationsPage() {
           <EmptyState
             title="No rider is blocked"
             body="Every pickup has either passed its count and six checks or already had an instruction. A failed check or a wrong count appears here straight away, and the rider cannot move without an answer."
-            action={
-              <Button variant="secondary" onClick={() => void load()}>
-                Check again
-              </Button>
-            }
           />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">

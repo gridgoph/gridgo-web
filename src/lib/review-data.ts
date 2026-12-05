@@ -9,7 +9,7 @@
  * - a test operations login (`testOperations: true` on `/auth/me/ops`), on
  *   every list read below, because the API shows it test data only;
  * - ordinary Operations and Super Admin, only while "Show test orders" is on
- *   for this browser (Orders queue and Finished work).
+ *   for this browser (Orders queue, Finished work and Express price changes).
  *
  * The flag never grants access to a route; it only widens a list the reader
  * could already open.
@@ -28,6 +28,7 @@ const REVIEW_DATA_COLLECTIONS = new Set([
   "/refund-requests",
   "/ops/riders/locations",
   "/ops/colour-price-checks",
+  "/ops/express/price-changes",
   "/ops/shop-failures",
   "/ops/shops/performance",
   "/admin/shop-rankings",
@@ -66,7 +67,9 @@ export const TEST_OPERATIONS_BANNER = "Test operations. You only see test data."
 
 export const TEST_OPERATIONS_UNAVAILABLE = {
   title: "Not available for test operations",
-  body: "This page works with real customers, shops or riders, so a test operations login cannot open it. Use the pages on the left to run a test order.",
+  /** Said with the page's own name; the menu is on the left on a computer and behind the menu button on a phone. */
+  body: (page: string) =>
+    `${page} works with real customers, shops or riders, so a test operations login can't open it. Open the menu for the pages you can use, or go to Orders to run a test order.`,
   partial: "Part of this page is not available for test operations.",
 } as const;
 

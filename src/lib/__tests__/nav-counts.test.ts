@@ -34,12 +34,12 @@ describe("rail section headings", () => {
       ]);
     expect(shape("ops_admin")).toEqual([
       ["Desk", ["ops-top"]],
-      ["Work", ["Work queue", "Field & delivery"]],
+      ["Work", ["Work queue", "Field & delivery", "Express"]],
       ["Manage", ["People & shops", "Money", "Marketing", "Legal & privacy"]],
     ]);
     expect(shape("super_admin")).toEqual([
       ["Desk", ["admin-top"]],
-      ["Work", ["Work queue", "Field & delivery"]],
+      ["Work", ["Work queue", "Field & delivery", "Express"]],
       ["Manage", ["People & shops", "Catalogue", "Money", "Marketing"]],
       ["Platform", ["Legal & privacy", "System"]],
     ]);
