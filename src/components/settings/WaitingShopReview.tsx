@@ -22,32 +22,37 @@ import {
 } from "@/lib/listing-review";
 
 async function pendingDocuments(shops: WaitingShop[]) {
-  const ids = new Set(
-    shops.filter((shop) => shop.standardListingsWaiting > 0).map((shop) => shop.shopId),
-  );
+  const pending = new Map<string, { shopId: string; version: number }>();
+  for (const shop of shops) {
+    const listings = shop.pendingStandardListings;
+    if (!Array.isArray(listings) || listings.length !== shop.standardListingsWaiting) {
+      throw new Error("Incomplete review");
+    }
+    for (const { id, version } of listings) {
+      if (!id || !Number.isInteger(version) || pending.has(id)) {
+        throw new Error("Invalid standard listing");
+      }
+      pending.set(id, { shopId: shop.shopId, version });
+    }
+  }
   const entries: ReviewEntry[] = [];
-  if (!ids.size) return entries;
+  if (!pending.size) return entries;
   let cursor: string | null = null;
   do {
     const page = normalizeReviewPage(await listCatalogReviews("pending", cursor));
-    entries.push(
-      ...page.entries.filter(
-        ({ listing }) =>
-          ids.has(listing.supplierId ?? "") &&
-          listing.subcategoryCode === "document_printing",
-      ),
-    );
+    for (const entry of page.entries) {
+      const { id, supplierId, version } = entry.listing;
+      const expected = pending.get(id);
+      if (!expected) continue;
+      if (supplierId !== expected.shopId || version !== expected.version) {
+        throw new Error("Standard listing changed");
+      }
+      entries.push(entry);
+      pending.delete(id);
+    }
     cursor = page.nextCursor;
-  } while (cursor);
-  if (
-    shops.some(
-      (shop) =>
-        entries.filter(({ listing }) => listing.supplierId === shop.shopId).length <
-        shop.standardListingsWaiting,
-    )
-  ) {
-    throw new Error("Incomplete review");
-  }
+  } while (pending.size && cursor);
+  if (pending.size) throw new Error("Incomplete review");
   return entries;
 }
 
@@ -154,9 +159,10 @@ export function WaitingShopReview({
             onClick={() => {
               if (ready && !busy)
                 onApprove(
-                  shops.map(({ shopId, reviewVersion }) => ({
+                  shops.map(({ shopId, reviewVersion, pendingStandardListings }) => ({
                     shopId,
                     reviewVersion,
+                    expectedStandardListings: pendingStandardListings,
                     photosUnbranded: true,
                   })),
                 );

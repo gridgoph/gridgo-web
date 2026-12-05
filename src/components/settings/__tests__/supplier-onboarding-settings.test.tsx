@@ -49,6 +49,7 @@ const shop = (id: string, blockingReason: string | null = null): WaitingShop => 
   approvalStatus: "pending",
   listingsWaiting: 1,
   standardListingsWaiting: 1,
+  pendingStandardListings: [{ id: "item-" + id, version: 3 }],
   listingsNeedingRevision: 0,
   documentPricesSet: blockingReason !== "no_document_prices",
   printLayoutsSet: blockingReason !== "no_print_layouts",
@@ -59,12 +60,22 @@ const shop = (id: string, blockingReason: string | null = null): WaitingShop => 
 beforeEach(() => {
   api.listAuditPage.mockResolvedValue({ audit: [] });
   api.listCatalogReviews.mockResolvedValue({
-    items: ["Alpha", "Beta"].map((id) => ({
-      id: "item-" + id,
-      name: "A4",
-      subcategoryCode: "document_printing",
-      supplierId: id,
-    })),
+    items: ["Alpha", "Beta"].flatMap((id) => [
+      {
+        id: "custom-" + id,
+        name: "Custom A3",
+        version: 9,
+        subcategoryCode: "document_printing",
+        supplierId: id,
+      },
+      {
+        id: "item-" + id,
+        name: "Standard A4 for " + id,
+        version: 3,
+        subcategoryCode: "document_printing",
+        supplierId: id,
+      },
+    ]),
   });
 });
 afterEach(() => {
@@ -206,6 +217,78 @@ it("shows the filtered ten-entry history and keeps redacted values unknown", asy
     limit: 10,
   });
 });
+it("handles settings without a supplier onboarding projection", async () => {
+  render(
+    <SupplierOnboardingSettings
+      {...props}
+      settings={{ ...settings, supplierOnboarding: undefined }}
+    />,
+  );
+  expect(screen.getByText("Supplier onboarding settings are unavailable.")).toBeVisible();
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(api.updateSettings).not.toHaveBeenCalled();
+  await screen.findByText("No switch changes recorded yet.");
+});
+
+it.each(["missing listing", "wrong version", "wrong shop", "missing projection"])(
+  "keeps approval disabled for a %s",
+  async (problem) => {
+    const row = shop("Alpha");
+    api.listWaitingShops.mockResolvedValue([
+      problem === "missing projection"
+        ? { ...row, pendingStandardListings: undefined }
+        : row,
+    ]);
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        {
+          id: problem === "missing listing" ? "custom-Alpha" : "item-Alpha",
+          supplierId: problem === "wrong shop" ? "Beta" : "Alpha",
+          version: problem === "wrong version" ? 4 : 3,
+        },
+      ],
+    });
+    render(<WaitingShops canApprove />);
+    const table = within(await screen.findByRole("table"));
+    fireEvent.click(table.getByRole("button", { name: "Approve shop and listings" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("alert");
+    expect(
+      dialog.getByRole("button", { name: "Approve shop and listings" }),
+    ).toBeDisabled();
+    expect(api.approveWaitingShop).not.toHaveBeenCalled();
+  },
+);
+it("approves an empty standard listing set without fetching unrelated photos and reports a stale single decision", async () => {
+  const row = {
+    ...shop("Alpha"),
+    standardListingsWaiting: 0,
+    pendingStandardListings: [],
+  };
+  api.listWaitingShops.mockResolvedValue([row]);
+  api.approveWaitingShop.mockRejectedValue(
+    new ApiError(409, { error: "waiting_shop_stale" }),
+  );
+  render(<WaitingShops canApprove />);
+  const table = within(await screen.findByRole("table"));
+  fireEvent.click(table.getByRole("button", { name: "Approve shop and listings" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const confirm = dialog.getByRole("button", { name: "Approve shop and listings" });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  expect(dialog.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(confirm);
+  expect(
+    await screen.findByText("Alpha · The shop changed. Review it again."),
+  ).toBeVisible();
+  expect(api.approveWaitingShop).toHaveBeenCalledExactlyOnceWith({
+    shopId: row.shopId,
+    reviewVersion: row.reviewVersion,
+    expectedStandardListings: [],
+    photosUnbranded: true,
+  });
+  expect(api.listCatalogReviews).not.toHaveBeenCalled();
+});
+
 it("keeps Operations read-only and never reads the settings history", async () => {
   api.listWaitingShops.mockResolvedValue([shop("Alpha")]);
   render(<WaitingShops canApprove={false} />);
@@ -254,6 +337,9 @@ it.each([false, true])(
       );
     const review = within(await screen.findByRole("dialog"));
     const checks = await review.findAllByRole("checkbox");
+    expect(review.queryByText("Custom A3")).toBeNull();
+    expect(review.getByText("Standard A4 for Alpha")).toBeVisible();
+    expect(Boolean(review.queryByText("Standard A4 for Beta"))).toBe(bulk);
     const confirm = review.getByRole("button", {
       name: bulk ? "Approve selected" : "Approve shop and listings",
     });
@@ -266,6 +352,7 @@ it.each([false, true])(
     const decision = (id: string) => ({
       shopId: id,
       reviewVersion: id + "-v1",
+      expectedStandardListings: [{ id: "item-" + id, version: 3 }],
       photosUnbranded: true,
     });
     if (bulk) {

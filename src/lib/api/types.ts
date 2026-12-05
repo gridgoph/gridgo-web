@@ -2647,6 +2647,8 @@ export type SupplierOnboardingSwitches = {
   unverifiedShopsEnabled: boolean;
 };
 
+export type StandardListingVersion = { id: string; version: number };
+
 export type WaitingShop = {
   shopId: string;
   shopName: string | null;
@@ -2656,6 +2658,7 @@ export type WaitingShop = {
   approvalStatus: string;
   listingsWaiting: number;
   standardListingsWaiting: number;
+  pendingStandardListings: StandardListingVersion[];
   listingsNeedingRevision: number;
   documentPricesSet: boolean;
   printLayoutsSet: boolean;
@@ -2668,6 +2671,7 @@ export type WaitingShop = {
 export type WaitingShopDecision = {
   shopId: string;
   reviewVersion: string;
+  expectedStandardListings?: StandardListingVersion[];
   photosUnbranded: true;
 };
 
