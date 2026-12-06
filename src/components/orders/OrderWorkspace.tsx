@@ -5,6 +5,7 @@ import { ReceiptScanPanel } from "@/components/orders/ReceiptScan";
 import { SpecialInstructionsPanel } from "@/components/orders/SpecialInstructions";
 import {
   changePaymentAwaitingStaff,
+  changeRequestsOf,
   instructionsRowSummary,
   instructionsRowVisible,
 } from "@/lib/order-changes";
@@ -42,6 +43,7 @@ import {
   CorrectProductionDialog,
   type ForcedStepInput,
 } from "@/components/orders/CorrectProductionDialog";
+import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { FinishedReviewPanel } from "@/components/handover/FinishedReviewPanel";
 import { HandoverTimeline } from "@/components/handover/HandoverTimeline";
 import { CounterCheck } from "@/components/orders/CounterCheck";
@@ -90,7 +92,7 @@ import {
   sampleRowTone,
 } from "@/components/orders/SampleFirst";
 import { sampleTagOf } from "@/lib/sample-first";
-import { groupName } from "@/lib/baskets";
+import { basketPaymentUnavailable, groupName } from "@/lib/baskets";
 import { TestOrderChip } from "@/components/orders/TestOrders";
 import { isTestOrder } from "@/lib/review-data";
 import { ExpressChip } from "@/components/ui/ExpressChip";
@@ -160,6 +162,16 @@ import {
   qaChecklistPayload,
   canDecideFileCheck,
 } from "@/lib/file-check";
+import {
+  canCancelUnpaidOrder,
+  cancelOrderRefusal,
+  cancelledReceiptPolicy,
+  paymentDecisionErrorMessage,
+  receiptDecisionGuidance,
+  unpaidCancelCopy,
+  type CancelRefusalAction,
+} from "@/lib/order-cancel";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import { manilaWhen } from "@/lib/operating-hours";
 import {
   confirmBasketPayment,
@@ -168,6 +180,7 @@ import {
   getBasket,
   getOrder,
   getUser,
+  isApiError,
   listAudit,
   listEscalations,
   listIssues,
@@ -192,6 +205,7 @@ import type {
   PaymentInstallment,
   PayoutMilestone,
   RefundRequest,
+  Role,
   ShopFailureEvent,
 } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
@@ -271,6 +285,7 @@ import {
   orderAuditSummary,
   useOrderAudit,
 } from "@/components/audit/OrderAuditPanel";
+import { auditActorIdsToResolve } from "@/lib/audit";
 
 type Props = {
   /** Parent queue the back link returns to. Super Admin has no orders rail. */
@@ -278,6 +293,8 @@ type Props = {
   queueLabel?: string;
   /** Where the payout desk lives for this account, when it has one. */
   payoutsHref?: string;
+  /** Active portal role; defaults from `queueHref` (`/admin` → `super_admin`, else `ops_admin`). */
+  role?: Role;
   /**
    * The destructive control at the end of the working column. Only the Super
    * Admin route passes one, so Operations never mounts it.
@@ -335,6 +352,7 @@ export function OrderWorkspace({
   queueHref,
   queueLabel = "Back to queue",
   payoutsHref,
+  role,
   dangerAction,
 }: Props) {
   const { id: orderId } = useParams<{ id: string }>();
@@ -344,6 +362,10 @@ export function OrderWorkspace({
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const rejectErrorRef = useRef<string | null>(null);
+  const [cancellingUnpaid, setCancellingUnpaid] = useState(false);
+  const [cancelError, setCancelError] = useState<unknown>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<SectionId[]>([]);
@@ -375,6 +397,8 @@ export function OrderWorkspace({
   const fileKey = useRef<{ signature: string; key: string } | null>(null);
   // The mount point says which tree this is; links stay inside it.
   const tree = queueHref.startsWith("/admin") ? "admin" : "ops";
+  const activeRole: Role = role ?? (tree === "admin" ? "super_admin" : "ops_admin");
+  const testOperations = useTestOperations();
   // Below the two-column breakpoint the order file stacks above the steps.
   const phone = usePhoneLayout();
   // Read the first time the Audit row opens, never on every refresh.
@@ -465,6 +489,10 @@ export function OrderWorkspace({
   }, [fileDeletions, load]);
 
   useEffect(() => {
+    rejectErrorRef.current = null;
+    setRejectError(null);
+    setCancellingUnpaid(false);
+    setCancelError(null);
     void load();
   }, [load]);
 
@@ -526,8 +554,13 @@ export function OrderWorkspace({
       }
     }
     // Who decided the shop's finished work.
+    if (order?.shopHandover?.review?.by) ids.add(order.shopHandover.review.by);
     for (const attempt of order?.shopHandover?.attempts ?? []) {
       if (attempt.review?.by) ids.add(attempt.review.by);
+    }
+    // Audit rows whose snapshot carried only an ID or email/sign-in name.
+    for (const actorId of auditActorIdsToResolve(audit.entries ?? [])) {
+      ids.add(actorId);
     }
     // Shops named in the acceptance, recovery and deadline rows.
     if (order?.shopAcceptance?.supplierId) ids.add(order.shopAcceptance.supplierId);
@@ -561,12 +594,18 @@ export function OrderWorkspace({
       if (group.order.supplierId) ids.add(group.order.supplierId);
     }
     return [...ids].sort().join(",");
-  }, [order, escalations, corrections, failures, basket, issues]);
+  }, [order, escalations, corrections, failures, basket, issues, audit.entries]);
 
+  // Ids already asked for. The `people` key grows while lookups are still out
+  // (the audit rows arrive after the order), so an id in flight is never
+  // asked for twice and its answer is kept whenever it lands.
+  const requestedNames = useRef(new Set<string>());
   useEffect(() => {
-    const missing = people.split(",").filter((id) => id && !(id in names));
+    const missing = people
+      .split(",")
+      .filter((id) => id && !(id in names) && !requestedNames.current.has(id));
     if (!missing.length) return;
-    let cancelled = false;
+    for (const id of missing) requestedNames.current.add(id);
     void Promise.all(
       missing.map((id) =>
         getUser(id).then(
@@ -577,27 +616,54 @@ export function OrderWorkspace({
         ),
       ),
     ).then((found) => {
-      if (cancelled) return;
       setNames((current) => ({ ...current, ...Object.fromEntries(found) }));
     });
-    return () => {
-      cancelled = true;
-    };
     // `names` is read, not watched: a lookup is made once per id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [people]);
 
-  async function run(label: string, action: () => Promise<Order>) {
+  const promoteRejectError = useCallback(() => {
+    if (!rejectErrorRef.current) return;
+    setActionError(rejectErrorRef.current);
+    rejectErrorRef.current = null;
+    setRejectError(null);
+  }, []);
+
+  async function run(
+    label: string,
+    action: () => Promise<Order>,
+    onError?: (message: string) => void,
+    options?: {
+      reloadOnError?: boolean;
+      formatError?: (err: unknown, fallback: string) => string;
+      onSuccess?: (next: Order) => void;
+    },
+  ): Promise<boolean> {
     setActing(label);
     setActionError(null);
+    rejectErrorRef.current = null;
+    setRejectError(null);
     try {
-      setOrder(await action());
+      const next = await action();
+      setOrder(next);
       setNote("");
       setChecked({});
+      options?.onSuccess?.(next);
+      return true;
     } catch (err) {
-      setActionError(
-        opsErrorMessage(err, "That did not go through. Refresh the order and try again."),
-      );
+      const fallback = "That did not go through. Refresh the order and try again.";
+      const message = options?.formatError
+        ? options.formatError(err, fallback)
+        : opsErrorMessage(err, fallback);
+      if (onError) onError(message);
+      else setActionError(message);
+      if (
+        options?.reloadOnError &&
+        (!isApiError(err) || err.code !== "payment_rejection_reason_required")
+      ) {
+        void load();
+      }
+      return false;
     } finally {
       setActing(null);
     }
@@ -607,21 +673,87 @@ export function OrderWorkspace({
   async function decideBasketPayment(
     label: string,
     action: (basketId: string) => Promise<Basket>,
-  ) {
-    if (!order?.basketId) return;
+    onError?: (message: string) => void,
+  ): Promise<boolean> {
+    if (!order?.basketId) return false;
     const basketId = order.basketId;
     setActing(label);
     setActionError(null);
+    rejectErrorRef.current = null;
+    setRejectError(null);
     try {
       setBasket(await action(basketId));
       setNote("");
       await load();
+      return true;
     } catch (err) {
-      setActionError(
-        opsErrorMessage(err, "That did not go through. Refresh the order and try again."),
+      const message = paymentDecisionErrorMessage(
+        err,
+        "That did not go through. Refresh the order and try again.",
       );
+      if (onError) onError(message);
+      else setActionError(message);
+      if (!isApiError(err) || err.code !== "payment_rejection_reason_required") {
+        void load();
+      }
+      return false;
     } finally {
       setActing(null);
+    }
+  }
+
+  const cancelRefusal = useMemo(
+    () =>
+      cancelError && order
+        ? cancelOrderRefusal(cancelError, {
+            order,
+            basket,
+            tree,
+            hasShopRow: shopRowVisible(order),
+            hasDeadlineRow: Boolean(order.rescheduleRequest),
+          })
+        : null,
+    [cancelError, order, basket, tree],
+  );
+
+  /** Staff cancel before payment (`POST /orders/:id/transition` `{ state: "cancelled", reason }`). */
+  async function cancelUnpaidOrder(reason: string) {
+    if (!order) return;
+    setActing("cancel-unpaid");
+    setActionError(null);
+    setCancelError(null);
+    try {
+      const next = await transitionOrder(order.id, "cancelled", { reason });
+      setCancellingUnpaid(false);
+      setCancelError(null);
+      setOrder(next);
+      await load();
+    } catch (err) {
+      const refusal = cancelOrderRefusal(err, {
+        order,
+        basket,
+        tree,
+        hasShopRow: shopRowVisible(order),
+        hasDeadlineRow: Boolean(order.rescheduleRequest),
+      });
+      setCancelError(err);
+      if (refusal.reload) void load();
+    } finally {
+      setActing(null);
+    }
+  }
+
+  function resolveCancelAction(action: CancelRefusalAction) {
+    setCancellingUnpaid(false);
+    setCancelError(null);
+    if (action.section) {
+      const targetSection = action.section;
+      setOpen((current) =>
+        current.includes(targetSection) ? current : [...current, targetSection],
+      );
+      if (typeof document !== "undefined") {
+        document.getElementById(targetSection)?.scrollIntoView?.({ block: "nearest" });
+      }
     }
   }
 
@@ -849,7 +981,7 @@ export function OrderWorkspace({
               What the client approved at checkout (or for a sample): the
               frozen record that defines a correct print in a dispute.
             */}
-            {approvalRowVisible(order.approvalProof) && order.approvalProof ? (
+            {approvalRowVisible(order.approvalProof, order) && order.approvalProof ? (
               <SectionRow
                 id="approval"
                 heading="Client approval"
@@ -879,14 +1011,45 @@ export function OrderWorkspace({
                   checked={checked}
                   onCheck={setChecked}
                   acting={acting}
-                  onConfirmPayment={(installment) =>
-                    run(`confirm-${installment}`, () =>
-                      confirmPayment(order.id, installment),
-                    )
-                  }
+                  role={activeRole}
+                  testOperations={testOperations}
+                  rejectError={rejectError}
+                  onRejectOpen={() => {
+                    rejectErrorRef.current = null;
+                    setRejectError(null);
+                  }}
+                  onRejectForceClosed={promoteRejectError}
+                  onConfirmPayment={(installment) => {
+                    const wasCancelled = order.state === "cancelled";
+                    void run(
+                      `confirm-${installment}`,
+                      () => confirmPayment(order.id, installment),
+                      undefined,
+                      {
+                        reloadOnError: true,
+                        formatError: paymentDecisionErrorMessage,
+                        onSuccess: () => {
+                          if (wasCancelled) {
+                            setOpen((current) =>
+                              current.includes("refund") ? current : [...current, "refund"],
+                            );
+                          }
+                        },
+                      },
+                    );
+                  }}
                   onRejectPayment={(installment, reason) =>
-                    run(`reject-${installment}`, () =>
-                      rejectPayment(order.id, installment, { reason }),
+                    run(
+                      `reject-${installment}`,
+                      () => rejectPayment(order.id, installment, { reason }),
+                      (message) => {
+                        rejectErrorRef.current = message;
+                        setRejectError(message);
+                      },
+                      {
+                        reloadOnError: true,
+                        formatError: paymentDecisionErrorMessage,
+                      },
                     )
                   }
                   basket={basket}
@@ -896,10 +1059,19 @@ export function OrderWorkspace({
                     void decideBasketPayment("confirm-basket", confirmBasketPayment)
                   }
                   onRejectBasket={(reason) =>
-                    void decideBasketPayment("reject-basket", (id) =>
-                      rejectBasketPayment(id, { reason }),
+                    decideBasketPayment(
+                      "reject-basket",
+                      (id) => rejectBasketPayment(id, { reason }),
+                      (message) => {
+                        rejectErrorRef.current = message;
+                        setRejectError(message);
+                      },
                     )
                   }
+                  onOpenCancelUnpaid={() => {
+                    setCancelError(null);
+                    setCancellingUnpaid(true);
+                  }}
                   onApprove={() =>
                     run("approve", () =>
                       transitionOrder(order.id, "supplier_assigned", {
@@ -926,8 +1098,11 @@ export function OrderWorkspace({
                     )
                   }
                   onCancel={() =>
-                    run("cancel", () =>
-                      transitionOrder(order.id, "cancelled", { reason: note }),
+                    run(
+                      "cancel",
+                      () => transitionOrder(order.id, "cancelled", { reason: note }),
+                      undefined,
+                      { reloadOnError: true },
                     )
                   }
                   corrections={
@@ -1272,7 +1447,7 @@ export function OrderWorkspace({
             <SectionRow
               id="audit"
               heading="Audit"
-              summary={orderAuditSummary(audit, tree)}
+              summary={orderAuditSummary(audit, tree, names)}
               marker={{ icon: ScrollText, tone: "muted" }}
             >
               <OrderAuditPanel orderId={order.id} tree={tree} state={audit} names={names} />
@@ -1292,6 +1467,25 @@ export function OrderWorkspace({
           <SpecRail order={order} basket={basket} payoutsHref={payoutsHref} />
         )}
       </div>
+
+      <CancelOrderDialog
+        open={cancellingUnpaid}
+        description={unpaidCancelCopy(order, basket).dialogDescription}
+        busy={acting === "cancel-unpaid"}
+        canSubmit={canCancelUnpaidOrder(order, {
+          role: activeRole,
+          testOperations,
+          basket,
+          refunds,
+        })}
+        refusal={cancelRefusal}
+        onCancel={() => {
+          setCancellingUnpaid(false);
+          setCancelError(null);
+        }}
+        onConfirm={(reason) => void cancelUnpaidOrder(reason)}
+        onResolveAction={resolveCancelAction}
+      />
 
       <ResolveEscalationDialog
         escalationId={resolveId}
@@ -1645,7 +1839,7 @@ function SectionRow({
   return (
     <AccordionItem
       value={id}
-      render={<section aria-current={current ? "step" : undefined} />}
+      render={<section id={id} aria-current={current ? "step" : undefined} />}
     >
       <AccordionHeader render={<h2 className="m-0 flex text-h3" />}>
         <AccordionTrigger className={cn(current && "bg-surface-variant/40")}>
@@ -1676,13 +1870,19 @@ type StepRowProps = {
   checked: Record<string, boolean>;
   onCheck: (next: Record<string, boolean>) => void;
   acting: string | null;
+  role: Role;
+  testOperations: boolean;
+  rejectError: string | null;
+  onRejectOpen: () => void;
+  onRejectForceClosed: () => void;
   onConfirmPayment: (installment: PaymentInstallment) => void;
-  onRejectPayment: (installment: PaymentInstallment, reason: string) => void;
+  onRejectPayment: (installment: PaymentInstallment, reason: string) => Promise<boolean>;
   basket: Basket | null;
   basketError: string | null;
   tree: "ops" | "admin";
   onConfirmBasket: () => void;
-  onRejectBasket: (reason: string) => void;
+  onRejectBasket: (reason: string) => Promise<boolean>;
+  onOpenCancelUnpaid: () => void;
   onApprove: () => void;
   onCorrection: () => void;
   onRequestFile: () => void;
@@ -1708,6 +1908,11 @@ function StepRow({
   checked,
   onCheck,
   acting,
+  role,
+  testOperations,
+  rejectError,
+  onRejectOpen,
+  onRejectForceClosed,
   onConfirmPayment,
   onRejectPayment,
   basket,
@@ -1715,6 +1920,7 @@ function StepRow({
   tree,
   onConfirmBasket,
   onRejectBasket,
+  onOpenCancelUnpaid,
   onApprove,
   onCorrection,
   onRequestFile,
@@ -1740,9 +1946,22 @@ function StepRow({
   // order (OPERATING_HOURS_API.md); cancelling stays open.
   const reviewSlot = step.id === "qa" ? fileCheckReviewSlot(order) : null;
   const reviewClosed = Boolean(reviewSlot?.closed && reviewSlot.scheduledAt !== null);
+  const cancelledPending =
+    step.id === "payment" && !order.basketId && order.state === "cancelled"
+      ? installmentsAwaitingConfirmation(order)
+      : [];
+  const cancelledReconcileOnly =
+    cancelledPending.length > 0 &&
+    cancelledPending.every(
+      (installment) =>
+        cancelledReceiptPolicy(order, installment, { role, testOperations }) ===
+        "reconcile_by_hand",
+    );
   const trailing =
     step.id === "payment"
-      ? paymentProgress(order).label
+      ? cancelledReconcileOnly
+        ? "Reconcile by hand"
+        : paymentProgress(order).label
       : step.status === "done"
         ? "Done"
         : current
@@ -1758,31 +1977,65 @@ function StepRow({
       summary={
         step.id === "payment" && basket
           ? basketPaymentSummary(basket)
-          : stepSummary(order, step)
+          : cancelledReconcileOnly
+            ? "Receipt received for a cancelled order — reconcile by hand."
+            : stepSummary(order, step)
       }
       marker={STEP_MARKER[step.status]}
       trailing={trailing}
       current={current}
     >
       {step.id === "payment" ? (
-        order.basketId ? (
-          <BasketPayment
-            order={order}
-            basket={basket}
-            basketError={basketError}
-            tree={tree}
-            busy={busy}
-            onConfirm={onConfirmBasket}
-            onReject={onRejectBasket}
-          />
-        ) : (
-          <PaymentDecision
-            order={order}
-            busy={busy}
-            onConfirm={onConfirmPayment}
-            onReject={onRejectPayment}
-          />
-        )
+        <div className="flex flex-col gap-3">
+          {order.basketId ? (
+            <BasketPayment
+              order={order}
+              basket={basket}
+              basketError={basketError}
+              tree={tree}
+              busy={busy}
+              role={role}
+              testOperations={testOperations}
+              rejectError={rejectError}
+              onRejectOpen={onRejectOpen}
+              onRejectForceClosed={onRejectForceClosed}
+              onConfirm={onConfirmBasket}
+              onReject={onRejectBasket}
+            />
+          ) : (
+            <PaymentDecision
+              order={order}
+              busy={busy}
+              role={role}
+              testOperations={testOperations}
+              rejectError={rejectError}
+              onRejectOpen={onRejectOpen}
+              onRejectForceClosed={onRejectForceClosed}
+              onConfirm={onConfirmPayment}
+              onReject={onRejectPayment}
+            />
+          )}
+          {receiptDecisionGuidance(order, basket) ? (
+            <p className="text-caption text-text-muted m-0 max-w-prose">
+              {receiptDecisionGuidance(order, basket)}
+            </p>
+          ) : null}
+          {canCancelUnpaidOrder(order, {
+            role,
+            testOperations,
+            basket,
+            refunds,
+          }) ? (
+            <div className="border-outline-subtle flex flex-col items-start gap-2 border-t pt-3">
+              <p className="text-caption text-text-muted m-0 max-w-prose">
+                {unpaidCancelCopy(order, basket).panelNote}
+              </p>
+              <Button variant="secondary" disabled={busy} onClick={onOpenCancelUnpaid}>
+                Cancel this order
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {step.id === "qa" ? (
@@ -1917,6 +2170,9 @@ function basketPaymentSummary(basket: Basket): string {
     case "confirmed":
       return `One payment of ${amount} for ${shops}, confirmed.`;
     default:
+      if (basketPaymentUnavailable(basket)) {
+        return `One payment of ${amount} for ${shops} — unavailable (a group was cancelled).`;
+      }
       return `One payment of ${amount} for ${shops}, not sent yet.`;
   }
 }
@@ -2748,8 +3004,15 @@ export function refundFilingLate(order: Order, now = Date.now()): boolean {
 export function canFileRefund(order: Order, refunds: RefundRequest[] | null): boolean {
   if (refunds === null || order.refundHold) return false;
   if (refunds.some(refundIsActive)) return false;
-  return Object.values(order.payments ?? {}).some(
-    (payment) => payment?.status === "confirmed",
+  if (Object.values(order.payments ?? {}).some((payment) => payment?.status === "confirmed")) {
+    return true;
+  }
+  if ((order.supplementalTotalMinor ?? 0) > 0) return true;
+  if ((pinPaymentCollectedMinor(order) ?? 0) > 0) return true;
+  return changeRequestsOf(order).some(
+    (request) =>
+      request.status === "applied" &&
+      ((request.totalMinor ?? 0) > 0 || Boolean(request.payment?.confirmedAt)),
   );
 }
 

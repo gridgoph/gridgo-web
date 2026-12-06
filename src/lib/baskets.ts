@@ -164,6 +164,42 @@ export function basketPaymentPending(basket: Pick<Basket, "payment">): boolean {
   return basket.payment?.status === "pending_confirmation";
 }
 
+/** The basket payment has already been confirmed. */
+export function basketPaymentConfirmed(basket: Pick<Basket, "payment">): boolean {
+  return (
+    basket.payment?.status === "confirmed" ||
+    basket.payment?.status === "legacy_confirmed"
+  );
+}
+
+/**
+ * One transfer covers every group, so once any unpaid group is cancelled,
+ * the basket can no longer accept a payment (`409 basket_payment_unavailable`).
+ */
+export function basketPaymentUnavailable(
+  basket: Pick<Basket, "payment" | "groups">,
+): boolean {
+  if (basketPaymentPending(basket) || basketPaymentConfirmed(basket)) return false;
+  return basket.groups.some(groupIsCancelled);
+}
+
+/** Every cancelled group in this basket, in group order. */
+export function cancelledBasketGroups(
+  basket: Pick<Basket, "groups">,
+): BasketGroup[] {
+  return basket.groups.filter(groupIsCancelled);
+}
+
+/** Active (non-cancelled) groups in this basket, optionally excluding the current order. */
+export function activeBasketGroups(
+  basket: Pick<Basket, "groups">,
+  excludeOrderId?: string,
+): BasketGroup[] {
+  return basket.groups.filter(
+    (group) => !groupIsCancelled(group) && group.orderId !== excludeOrderId,
+  );
+}
+
 export type GroupRefundState = {
   label: string;
   tone: "neutral" | "warning" | "success";

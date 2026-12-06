@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_AUDIT_FILTERS,
+  auditActorIdsToResolve,
   auditChange,
   auditActorLine,
   auditChangeSummary,
@@ -184,6 +185,56 @@ describe("who, where and what", () => {
       role: "Automatic",
     });
     expect(presentAuditActor({ actorId: "u2", actorName: null, actorRole: "ops_admin" }).name).toBe("u2");
+    // Resolves the staff member's display name when the entry only has an ID or email/sign-in handle.
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: null, actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Cruz");
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: "ops@example.com", actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Cruz");
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: "u2", actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Cruz");
+    // Today's name is never shown when it is itself an address: the fallback stays.
+    expect(
+      presentAuditActor(
+        { actorId: "usr_fixture", actorName: null, actorRole: "ops_admin" },
+        { usr_fixture: "staff@example.invalid" },
+      ).name,
+    ).toBe("usr_fixture");
+    expect(
+      presentAuditActor(
+        { actorId: "usr_fixture", actorName: "Ada Reyes Old", actorRole: "ops_admin" },
+        { usr_fixture: "staff@example.invalid" },
+      ).name,
+    ).toBe("Ada Reyes Old");
+    // A recorded name stays the snapshot: today's name never replaces it.
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: "Ada Reyes", actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Reyes");
+    // Only rows with no name, a raw ID or an address are looked up; automatic work never is.
+    expect(
+      auditActorIdsToResolve([
+        { actorId: "u1", actorName: null, actorRole: "ops_admin" },
+        { actorId: "u2", actorName: "u2", actorRole: "ops_admin" },
+        { actorId: "u3", actorName: "ops@example.com", actorRole: "ops_admin" },
+        { actorId: "u4", actorName: "Ada Reyes", actorRole: "ops_admin" },
+        { actorId: "u5", actorName: null, actorRole: "system" },
+        { actorId: "u1", actorName: null, actorRole: "ops_admin" },
+      ]),
+    ).toEqual(["u1", "u2", "u3"]);
   });
 
   it("says Automatic once for automatic work", () => {

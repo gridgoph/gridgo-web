@@ -175,6 +175,7 @@ export function pendingInstallment(order: Order): PaymentInstallment | null {
 
 /** An installment, pin payment, or change payment is waiting to be confirmed. */
 export function paymentAwaitingConfirmation(order: Order): boolean {
+  if (stageOf(order) === "done") return false;
   if (pinPaymentAwaitingOperations(order)) return true;
   if (changePaymentAwaitingStaff(order)) return true;
   return pendingInstallment(order) !== null;
@@ -316,16 +317,17 @@ export function ordersForAction(
 /**
  * Whether the queue's stage tab lists this order.
  *
- * An order sits in the stage its state names. The Payment tab also lists any
- * open order whose own payment is waiting on Operations, whatever its state:
- * an Express QR receipt under the instant limit lets the shop start printing
- * (`payment_authorized`) while the receipt still waits to be confirmed, and a
- * 75/25 balance arrives while the order is printing or on the road. Those
- * orders stay in their own stage's tab too; only Payment adds them.
+ * The Payment tab lists and counts only orders with a payment waiting to be
+ * confirmed (`operationsAction(order) === "confirm_payment"`): regular or
+ * Express receipts waiting on Operations, 75/25 balances, and pin/change
+ * transfers — never orders in QA review or orders with no payment submitted.
+ * Every other tab follows the stage the order's state names.
  */
 export function inQueueStage(order: Order, stage: Stage): boolean {
-  if (stageOf(order) === stage) return true;
-  return stage === "payment" && pendingInstallment(order) !== null;
+  if (stage === "payment") {
+    return operationsAction(order) === "confirm_payment";
+  }
+  return stageOf(order) === stage;
 }
 
 export function ordersInStage(orders: readonly Order[], stage: Stage): Order[] {
