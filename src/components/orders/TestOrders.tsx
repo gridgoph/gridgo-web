@@ -1,11 +1,16 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { Switch } from "@/components/ui/switch";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { useTestOperations } from "@/lib/auth/test-operations";
-import { isTestOrder, readShowTestOrders, writeShowTestOrders } from "@/lib/review-data";
+import {
+  SHOW_TEST_ORDERS_EVENT,
+  isTestOrder,
+  readShowTestOrders,
+  writeShowTestOrders,
+} from "@/lib/review-data";
 
 /**
  * "Test" on a test account's order wherever orders or jobs are listed. Neutral:
@@ -30,6 +35,12 @@ export function useShowTestOrders(): {
 } {
   const testOperations = useTestOperations();
   const [show, setShowState] = useState(readShowTestOrders);
+  // Another list or the rail flipped it: follow along.
+  useEffect(() => {
+    const follow = (event: Event) => setShowState((event as CustomEvent<boolean>).detail === true);
+    window.addEventListener(SHOW_TEST_ORDERS_EVENT, follow);
+    return () => window.removeEventListener(SHOW_TEST_ORDERS_EVENT, follow);
+  }, []);
   const setShow = useCallback((on: boolean) => {
     setShowState(on);
     writeShowTestOrders(on);

@@ -13,6 +13,7 @@ import {
 import { needsDecisionCount } from "@/app/admin/_lib/tracker";
 import { waitingOnOperationsCount, type QueueContext } from "@/app/ops/_lib/pipeline";
 import { useQueueContext } from "@/lib/live/useQueueContext";
+import { useShowTestOrders } from "@/components/orders/TestOrders";
 import { isAwaitingSignupReview } from "@/components/approvals/signup-queue";
 import {
   getShopMoneyDesk,
@@ -394,14 +395,16 @@ function OrderCountsSource({
   // A minute passing recomputes from these orders; it never refetches them.
   const context = useQueueContext(keys.some((source) => ORDER_COUNTS[source].hours));
   const [orders, setOrders] = useState<Order[] | null>(null);
+  // The same "Show test orders" scope as the queue, so the counts agree.
+  const includeReviewData = useShowTestOrders().include;
   const load = useSerializedLoad(
     useCallback(async () => {
       try {
-        setOrders(await listOrders());
+        setOrders(await listOrders({ includeReviewData }));
       } catch {
         /* Keep the last good counts. */
       }
-    }, []),
+    }, [includeReviewData]),
   );
 
   useEffect(() => {
