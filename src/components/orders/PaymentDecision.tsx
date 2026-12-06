@@ -33,6 +33,7 @@ export function PaymentDecision({
   onRejectOpen?: () => void;
 }) {
   const [rejecting, setRejecting] = useState<PaymentInstallment | null>(null);
+  const cancelled = order.state === "cancelled";
 
   useEffect(() => {
     setRejecting(null);
@@ -64,7 +65,14 @@ export function PaymentDecision({
       <PaymentSummary
         order={order}
         renderActions={(installment) =>
-          paymentOf(order, installment)?.status === "pending_confirmation" ? (
+          paymentOf(order, installment)?.status !== "pending_confirmation" ? null : cancelled ? (
+            // Confirm or Reject would bring a cancelled order back (the API
+            // does not check the state), so a cancelled order offers neither.
+            <p className="text-caption text-text-secondary m-0 mt-3">
+              This order is cancelled. Its receipt was never decided, so it cannot be
+              confirmed or rejected here.
+            </p>
+          ) : (
             <div className="mt-3 flex flex-col gap-2">
               <p className="text-caption text-text-secondary m-0">
                 Check the transfer against the amount and receipt before confirming.
@@ -91,11 +99,11 @@ export function PaymentDecision({
                 </Button>
               </div>
             </div>
-          ) : null
+          )
         }
       />
 
-      {copy ? (
+      {copy && !cancelled ? (
         <RejectPaymentDialog
           open={rejecting !== null}
           title={copy.title}

@@ -520,32 +520,30 @@ export function presentAuditRole(role: string | null | undefined): string {
   return ROLE_LABELS[role] ?? humanize(role);
 }
 
-type AuditActorFields = Pick<
-  AuditEntry,
-  "actorId" | "actorName" | "actorDisplayName" | "actorRole"
->;
+type AuditActorFields = Pick<AuditEntry, "actorId" | "actorName" | "actorRole">;
 
-function needsActorDisplayName(entry: AuditActorFields): boolean {
+/** A recorded name that is not a name: missing, the raw id, or an address. */
+function recordedNameIsNotAName(entry: AuditActorFields): boolean {
   if (!entry.actorId || entry.actorRole === "system") return false;
-  if (entry.actorDisplayName?.trim()) return false;
   const recorded = entry.actorName?.trim();
   if (!recorded) return true;
   return recorded === entry.actorId || recorded.includes("@");
 }
 
-/** Actor IDs on audit rows whose recorded name is missing or looks like an ID/email. */
+/** Actor ids worth looking up: rows whose recorded name is missing, a raw id or an address. */
 export function auditActorIdsToResolve(entries: readonly AuditActorFields[]): string[] {
   const ids = new Set<string>();
   for (const entry of entries) {
-    if (entry.actorId && needsActorDisplayName(entry)) ids.add(entry.actorId);
+    if (entry.actorId && recordedNameIsNotAName(entry)) ids.add(entry.actorId);
   }
   return [...ids];
 }
 
 /**
- * The person as recorded at the time. Prefers a staff display name when the API
- * provides one (via `actorDisplayName`, `actorName`, or a resolved user lookup
- * when the row only carried an ID or email/sign-in name).
+ * The person as recorded at the time. A recorded name is a snapshot and always
+ * wins. Only when the row recorded no name, the raw id or an address does it
+ * borrow today's name from `names` (looked up through `auditActorIdsToResolve`);
+ * failing that it shows what was recorded.
  */
 export function presentAuditActor(
   entry: AuditActorFields,
@@ -554,20 +552,12 @@ export function presentAuditActor(
   name: string;
   role: string;
 } {
-  const system =
-    entry.actorRole === "system" ||
-    (!entry.actorId && !entry.actorName && !entry.actorDisplayName);
+  const system = entry.actorRole === "system" || (!entry.actorId && !entry.actorName);
   if (system) return { name: "System", role: "Automatic" };
-  const explicitDisplay = entry.actorDisplayName?.trim() || null;
   const recorded = entry.actorName?.trim() || null;
-  const resolved = entry.actorId ? names?.[entry.actorId]?.trim() || null : null;
-  const preferResolved =
-    Boolean(resolved) &&
-    (!recorded || recorded === entry.actorId || recorded.includes("@"));
+  const today = entry.actorId ? names?.[entry.actorId]?.trim() || null : null;
   const name =
-    explicitDisplay ||
-    (preferResolved ? resolved : recorded) ||
-    resolved ||
+    (recordedNameIsNotAName(entry) ? today : null) ||
     recorded ||
     entry.actorId ||
     "Name not recorded";

@@ -42,7 +42,6 @@ import {
   CorrectProductionDialog,
   type ForcedStepInput,
 } from "@/components/orders/CorrectProductionDialog";
-import { CancelOrderDialog, canCancelAtPayment } from "@/components/orders/CancelOrderDialog";
 import { FinishedReviewPanel } from "@/components/handover/FinishedReviewPanel";
 import { HandoverTimeline } from "@/components/handover/HandoverTimeline";
 import { CounterCheck } from "@/components/orders/CounterCheck";
@@ -347,8 +346,6 @@ export function OrderWorkspace({
   const [acting, setActing] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [rejectError, setRejectError] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
-  const [cancelError, setCancelError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<SectionId[]>([]);
@@ -470,8 +467,6 @@ export function OrderWorkspace({
   }, [fileDeletions, load]);
 
   useEffect(() => {
-    setCancelling(false);
-    setCancelError(null);
     setRejectError(null);
     void load();
   }, [load]);
@@ -576,10 +571,16 @@ export function OrderWorkspace({
     return [...ids].sort().join(",");
   }, [order, escalations, corrections, failures, basket, issues, audit.entries]);
 
+  // Ids already asked for. The `people` key grows while lookups are still out
+  // (the audit rows arrive after the order), so an id in flight is never
+  // asked for twice and its answer is kept whenever it lands.
+  const requestedNames = useRef(new Set<string>());
   useEffect(() => {
-    const missing = people.split(",").filter((id) => id && !(id in names));
+    const missing = people
+      .split(",")
+      .filter((id) => id && !(id in names) && !requestedNames.current.has(id));
     if (!missing.length) return;
-    let cancelled = false;
+    for (const id of missing) requestedNames.current.add(id);
     void Promise.all(
       missing.map((id) =>
         getUser(id).then(
@@ -590,12 +591,8 @@ export function OrderWorkspace({
         ),
       ),
     ).then((found) => {
-      if (cancelled) return;
       setNames((current) => ({ ...current, ...Object.fromEntries(found) }));
     });
-    return () => {
-      cancelled = true;
-    };
     // `names` is read, not watched: a lookup is made once per id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [people]);
@@ -650,25 +647,6 @@ export function OrderWorkspace({
       if (onError) onError(message);
       else setActionError(message);
       return false;
-    } finally {
-      setActing(null);
-    }
-  }
-
-  async function cancelAtPayment(reason: string) {
-    if (!order) return;
-    setActing("cancel-payment");
-    setCancelError(null);
-    try {
-      setOrder(await transitionOrder(order.id, "cancelled", { reason }));
-      setCancelling(false);
-    } catch (err) {
-      setCancelError(
-        opsErrorMessage(
-          err,
-          "This order could not be cancelled. Refresh the order and try again.",
-        ),
-      );
     } finally {
       setActing(null);
     }
@@ -955,10 +933,6 @@ export function OrderWorkspace({
                       setRejectError,
                     )
                   }
-                  onCancelAtPayment={() => {
-                    setCancelError(null);
-                    setCancelling(true);
-                  }}
                   onApprove={() =>
                     run("approve", () =>
                       transitionOrder(order.id, "supplier_assigned", {
@@ -1352,17 +1326,6 @@ export function OrderWorkspace({
         )}
       </div>
 
-      <CancelOrderDialog
-        open={cancelling && Boolean(order && canCancelAtPayment(order))}
-        busy={acting === "cancel-payment"}
-        error={cancelError}
-        onCancel={() => {
-          setCancelling(false);
-          setCancelError(null);
-        }}
-        onConfirm={(reason) => void cancelAtPayment(reason)}
-      />
-
       <ResolveEscalationDialog
         escalationId={resolveId}
         busy={acting === "resolve-escalation"}
@@ -1755,7 +1718,6 @@ type StepRowProps = {
   tree: "ops" | "admin";
   onConfirmBasket: () => void;
   onRejectBasket: (reason: string) => Promise<boolean>;
-  onCancelAtPayment: () => void;
   onApprove: () => void;
   onCorrection: () => void;
   onRequestFile: () => void;
@@ -1772,6 +1734,18 @@ type StepRowProps = {
   refunds: RefundRequest[] | null;
   onProhibited: (mode: ProhibitedItemMode) => void;
 };
+
+/**
+ * A client's receipt is waiting on Operations before Quality check. The order
+ * cannot be cancelled safely here (the API leaves the receipt pending, and a
+ * later decision revives the order), so the step says how to get there.
+ */
+function receiptAwaitsDecision(order: Pick<Order, "state">): boolean {
+  return order.state === "initial_payment_review" || order.state === "downpayment_review";
+}
+
+const CANCEL_AFTER_RECEIPT =
+  "To cancel this order, decide the receipt first: reject it if no money arrived, or confirm it and cancel from Quality check, where a refund can then be filed.";
 
 function StepRow({
   step,
@@ -1790,7 +1764,6 @@ function StepRow({
   tree,
   onConfirmBasket,
   onRejectBasket,
-  onCancelAtPayment,
   onApprove,
   onCorrection,
   onRequestFile,
@@ -1864,16 +1837,12 @@ function StepRow({
               onReject={onRejectPayment}
             />
           )}
-          {canCancelAtPayment(order) ? (
-            <div className="border-outline-subtle flex flex-col items-start gap-2 border-t pt-3">
-              <p className="text-caption text-text-muted m-0 max-w-prose">
-                If this order should not go ahead, cancel it with a reason the client reads.
-                Cancelling does not move money.
-              </p>
-              <Button variant="secondary" disabled={busy} onClick={onCancelAtPayment}>
-                Cancel this order
-              </Button>
-            </div>
+          {receiptAwaitsDecision(order) ? (
+            // No cancel here: the API's cancel leaves the receipt pending, and a
+            // later Confirm or Reject would bring the cancelled order back.
+            <p className="text-caption text-text-muted m-0 max-w-prose">
+              {CANCEL_AFTER_RECEIPT}
+            </p>
           ) : null}
         </div>
       ) : null}

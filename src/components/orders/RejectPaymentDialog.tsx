@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 
-import { stageOf } from "@/app/ops/_lib/pipeline";
+import { PAYMENT_REJECTION_REASONS } from "@/app/ops/_lib/payments";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,18 +16,10 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import type { Order, PaymentInstallment } from "@/lib/api/types";
-import { isExpressDocumentOrder } from "@/lib/express-shop";
+import { expressRejectCase } from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 
 export const PAYMENT_REJECTION_REASON_MAX = 2000;
-
-/** Common payment-rejection reasons Operations can pick and edit before sending. */
-export const PAYMENT_REJECTION_REASONS = [
-  "The transfer could not be matched to this order.",
-  "The amount sent does not match the order total.",
-  "The receipt screenshot is unclear or cut off.",
-  "The reference number does not match the receipt.",
-] as const;
 
 export type RejectPaymentCopy = {
   title: string;
@@ -35,10 +27,11 @@ export type RejectPaymentCopy = {
   confirmLabel: string;
 };
 
+const NOTHING_MOVES = "Rejecting does not cancel the order or send any money back.";
+
 /**
- * Plain words for rejecting a payment, tailored to what actually happens next:
- * an Express rejection never cancels the order — it opens a fresh retry window
- * (or lets printing continue) and notifies the shop (`gridgo-api#573`).
+ * Plain words for rejecting a payment, saying only what the API does next.
+ * Express follows gridgo-api's three cases (`expressRejectCase`), never the stage.
  */
 export function rejectPaymentCopy({
   order,
@@ -46,16 +39,17 @@ export function rejectPaymentCopy({
   basketGroups,
   amountMinor,
 }: {
-  order: Pick<Order, "state" | "orderType">;
+  order: Pick<Order, "state" | "orderType" | "expressOrder">;
   installment?: PaymentInstallment;
   basketGroups?: number;
   amountMinor?: number | null;
 }): RejectPaymentCopy {
   const amount = amountMinor != null ? formatPhp(amountMinor) : null;
+  const title = amount ? `Reject the ${amount} payment?` : "Reject this payment?";
   if (basketGroups && basketGroups > 0) {
     return {
-      title: amount ? `Reject the ${amount} payment?` : "Reject this payment?",
-      description: `Say this only when no matching transfer arrived. Rejecting does not cancel the order or send any money back; the client reads your reason and can send a new receipt for all ${basketGroups} groups.`,
+      title,
+      description: `${NOTHING_MOVES} The client reads your reason and can send a new receipt for all ${basketGroups} groups.`,
       confirmLabel: "Reject payment",
     };
   }
@@ -64,25 +58,28 @@ export function rejectPaymentCopy({
       title: amount
         ? `Reject the ${amount} balance payment?`
         : "Reject this balance payment?",
-      description:
-        "Say this only when no matching transfer arrived. Rejecting does not cancel the order or send any money back; the client reads your reason and can send a new balance receipt.",
+      description: `${NOTHING_MOVES} The client reads your reason and can send a new balance receipt.`,
       confirmLabel: "Reject balance",
     };
   }
-  if (isExpressDocumentOrder(order)) {
-    const alreadyPrinting = stageOf(order) !== "payment";
+  const express = expressRejectCase(order);
+  if (express === "instant_receipt") {
     return {
-      title: amount ? `Reject the ${amount} payment?` : "Reject this payment?",
-      description: alreadyPrinting
-        ? "This does not cancel the order or send any money back. Work continues while the client sends a new receipt, and the shop is notified."
-        : "This does not cancel the order or send any money back. The client gets a new window to send a replacement receipt, and the shop is notified to hold the slot.",
+      title,
+      description: `${NOTHING_MOVES} The shop keeps printing, but the order cannot be handed over or dispatched until a new payment is confirmed. The shop hears when the client sends a new receipt.`,
+      confirmLabel: "Reject payment",
+    };
+  }
+  if (express === "new_pay_window") {
+    return {
+      title,
+      description: `${NOTHING_MOVES} The client gets a new five-minute window to send a replacement receipt, and the shop is told to hold the slot.`,
       confirmLabel: "Reject payment",
     };
   }
   return {
-    title: amount ? `Reject the ${amount} payment?` : "Reject this payment?",
-    description:
-      "Say this only when no matching transfer arrived. Rejecting does not cancel the order or send any money back; the client reads your reason and can send a new receipt.",
+    title,
+    description: `${NOTHING_MOVES} The client reads your reason and can send a new receipt.`,
     confirmLabel: "Reject payment",
   };
 }
@@ -154,18 +151,18 @@ export function RejectPaymentDialog({
             </p>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {PAYMENT_REJECTION_REASONS.map((preset) => (
-                <li key={preset}>
+                <li key={preset.id}>
                   <button
                     type="button"
                     disabled={busy}
                     className="text-body text-text-primary border-outline hover:bg-overlay-hover aria-pressed:bg-muted aria-pressed:border-foreground min-h-11 w-full rounded-[var(--radius-field)] border px-3 py-2 text-left"
-                    aria-pressed={reason === preset}
+                    aria-pressed={reason === preset.clientMessage}
                     onClick={() => {
-                      setReason(preset);
+                      setReason(preset.clientMessage);
                       setMissing(false);
                     }}
                   >
-                    {preset}
+                    {preset.label}
                   </button>
                 </li>
               ))}

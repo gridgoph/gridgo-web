@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_AUDIT_FILTERS,
+  auditActorIdsToResolve,
   auditChange,
   auditActorLine,
   auditChangeSummary,
@@ -203,14 +204,24 @@ describe("who, where and what", () => {
         { u2: "Ada Cruz" },
       ).name,
     ).toBe("Ada Cruz");
+    // A recorded name stays the snapshot: today's name never replaces it.
     expect(
-      presentAuditActor({
-        actorId: "u2",
-        actorName: "sample_login",
-        actorDisplayName: "GRIDGO Operations",
-        actorRole: "ops_admin",
-      }).name,
-    ).toBe("GRIDGO Operations");
+      presentAuditActor(
+        { actorId: "u2", actorName: "Ada Reyes", actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Reyes");
+    // Only rows with no name, a raw ID or an address are looked up; automatic work never is.
+    expect(
+      auditActorIdsToResolve([
+        { actorId: "u1", actorName: null, actorRole: "ops_admin" },
+        { actorId: "u2", actorName: "u2", actorRole: "ops_admin" },
+        { actorId: "u3", actorName: "ops@example.com", actorRole: "ops_admin" },
+        { actorId: "u4", actorName: "Ada Reyes", actorRole: "ops_admin" },
+        { actorId: "u5", actorName: null, actorRole: "system" },
+        { actorId: "u1", actorName: null, actorRole: "ops_admin" },
+      ]),
+    ).toEqual(["u1", "u2", "u3"]);
   });
 
   it("says Automatic once for automatic work", () => {

@@ -239,6 +239,40 @@ describe("AuditLog", () => {
     expect(api.getUser).toHaveBeenCalledWith("user_ops_42");
   });
 
+  it("asks for each name once, even when older entries load while the lookup is still out", async () => {
+    const user = userEvent.setup();
+    let answer: (value: unknown) => void = () => {};
+    api.getUser.mockImplementation(
+      (id: string) =>
+        new Promise((resolve) => {
+          if (id === "user_ops_42") answer = resolve;
+          else resolve({ id, name: "Ben Lim", role: "ops_admin" });
+        }),
+    );
+    api.listAuditPage
+      .mockResolvedValueOnce(
+        page([{ ...override, actorId: "user_ops_42", actorName: null }], { nextOffset: 100 }),
+      )
+      .mockResolvedValueOnce(
+        page(
+          [
+            { ...fee, actorId: "user_ops_42", actorName: null },
+            { ...fee, id: "aud_fee_2", actorId: "user_ops_43", actorName: "user_ops_43" },
+          ],
+          { offset: 100 },
+        ),
+      );
+    render(<AuditLog />);
+
+    await screen.findByText("1 entry shown, newest first. Older ones follow.");
+    await user.click(screen.getByRole("button", { name: "Show older entries" }));
+    await screen.findByText("3 entries, newest first.");
+    answer({ id: "user_ops_42", name: "Mina Santos", role: "ops_admin" });
+
+    expect((await screen.findAllByText("Mina Santos")).length).toBeGreaterThan(0);
+    expect(api.getUser.mock.calls.map(([id]) => id).sort()).toEqual(["user_ops_42", "user_ops_43"]);
+  });
+
   it("explains a refused read without raw codes", async () => {
     api.listAuditPage.mockRejectedValue(new ApiError(403, { error: "forbidden" }));
     render(<AuditLog />);

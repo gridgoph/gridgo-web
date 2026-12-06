@@ -117,15 +117,6 @@ beforeEach(() => {
           };
           return json({ order: currentOrder });
         }
-        if (path.endsWith("/transition") && body.state === "cancelled") {
-          currentOrder = {
-            ...currentOrder,
-            state: "cancelled",
-            cancelledAt: "2026-12-06T04:15:00Z",
-            cancellationReason: body.reason,
-          };
-          return json({ order: currentOrder });
-        }
       }
       if (path === "/orders/ord_1") return json({ order: currentOrder });
       if (path === "/escalations") return json({ escalations: [] });
@@ -186,47 +177,43 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
-  it("explains that a rejected Express receipt gives a new window and notifies the shop (never cancelled)", async () => {
+  it("starts from the shared client-readable reasons and never limits rejection to a missing transfer", async () => {
     const user = userEvent.setup();
-    currentOrder = makeOrder({
-      orderType: "express",
-      title: "Document printing",
-      totalMinor: 14900,
-      state: "initial_payment_review",
-      payments: { initial: pendingRecord(14900) } as unknown as OrderPayments,
-    });
     render(<OrderWorkspace queueHref="/ops/orders" />);
 
     await user.click(await screen.findByRole("button", { name: "Reject" }));
-    const dialog = await screen.findByRole("alertdialog", {
-      name: /Reject the ₱149\.00 payment/,
-    });
-    expect(dialog).toHaveTextContent(/does not cancel the order/i);
-    expect(dialog).toHaveTextContent(/new window/i);
-    expect(dialog).toHaveTextContent(/shop is notified/i);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).not.toHaveTextContent(/Say this only when/i);
 
-    // Clicking a common reason fills the field and can be submitted.
-    await user.click(
-      within(dialog).getByRole("button", {
-        name: "The receipt screenshot is unclear or cut off.",
-      }),
+    await user.click(within(dialog).getByRole("button", { name: "Reference does not match" }));
+    expect(within(dialog).getByLabelText("Reason for the client")).toHaveValue(
+      "The reference you sent does not match any transfer we received. Copy it again from your e-wallet receipt and resubmit.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Reject payment" }));
     expect(mutations).toEqual([
       {
         path: "/orders/ord_1/payments/initial/reject",
-        body: { reason: "The receipt screenshot is unclear or cut off." },
+        body: {
+          reason:
+            "The reference you sent does not match any transfer we received. Copy it again from your e-wallet receipt and resubmit.",
+        },
       },
     ]);
   });
 
-  it("says work continues when rejecting an instant-release Express receipt already in production", async () => {
+  it("says an instant Express receipt keeps the shop printing but blocks handover until a new payment is confirmed", async () => {
     const user = userEvent.setup();
     currentOrder = makeOrder({
       orderType: "express",
       title: "Document printing",
       totalMinor: 14900,
       state: "payment_authorized",
+      expressOrder: {
+        acceptFlow: 2,
+        paymentTiming: "after_acceptance",
+        payBy: "2026-12-06T04:15:00Z",
+        payment: { release: { method: "qr_ph", at: "2026-12-06T04:10:00Z" } },
+      },
       payments: { initial: pendingRecord(14900) } as unknown as OrderPayments,
     });
     render(<OrderWorkspace queueHref="/ops/orders" />);
@@ -235,9 +222,53 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: /Reject the ₱149\.00 payment/,
     });
+    expect(dialog).toHaveTextContent(
+      "The shop keeps printing, but the order cannot be handed over or dispatched until a new payment is confirmed. The shop hears when the client sends a new receipt.",
+    );
+    expect(dialog).not.toHaveTextContent(/shop is notified|new five-minute window/i);
+  });
+
+  it("promises a new pay window and a held slot only for accept-first orders paid after acceptance", async () => {
+    const user = userEvent.setup();
+    currentOrder = makeOrder({
+      orderType: "express",
+      title: "Document printing",
+      totalMinor: 14900,
+      expressOrder: {
+        acceptFlow: 2,
+        paymentTiming: "after_acceptance",
+        payBy: "2026-12-06T04:15:00Z",
+        payment: { release: null },
+      },
+      payments: { initial: pendingRecord(14900) } as unknown as OrderPayments,
+    });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent(/does not cancel the order/i);
-    expect(dialog).toHaveTextContent(/Work continues/i);
-    expect(dialog).toHaveTextContent(/shop is notified/i);
+    expect(dialog).toHaveTextContent(
+      "The client gets a new five-minute window to send a replacement receipt, and the shop is told to hold the slot.",
+    );
+  });
+
+  it("promises no new window or shop notice for a checkout-paid Express order", async () => {
+    const user = userEvent.setup();
+    currentOrder = makeOrder({
+      orderType: "express",
+      title: "Document printing",
+      totalMinor: 14900,
+      expressOrder: { paymentTiming: "checkout", payBy: null },
+      payments: { initial: pendingRecord(14900) } as unknown as OrderPayments,
+    });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "Rejecting does not cancel the order or send any money back. The client reads your reason and can send a new receipt.",
+    );
+    expect(dialog).not.toHaveTextContent(/window|shop/i);
   });
 
   it("keeps the dialog open and shows the error if the API refuses the rejection", async () => {
@@ -258,68 +289,33 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
   });
 });
 
-describe("Cancelling an order before QC", () => {
-  it("offers Cancel with a reason in initial_payment_review and sends the cancel transition", async () => {
-    const user = userEvent.setup();
+describe("No cancel while a receipt waits on Operations", () => {
+  it("offers no Cancel in payment review and says to decide the receipt first", async () => {
     render(<OrderWorkspace queueHref="/ops/orders" />);
 
-    await user.click(await screen.findByRole("button", { name: "Cancel this order" }));
-    expect(mutations).toEqual([]);
-
-    const dialog = await screen.findByRole("alertdialog", { name: "Cancel this order?" });
-    // Requires a reason before cancelling.
-    await user.click(within(dialog).getByRole("button", { name: "Cancel order" }));
-    expect(mutations).toEqual([]);
-    expect(within(dialog).getByText(/Write the reason/i)).toBeInTheDocument();
-
-    await user.type(
-      within(dialog).getByLabelText("Reason for the client"),
-      "Duplicate order placed in error.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Cancel order" }));
-
-    expect(mutations).toEqual([
-      {
-        path: "/orders/ord_1/transition",
-        body: { state: "cancelled", reason: "Duplicate order placed in error." },
-      },
-    ]);
+    expect(await screen.findByRole("button", { name: "Confirm this payment" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cancel this order/i })).not.toBeInTheDocument();
     expect(
-      await screen.findByText("Duplicate order placed in error."),
+      screen.getByText(
+        "To cancel this order, decide the receipt first: reject it if no money arrived, or confirm it and cancel from Quality check, where a refund can then be filed.",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("does not offer Cancel on awaiting_initial_payment (API refuses with 409 transition_not_allowed)", async () => {
+  it("never offers Confirm or Reject for a receipt left pending on a cancelled order", async () => {
     currentOrder = makeOrder({
-      state: "awaiting_initial_payment",
-      payments: {
-        initial: {
-          ...pendingRecord(16150),
-          status: "not_submitted",
-          reference: null,
-          proofFileId: null,
-        },
-      } as unknown as OrderPayments,
+      state: "cancelled",
+      cancelledAt: "2026-12-06T04:15:00Z",
+      cancellationReason: "Duplicate order",
     });
     render(<OrderWorkspace queueHref="/ops/orders" />);
 
-    await screen.findByRole("heading", { name: "Booklets" });
     expect(
-      screen.queryByRole("button", { name: "Cancel this order" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not offer Cancel on a cash order (uses cash-governed route, not transition)", async () => {
-    currentOrder = makeOrder({
-      state: "initial_payment_review",
-      cash: { method: "cash", version: 1, status: "awaiting_pickup" } as Order["cash"],
-    });
-    render(<OrderWorkspace queueHref="/ops/orders" />);
-
-    await screen.findByRole("heading", { name: "Booklets" });
-    expect(
-      screen.queryByRole("button", { name: "Cancel this order" }),
-    ).not.toBeInTheDocument();
+      await screen.findByText(/This order is cancelled\. Its receipt was never decided/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm this payment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(mutations).toEqual([]);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   workHoldOf,
   type Stage,
 } from "@/app/ops/_lib/pipeline";
+import { ordersAwaitingClientPayment } from "@/app/ops/_lib/payments";
 import { FileCheckQueue } from "@/components/orders/FileCheckQueue";
 import { NeedsActionQueue } from "@/components/orders/NeedsActionQueue";
 import { ReceiptScanMark } from "@/components/orders/ReceiptScan";
@@ -139,6 +140,12 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
       (a.updatedAt || "").localeCompare(b.updatedAt || ""),
     );
   }, [orders, stage]);
+
+  // Not counted anywhere: nothing to confirm yet, but they must stay findable.
+  const awaitingClient = useMemo(
+    () => (stage === "payment" ? ordersAwaitingClientPayment(orders ?? []) : []),
+    [orders, stage],
+  );
 
   const finishedWaiting = useMemo(
     () => finishedReviewWaitingCount(orders ?? []),
@@ -426,6 +433,35 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
               )}
             />
           )}
+
+          {awaitingClient.length > 0 ? (
+            <section className="flex flex-col gap-3" aria-labelledby="awaiting-client-heading">
+              <div className="flex flex-col gap-1">
+                <h2 id="awaiting-client-heading" className="text-h3 text-text-primary m-0">
+                  Waiting for the client to pay ({awaitingClient.length})
+                </h2>
+                <p className="text-body text-text-secondary m-0 max-w-prose">
+                  Nothing to confirm yet, so these are not counted under Payment. A
+                  receipt you rejected comes back here until the client sends a new one.
+                </p>
+              </div>
+              <DataTable
+                columns={columns}
+                data={awaitingClient}
+                getRowId={(order) => order.id}
+                caption="Orders waiting for the client to pay"
+                filterPlaceholder="Filter orders…"
+                facets={SPEED_FACETS}
+                rowActions={(order) => (
+                  <DataTableRowAction
+                    label="Open"
+                    icon={Eye}
+                    href={`${base}/orders/${order.id}`}
+                  />
+                )}
+              />
+            </section>
+          ) : null}
         </>
       )}
     </div>

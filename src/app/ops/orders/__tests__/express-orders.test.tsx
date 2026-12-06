@@ -120,7 +120,7 @@ it("lists an Express receipt the shop is already printing under Payment (gridgo-
   expect(table.queryByText("Calling cards")).not.toBeInTheDocument();
 });
 
-it("omits QA-review and unpaid orders from the Payment tab and its count", async () => {
+it("counts only payments to confirm under Payment, and lists unpaid orders beneath without counting them", async () => {
   listOrders.mockResolvedValue([
     groupOrder({
       id: "ord_qa_1",
@@ -159,6 +159,21 @@ it("omits QA-review and unpaid orders from the Payment tab and its count", async
   expect(table.getByText("Staff polos")).toBeInTheDocument();
   expect(table.queryByText("Programme booklets")).not.toBeInTheDocument();
   expect(table.queryByText("Unpaid flyers")).not.toBeInTheDocument();
+
+  // Waiting for the client: listed under the table, opened as usual, never counted.
+  const waiting = within(
+    screen.getByRole("table", { name: "Orders waiting for the client to pay" }),
+  );
+  expect(
+    screen.getByRole("heading", { name: "Waiting for the client to pay (1)" }),
+  ).toBeInTheDocument();
+  const unpaid = waiting.getByText("Unpaid flyers").closest("tr")!;
+  expect(within(unpaid).getByRole("button", { name: "Open" })).toHaveAttribute(
+    "href",
+    "/ops/orders/ord_unpaid",
+  );
+  expect(waiting.queryByText("Staff polos")).not.toBeInTheDocument();
+  expect(waiting.queryByText("Programme booklets")).not.toBeInTheDocument();
 
   const paymentTab = screen.getByRole("button", { name: /^Payment:/ });
   expect(paymentTab).toHaveTextContent("Payment1");

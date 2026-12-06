@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Download, PanelRightOpen, RefreshCw, SlidersHorizontal } from "lucide-react";
@@ -143,16 +143,20 @@ export function AuditLog() {
     void load();
   }, [load]);
 
-  // Best-effort display names for rows whose snapshot lacks a display name
-  // (older rows with actorName null, or entries carrying only an ID or email).
+  // Today's name, only for rows whose recorded name is missing, a raw id or an
+  // address (`auditActorIdsToResolve`). Each id is asked for once, even when
+  // another page arrives while its lookup is still out.
   const unresolvedActors = useMemo(
     () => auditActorIdsToResolve(data?.rows ?? []).sort().join(","),
     [data?.rows],
   );
+  const requestedNames = useRef(new Set<string>());
   useEffect(() => {
-    const missing = unresolvedActors.split(",").filter((id) => id && !(id in names));
+    const missing = unresolvedActors
+      .split(",")
+      .filter((id) => id && !(id in names) && !requestedNames.current.has(id));
     if (!missing.length) return;
-    let cancelled = false;
+    for (const id of missing) requestedNames.current.add(id);
     void Promise.all(
       missing.map((id) =>
         getUser(id).then(
@@ -161,12 +165,8 @@ export function AuditLog() {
         ),
       ),
     ).then((found) => {
-      if (cancelled) return;
       setNames((current) => ({ ...current, ...Object.fromEntries(found) }));
     });
-    return () => {
-      cancelled = true;
-    };
     // `names` is read, not watched: each actor ID is looked up once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unresolvedActors]);

@@ -225,14 +225,15 @@ describe("Confirm payment from the queue", { timeout: 20_000 }, () => {
     expect(mutations).toEqual([]);
 
     const confirm = await screen.findByRole("alertdialog", { name: /Reject the ₱930\.00 payment/ });
-    await userEvent.click(
-      within(confirm).getByRole("button", { name: "The transfer could not be matched to this order." }),
-    );
+    await userEvent.click(within(confirm).getByRole("button", { name: "No transfer found" }));
     await userEvent.click(within(confirm).getByRole("button", { name: "Reject payment" }));
     expect(mutations).toEqual([
       {
         path: "/baskets/bsk_1/payment/reject",
-        body: { reason: "The transfer could not be matched to this order." },
+        body: {
+          reason:
+            "We could not find this transfer in the GRIDGO wallet. Check that it went through, then submit the reference again.",
+        },
       },
     ]);
   });
