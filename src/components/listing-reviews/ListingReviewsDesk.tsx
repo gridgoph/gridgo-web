@@ -76,7 +76,11 @@ import {
   type ReviewKind,
 } from "@/lib/listing-review";
 import { manilaToday, priceCheckTargetLine } from "@/lib/product-templates";
-import type { FormatLookupEntry } from "@/lib/listing-price-table";
+import {
+  EXPRESS_TABLE_NOT_SOLD_LABEL,
+  isExpressTableNotSoldYet,
+  type FormatLookupEntry,
+} from "@/lib/listing-price-table";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { normalizeStaffCatalogPage, readStaffShop } from "@/lib/supplier-products";
@@ -676,10 +680,14 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                               label="Change"
                             />
                           ) : null}
-                          {entry.listing.express ? (
+                          {entry.listing.express && !isExpressTableNotSoldYet(entry.listing) ? (
                             <ExpressChip />
-                          ) : entry.listing.addProductsExpress ? (
-                            <StatusChip tone="neutral" icon="zap" label="Express only" />
+                          ) : isExpressTableNotSoldYet(entry.listing) ? (
+                            <StatusChip
+                              tone="neutral"
+                              icon="clock"
+                              label={EXPRESS_TABLE_NOT_SOLD_LABEL}
+                            />
                           ) : null}
                           {waiting && entry.blockers.length ? (
                             <StatusChip {...reviewChip(entry)} />

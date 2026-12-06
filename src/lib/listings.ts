@@ -38,6 +38,7 @@ import {
 import {
   readAcceptedFormats,
   readAddProductsExpress,
+  readHasExpressPricing,
   readListingPriceTable,
   readOptionAxes,
   type AcceptedFormatInfo,
@@ -175,6 +176,8 @@ export type Listing = {
   table?: ListingPriceTable | null;
   /** Express-only classification stored on Add products Documents/Plans tables (`template.addProductsExpress`). */
   addProductsExpress?: AddProductsExpressKind | null;
+  /** True when an Add products Documents/Plans table carries positive Express price rows (`expressPricing`, server S3). */
+  hasExpressPricing?: boolean;
   measureUnit: MeasureUnit | null;
   minimumWidthMilli: number | null;
   /** Printing-machine cap in whole feet. Required for tarpaulin listings only. */
@@ -487,6 +490,7 @@ export function normalizeListing(body: unknown, index = 0): Listing | null {
   const measureUnit: MeasureUnit | null = MEASURE_UNITS.includes(declaredMeasure as MeasureUnit)
     ? (declaredMeasure as MeasureUnit)
     : null;
+  const addProductsExpress = readAddProductsExpress(raw);
   return {
     id,
     serviceLineId:
@@ -500,7 +504,8 @@ export function normalizeListing(body: unknown, index = 0): Listing | null {
     unitName: str(pick(raw, "unitName", "unit_name")),
     minimumOrderPieces: num(pick(raw, "minimumOrderPieces", "minimum_order_pieces")),
     table: readListingPriceTable(pick(raw, "table")),
-    addProductsExpress: readAddProductsExpress(raw),
+    addProductsExpress,
+    hasExpressPricing: readHasExpressPricing(raw, addProductsExpress),
     measureUnit,
     minimumWidthMilli: num(pick(raw, "minimumWidthMilli", "minimum_width_milli")),
     printerMaxWidthFeet: parsePrinterMaxWidthFeet(

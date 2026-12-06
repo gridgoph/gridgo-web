@@ -1,12 +1,12 @@
 /**
- * Add products price-table listings (gridgo-supplier#347, server PRs S1/S1b/S2;
+ * Add products price-table listings (gridgo-supplier#347, server PRs S1/S1b/S2/S3;
  * contract `gridgo-api/docs/PRODUCT_TEMPLATES_API.md`).
  *
  * Pure helpers only: normalize the server's `table`, `unitName`,
- * `minimumOrderPieces`, `acceptedFormats` and option `specBinding.axes`, build
- * the row × column price grid, and format unit, price, minimum and accepted
- * file/link lines in plain staff wording. Listings without a table stay
- * untouched.
+ * `minimumOrderPieces`, `acceptedFormats`, Express pricing presence and option
+ * `specBinding.axes`, build the row × column price grid, and format unit,
+ * price, minimum and accepted file/link lines in plain staff wording. Listings
+ * without a table stay untouched.
  */
 
 import { formatPhp } from "@/lib/format";
@@ -52,6 +52,12 @@ export type ListingPriceTable = {
 
 export type AddProductsExpressKind = "documents" | "plans";
 
+/**
+ * Shown instead of "On the board" for a Documents or Plans table that has no
+ * live Express pricing yet (saved under S2 before Express price rows exist).
+ */
+export const EXPRESS_TABLE_NOT_SOLD_LABEL = "Not sold yet: Express prices come later";
+
 export type PriceGridCell =
   | {
       offered: true;
@@ -86,6 +92,8 @@ export type PriceGrid = {
   sections: PriceGridSection[];
   pricedCount: number;
   totalCells: number;
+  /** Active spec options that could not be placed in any cell of the grid. */
+  unplacedCount: number;
 };
 
 type Raw = Record<string, unknown>;
@@ -96,6 +104,10 @@ function isRecord(value: unknown): value is Raw {
 
 function str(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function isPositiveInt(value: unknown): boolean {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function readAxisEntry(value: unknown): PriceTableAxisEntry | null {
@@ -170,6 +182,50 @@ export function readAddProductsExpress(rawItem: Raw): AddProductsExpressKind | n
   const template = isRecord(rawItem.template) ? rawItem.template : null;
   const kind = template ? str(template.addProductsExpress) : null;
   return kind === "documents" || kind === "plans" ? kind : null;
+}
+
+/**
+ * Mirrors `tableExpressPriced` in `gridgo-api/src/add-products-express.js` (S3):
+ * true when an Add products Documents/Plans listing carries at least one
+ * positive Express price row in `expressPricing`.
+ */
+export function readHasExpressPricing(
+  rawItem: Raw,
+  addProductsExpress: AddProductsExpressKind | null,
+): boolean {
+  if (!addProductsExpress) return false;
+  const pricing = rawItem.expressPricing;
+  if (!isRecord(pricing)) return false;
+  if (addProductsExpress === "plans") {
+    const plans = pricing.plans;
+    if (!isRecord(plans)) return false;
+    return Object.values(plans).some(
+      (sizes) =>
+        isRecord(sizes) &&
+        Object.values(sizes).some(
+          (tiers) => isRecord(tiers) && Object.values(tiers).some(isPositiveInt),
+        ),
+    );
+  }
+  return Object.entries(pricing).some(
+    ([paper, tiers]) =>
+      paper !== "plans" && isRecord(tiers) && Object.values(tiers).some(isPositiveInt),
+  );
+}
+
+/**
+ * True for an Add products Documents/Plans table that the server sells nowhere
+ * yet (no live Express flag or no Express price rows). Once the server returns
+ * `express: true` with `expressPricing` rows (S3), returns false so the listing
+ * shows the existing Express chip and board state like any Express listing.
+ */
+export function isExpressTableNotSoldYet(listing: {
+  addProductsExpress?: AddProductsExpressKind | null;
+  express?: boolean | null;
+  hasExpressPricing?: boolean;
+}): boolean {
+  if (!listing.addProductsExpress) return false;
+  return listing.express !== true || listing.hasExpressPricing !== true;
 }
 
 /**
@@ -277,16 +333,6 @@ function capitalizeFirst(value: string): string {
   return value ? value[0]!.toUpperCase() + value.slice(1) : value;
 }
 
-/**
- * Peso amount for a price-table cell, built on `formatPhp` from minor units
- * (centavos). Whole-peso amounts (the v2 server rule) drop `.00` so `300` reads
- * `"₱3"` and `48000` reads `"₱480"`; non-whole centavos keep both decimals.
- */
-export function formatTableAmount(minor: number): string {
-  const formatted = formatPhp(minor);
-  return minor % 100 === 0 ? formatted.replace(/\.00$/, "") : formatted;
-}
-
 type UnitFields = {
   unitName?: string | null;
   pricingUnit: string;
@@ -311,9 +357,9 @@ export function cellUnitSuffix(listing: UnitFields): string {
   return `/${noun}`;
 }
 
-/** Full cell label: `"₱3 /page"`, `"₱480 per pack of 100"`, `"₱25 /sheet"`. */
+/** Full cell label using `formatPhp` consistently: `"₱3.00 /page"`, `"₱480.00 per pack of 100"`. */
 export function formatCellPrice(minor: number, listing: UnitFields): string {
-  return `${formatTableAmount(minor)} ${cellUnitSuffix(listing)}`;
+  return `${formatPhp(minor)} ${cellUnitSuffix(listing)}`;
 }
 
 /** Standalone unit name for staff facts and badges: `"Page"`, `"Pack of 100"`, `"Box of 100"`. */
@@ -349,6 +395,15 @@ export function unitDisplayName(listing: UnitFields): string {
   }
 }
 
+function pluralizeUnitWord(noun: string, count: number): string {
+  const lower = noun.toLowerCase();
+  if (lower === "pc" || lower === "piece") return count === 1 ? "piece" : "pieces";
+  if (count === 1) return noun;
+  if (/(?:s|x|z|ch|sh)$/i.test(noun)) return `${noun}es`;
+  if (/[^aeiou]y$/i.test(noun)) return `${noun.slice(0, -1)}ies`;
+  return `${noun}s`;
+}
+
 function packCountText(packs: number, noun: string, packageQty: number): string {
   const lower = noun.toLowerCase();
   const count = packs.toLocaleString("en-PH");
@@ -359,8 +414,10 @@ function packCountText(packs: number, noun: string, packageQty: number): string 
 }
 
 /**
- * Minimum order in pieces for a table listing, with the pack count beside it
- * when priced per package: `"200 pieces (2 packs of 100)"`, `"1 piece"`, or `"No minimum"`.
+ * Minimum order for a table listing:
+ * - package units: pieces with the pack count (`"200 pieces (2 packs of 100)"`);
+ * - non-pack units: the listing's own unit (`"1 sheet"`, `"5 rolls"`, `"12 shirts"`, `"150 pieces"`);
+ * - none: `"No minimum"`.
  */
 export function minimumOrderLine(listing: {
   minimumOrderPieces?: number | null;
@@ -372,17 +429,19 @@ export function minimumOrderLine(listing: {
   const pieces = listing.minimumOrderPieces;
   if (pieces == null || pieces <= 0) return "No minimum";
   const count = pieces.toLocaleString("en-PH");
-  const piecesText = pieces === 1 ? "1 piece" : `${count} pieces`;
   if (
     listing.pricingUnit === "per_package" &&
     listing.packageQty != null &&
     listing.minimumOrderQuantity != null &&
     listing.minimumOrderQuantity > 0
   ) {
+    const piecesText = pieces === 1 ? "1 piece" : `${count} pieces`;
     const noun = listing.unitName?.trim() || "pack";
     return `${piecesText} (${packCountText(listing.minimumOrderQuantity, noun, listing.packageQty)})`;
   }
-  return piecesText;
+  const noun = listing.unitName?.trim();
+  const unitWord = noun ? pluralizeUnitWord(noun, pieces) : pieces === 1 ? "piece" : "pieces";
+  return `${count} ${unitWord}`;
 }
 
 /** Primary and secondary text for a row header, honouring the shop's own row name. */
@@ -420,7 +479,9 @@ function cellMapKey(row: string, column: string, extra?: string | null): string 
 /**
  * Build the rows × columns grid (one section per extraAxis value when present)
  * from the listing's `table` and active spec options bound via `specBinding.axes`.
- * Any box with no matching option becomes `{ offered: false }`.
+ * Any box with no matching option becomes `{ offered: false }`. Any active spec
+ * option that cannot be placed in the grid is counted in `unplacedCount` rather
+ * than dropped silently.
  */
 export function buildPriceGrid(
   listing: GridListingInput,
@@ -432,12 +493,14 @@ export function buildPriceGrid(
   const flagByKey = new Map(flags.map((flag) => [flag.optionKey, flag]));
   const rowKeys = new Set(table.rows.map((row) => row.key));
   const colKeys = new Set(table.columns.map((col) => col.key));
+  const hasExtraAxis = table.extraAxis != null;
   const extraKeys = new Set((table.extraAxis?.values ?? []).map((entry) => entry.key));
 
   const offered = new Map<
     string,
     { priceMinor: number; optionId: string; optionKey: string; label: string; flag: PriceFlag | null }
   >();
+  let unplacedCount = 0;
 
   for (const group of listing.groups) {
     if (group.kind !== "spec") continue;
@@ -448,12 +511,14 @@ export function buildPriceGrid(
         const parts = option.optionKey.split(".");
         if (
           parts.length === 2 &&
+          !hasExtraAxis &&
           rowKeys.has(parts[0]!) &&
           colKeys.has(parts[1]!)
         ) {
           axes = { row: parts[0]!, column: parts[1]! };
         } else if (
           parts.length === 3 &&
+          hasExtraAxis &&
           rowKeys.has(parts[0]!) &&
           colKeys.has(parts[1]!) &&
           extraKeys.has(parts[2]!)
@@ -461,11 +526,22 @@ export function buildPriceGrid(
           axes = { row: parts[0]!, column: parts[1]!, extra: parts[2]! };
         }
       }
-      if (!axes) continue;
+      const validExtra = hasExtraAxis
+        ? Boolean(axes?.extra && extraKeys.has(axes.extra))
+        : !axes?.extra;
+      if (!axes || !rowKeys.has(axes.row) || !colKeys.has(axes.column) || !validExtra) {
+        unplacedCount += 1;
+        continue;
+      }
+      const key = cellMapKey(axes.row, axes.column, axes.extra);
+      if (offered.has(key)) {
+        unplacedCount += 1;
+        continue;
+      }
       const optionKey =
         option.optionKey ??
         (axes.extra ? `${axes.row}.${axes.column}.${axes.extra}` : `${axes.row}.${axes.column}`);
-      offered.set(cellMapKey(axes.row, axes.column, axes.extra), {
+      offered.set(key, {
         priceMinor: listing.basePriceMinor + option.priceModifierMinor,
         optionId: option.id,
         optionKey,
@@ -518,19 +594,32 @@ export function buildPriceGrid(
     sections,
     pricedCount: totalPriced,
     totalCells,
+    unplacedCount,
   };
 }
 
 /** Concise one-line summary for list rows: `"Price table · 9 of 12 offered"`. */
 export function priceTableSummary(
-  listing: GridListingInput & { minimumOrderPieces?: number | null },
+  listing: GridListingInput & {
+    minimumOrderPieces?: number | null;
+    pricingUnit: string;
+    packageQty: number | null;
+    unitName?: string | null;
+  },
 ): string | null {
   const grid = buildPriceGrid(listing);
   if (!grid) return null;
   const parts = [`Price table · ${grid.pricedCount} of ${grid.totalCells} offered`];
   if (listing.minimumOrderPieces != null && listing.minimumOrderPieces > 0) {
     const count = listing.minimumOrderPieces.toLocaleString("en-PH");
-    parts.push(`Min ${count} ${listing.minimumOrderPieces === 1 ? "piece" : "pieces"}`);
+    const isPack = listing.pricingUnit === "per_package" && listing.packageQty != null;
+    const noun = !isPack ? listing.unitName?.trim() : null;
+    const word = noun
+      ? pluralizeUnitWord(noun, listing.minimumOrderPieces)
+      : listing.minimumOrderPieces === 1
+        ? "piece"
+        : "pieces";
+    parts.push(`Min ${count} ${word}`);
   }
   return parts.join(" · ");
 }

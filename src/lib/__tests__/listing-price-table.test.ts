@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  EXPRESS_TABLE_NOT_SOLD_LABEL,
   buildPriceGrid,
   cellUnitSuffix,
   formatCellPrice,
-  formatTableAmount,
   hasPriceTable,
+  isExpressTableNotSoldYet,
   minimumOrderLine,
   priceTableSummary,
   rowHeaderText,
@@ -14,9 +15,9 @@ import {
 } from "@/lib/listing-price-table";
 import { listingChanges } from "@/lib/listing-review";
 import { normalizeListing, priceLine, unitLine } from "@/lib/listings";
-import { specSummary } from "@/lib/supplier-products";
+import { listingBoardState, specSummary } from "@/lib/supplier-products";
 
-/** Real response shape from `GET /ops/catalog-items/:id` for `ap_document_printing` on origin/dev. */
+/** Real response shape from `GET /ops/catalog-items/:id` for `ap_document_printing` on origin/dev (S2). */
 const DOCUMENTS_ITEM = {
   id: "sci_docs_1",
   template: {
@@ -199,12 +200,14 @@ const FLYERS_ITEM = {
   ],
 };
 
+/** Real `ap_stickers` response shape from `gridgo-api` `origin/dev`. */
 const STICKERS_ITEM = {
   id: "sci_stickers_1",
   supplierId: "supplier_1",
   supplierServiceId: "service_marketing",
   subcategoryCode: "stickers_packaging_labels",
   name: "Stickers & labels",
+  description: "Sheets, vinyl, die-cut",
   basePriceMinor: 2500,
   pricingUnit: "per_unit",
   packageQty: null,
@@ -212,17 +215,20 @@ const STICKERS_ITEM = {
   unitName: "sheet",
   minimumOrderPieces: 1,
   table: {
-    rowHeader: "Material",
+    rowHeader: "Sticker",
     rows: [
       { key: "matte_paper", label: "Matte paper", hint: "sticker paper", shopName: null },
+      { key: "glossy_paper", label: "Glossy paper", hint: "sticker paper", shopName: null },
       { key: "vinyl", label: "Vinyl", hint: "waterproof", shopName: null },
+      { key: "clear", label: "Clear", hint: "see-through", shopName: null },
     ],
     columns: [
       { key: "print_only", label: "Print only", hint: null },
+      { key: "kiss_cut", label: "Kiss cut", hint: null },
       { key: "die_cut", label: "Die cut", hint: null },
     ],
     extraAxis: {
-      key: "sheet",
+      key: "sheet_size",
       label: "Sheet size",
       values: [
         { key: "a4", label: "A4", hint: null },
@@ -293,6 +299,9 @@ describe("listing price-table helpers", () => {
     expect(listing.unitName).toBe("page");
     expect(listing.minimumOrderPieces).toBeNull();
     expect(listing.addProductsExpress).toBe("documents");
+    expect(listing.hasExpressPricing).toBe(false);
+    expect(isExpressTableNotSoldYet(listing)).toBe(true);
+    expect(listingBoardState(listing).label).toBe(EXPRESS_TABLE_NOT_SOLD_LABEL);
 
     const grid = buildPriceGrid(listing)!;
     expect(grid.rowHeader).toBe("Per page");
@@ -300,6 +309,7 @@ describe("listing price-table helpers", () => {
     expect(grid.sections).toHaveLength(1);
     expect(grid.pricedCount).toBe(4);
     expect(grid.totalCells).toBe(12);
+    expect(grid.unplacedCount).toBe(0);
 
     const [bw, light, full] = grid.sections[0]!.rows;
     expect(bw!.row.label).toBe("B&W");
@@ -316,35 +326,75 @@ describe("listing price-table helpers", () => {
     expect(specSummary(listing)).toBe("Price table · 4 of 12 offered");
   });
 
-  it("formats peso cell prices from centavos with unit suffixes", () => {
-    expect(formatTableAmount(300)).toBe("₱3");
-    expect(formatTableAmount(48000)).toBe("₱480");
-    expect(formatTableAmount(120000)).toBe("₱1,200");
-    expect(formatTableAmount(250)).toBe("₱2.50");
+  it("treats S3 Express-priced Documents and Plans tables as live/Express once express:true and expressPricing rows arrive", () => {
+    const docsS3 = normalizeListing({
+      ...DOCUMENTS_ITEM,
+      express: true,
+      reviewStatus: "approved",
+      expressPricing: { a4: { bw: 300, light: 800 }, long: { full: 1800 } },
+    })!;
+    expect(docsS3.hasExpressPricing).toBe(true);
+    expect(isExpressTableNotSoldYet(docsS3)).toBe(false);
+    expect(listingBoardState(docsS3).label).toBe("On the board");
 
-    expect(formatCellPrice(300, { unitName: "page", pricingUnit: "per_page", packageQty: null })).toBe("₱3 /page");
+    const plansS3 = normalizeListing({
+      ...DOCUMENTS_ITEM,
+      id: "sci_plans_s3",
+      template: { ...DOCUMENTS_ITEM.template, addProductsExpress: "plans" },
+      express: true,
+      reviewStatus: "approved",
+      expressPricing: { plans: { whiteprint: { a0: { bw: 6000 }, "36x42": { bw: 6000 } } } },
+    })!;
+    expect(plansS3.hasExpressPricing).toBe(true);
+    expect(isExpressTableNotSoldYet(plansS3)).toBe(false);
+    expect(listingBoardState(plansS3).label).toBe("On the board");
+
+    // express:true with no Express price rows still counts as not sold yet (mirrors S3 approvedExpressTable).
+    const docsNoRows = normalizeListing({
+      ...DOCUMENTS_ITEM,
+      express: true,
+      reviewStatus: "approved",
+    })!;
+    expect(docsNoRows.hasExpressPricing).toBe(false);
+    expect(isExpressTableNotSoldYet(docsNoRows)).toBe(true);
+    expect(listingBoardState(docsNoRows).label).toBe(EXPRESS_TABLE_NOT_SOLD_LABEL);
+
+    // Taken down still wins over not-sold-yet.
+    const takenDown = normalizeListing({
+      ...DOCUMENTS_ITEM,
+      suspendReason: "Wrong prices",
+    })!;
+    expect(listingBoardState(takenDown).label).toBe("Taken down");
+  });
+
+  it("formats peso cell prices consistently via formatPhp with unit suffixes", () => {
+    expect(formatCellPrice(300, { unitName: "page", pricingUnit: "per_page", packageQty: null })).toBe("₱3.00 /page");
     expect(formatCellPrice(48000, { unitName: "pack", pricingUnit: "per_package", packageQty: 100 })).toBe(
-      "₱480 per pack of 100",
+      "₱480.00 per pack of 100",
     );
     expect(formatCellPrice(35000, { unitName: "box", pricingUnit: "per_package", packageQty: 100 })).toBe(
-      "₱350 per box of 100",
+      "₱350.00 per box of 100",
     );
     expect(formatCellPrice(240000, { unitName: "dozen", pricingUnit: "per_package", packageQty: 12 })).toBe(
-      "₱2,400 per dozen",
+      "₱2,400.00 per dozen",
     );
-    expect(formatCellPrice(2500, { unitName: "sheet", pricingUnit: "per_unit", packageQty: null })).toBe("₱25 /sheet");
-    expect(formatCellPrice(5000, { unitName: "set", pricingUnit: "per_unit", packageQty: null })).toBe("₱50 /set");
+    expect(formatCellPrice(2500, { unitName: "sheet", pricingUnit: "per_unit", packageQty: null })).toBe(
+      "₱25.00 /sheet",
+    );
+    expect(formatCellPrice(5000, { unitName: "set", pricingUnit: "per_unit", packageQty: null })).toBe("₱50.00 /set");
     expect(formatCellPrice(25000, { unitName: "shirt", pricingUnit: "per_unit", packageQty: null })).toBe(
-      "₱250 /shirt",
+      "₱250.00 /shirt",
     );
     expect(formatCellPrice(150000, { unitName: "ream", pricingUnit: "per_package", packageQty: 500 })).toBe(
-      "₱1,500 per ream of 500",
+      "₱1,500.00 per ream of 500",
     );
-    expect(formatCellPrice(15000, { unitName: "roll", pricingUnit: "per_unit", packageQty: null })).toBe("₱150 /roll");
+    expect(formatCellPrice(15000, { unitName: "roll", pricingUnit: "per_unit", packageQty: null })).toBe(
+      "₱150.00 /roll",
+    );
     expect(cellUnitSuffix({ unitName: "pc", pricingUnit: "per_unit", packageQty: null })).toBe("/pc");
   });
 
-  it("formats unit names and minimum order in pieces for packs, boxes, dozens, and single units", () => {
+  it("formats pack minimums in pieces with pack counts and non-pack minimums in the listing's unit", () => {
     const flyers = normalizeListing(FLYERS_ITEM)!;
     expect(unitDisplayName(flyers)).toBe("Pack of 100");
     expect(unitLine(flyers)).toBe("per pack of 100");
@@ -380,7 +430,34 @@ describe("listing price-table helpers", () => {
         minimumOrderQuantity: 1,
         minimumOrderPieces: 1,
       }),
-    ).toBe("1 piece");
+    ).toBe("1 sheet");
+    expect(
+      minimumOrderLine({
+        unitName: "roll",
+        pricingUnit: "per_unit",
+        packageQty: null,
+        minimumOrderQuantity: 5,
+        minimumOrderPieces: 5,
+      }),
+    ).toBe("5 rolls");
+    expect(
+      minimumOrderLine({
+        unitName: "shirt",
+        pricingUnit: "per_unit",
+        packageQty: null,
+        minimumOrderQuantity: 12,
+        minimumOrderPieces: 12,
+      }),
+    ).toBe("12 shirts");
+    expect(
+      minimumOrderLine({
+        unitName: "pc",
+        pricingUnit: "per_unit",
+        packageQty: null,
+        minimumOrderQuantity: 150,
+        minimumOrderPieces: 150,
+      }),
+    ).toBe("150 pieces");
     expect(
       minimumOrderLine({
         unitName: "page",
@@ -400,16 +477,71 @@ describe("listing price-table helpers", () => {
     });
   });
 
-  it("builds separate sections when extraAxis is present (Stickers A4 / A3)", () => {
+  it("builds separate sections for the real Stickers extraAxis shape (rowHeader Sticker, extraAxis key sheet_size)", () => {
     const stickers = normalizeListing(STICKERS_ITEM)!;
     const grid = buildPriceGrid(stickers)!;
+    expect(grid.rowHeader).toBe("Sticker");
     expect(grid.extraAxisLabel).toBe("Sheet size");
     expect(grid.sections.map((s) => s.extraLabel)).toEqual(["A4", "A3"]);
     expect(grid.pricedCount).toBe(2);
-    expect(grid.totalCells).toBe(8);
+    expect(grid.totalCells).toBe(24);
+    expect(grid.unplacedCount).toBe(0);
     expect(grid.sections[0]!.rows[0]!.cells[0]).toMatchObject({ offered: true, priceMinor: 2500 });
-    expect(grid.sections[0]!.rows[1]!.cells[1]).toEqual({ offered: false });
-    expect(grid.sections[1]!.rows[1]!.cells[1]).toMatchObject({ offered: true, priceMinor: 11000 });
+    expect(grid.sections[0]!.rows[2]!.cells[2]).toEqual({ offered: false });
+    expect(grid.sections[1]!.rows[2]!.cells[2]).toMatchObject({ offered: true, priceMinor: 11000 });
+    expect(priceTableSummary(stickers)).toBe("Price table · 2 of 24 offered · Min 1 sheet");
+  });
+
+  it("counts active spec options that cannot be placed in the grid instead of dropping them silently", () => {
+    const listing = normalizeListing({
+      ...FLYERS_ITEM,
+      optionGroups: [
+        {
+          id: "grp_flyers",
+          name: "Option",
+          kind: "spec",
+          required: true,
+          sortOrder: 0,
+          options: [
+            {
+              id: "o1",
+              label: "A6 / One side",
+              priceModifierMinor: 0,
+              specBinding: { fieldCode: "add_products_box", value: "a6.one_side", axes: { row: "a6", column: "one_side" } },
+              active: true,
+              sortOrder: 0,
+            },
+            {
+              id: "o_bad_row",
+              label: "Unknown / One side",
+              priceModifierMinor: 5000,
+              specBinding: { fieldCode: "add_products_box", value: "missing.one_side", axes: { row: "missing", column: "one_side" } },
+              active: true,
+              sortOrder: 1,
+            },
+            {
+              id: "o_bad_extra",
+              label: "Extra mismatch",
+              priceModifierMinor: 7000,
+              specBinding: { fieldCode: "add_products_box", value: "a6.two_sides.a4", axes: { row: "a6", column: "two_sides", extra: "a4" } },
+              active: true,
+              sortOrder: 2,
+            },
+            {
+              id: "o_inactive",
+              label: "Inactive option",
+              priceModifierMinor: 9000,
+              specBinding: null,
+              active: false,
+              sortOrder: 3,
+            },
+          ],
+        },
+      ],
+    })!;
+    const grid = buildPriceGrid(listing)!;
+    expect(grid.pricedCount).toBe(1);
+    expect(grid.unplacedCount).toBe(2);
   });
 
   it("formats shop-renamed rows alongside their canonical type and hint", () => {

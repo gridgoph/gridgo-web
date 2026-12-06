@@ -38,7 +38,10 @@ import {
   type SamplePhoto,
 } from "@/lib/listings";
 import {
+  EXPRESS_TABLE_NOT_SOLD_LABEL,
+  buildPriceGrid,
   hasPriceTable,
+  isExpressTableNotSoldYet,
   minimumOrderLine,
   splitAcceptedFormats,
   unitDisplayName,
@@ -99,6 +102,7 @@ export function ListingReviewPanel({
   const priceCheck = isPriceCheck(entry);
   const noPhotoChecks = skipsPhotoChecks(entry);
   const isTable = hasPriceTable(listing);
+  const expressNotSoldYet = isExpressTableNotSoldYet(listing);
 
   return (
     <>
@@ -135,16 +139,18 @@ export function ListingReviewPanel({
             <StatusChip tone={chip.tone} icon={chip.icon} label={chip.label} />
             {listing.suspendReason ? (
               <StatusChip tone="error" icon="ban" label="Taken down" />
+            ) : expressNotSoldYet ? (
+              <StatusChip
+                tone="neutral"
+                icon="clock"
+                label={EXPRESS_TABLE_NOT_SOLD_LABEL}
+              />
             ) : isTable && !listing.onTheBoard ? (
               <StatusChip tone="neutral" icon="circle-dashed" label="Off the board" />
             ) : isTable && listing.onTheBoard && listing.reviewStatus === "approved" ? (
               <StatusChip tone="success" icon="circle-check" label="On the board" />
             ) : null}
-            {listing.express ? (
-              <ExpressChip />
-            ) : listing.addProductsExpress ? (
-              <StatusChip tone="neutral" icon="zap" label="Express only" />
-            ) : null}
+            {listing.express && !expressNotSoldYet ? <ExpressChip /> : null}
           </div>
         </div>
       </div>
@@ -417,6 +423,7 @@ function ListingFacts({
 }) {
   const cap = printerCapLine(listing.printerMaxWidthFeet);
   const isTable = hasPriceTable(listing);
+  const expressNotSoldYet = isExpressTableNotSoldYet(listing);
   const groups = [...listing.groups].sort((a, b) => a.sortOrder - b.sortOrder);
   const extras = isTable ? addOns(listing) : [];
   const accepted =
@@ -473,8 +480,8 @@ function ListingFacts({
           <>
             <dt className="text-caption text-text-muted">Express</dt>
             <dd className="text-body text-text-primary m-0">
-              {!listing.express && listing.addProductsExpress
-                ? "Express only (not sold as a regular order)"
+              {expressNotSoldYet
+                ? EXPRESS_TABLE_NOT_SOLD_LABEL
                 : expressFactLine(Boolean(listing.express))}
             </dd>
           </>
@@ -770,9 +777,21 @@ function PriceCheckSection({ entry }: { entry: ReviewEntry }) {
   const rows = priceCheckRows(entry);
   const check = facts?.priceCheck ?? null;
   const target = priceCheckTargetLine(check?.targetBy ?? null, manilaToday());
-  const flaggedCount = check?.flags.length ?? rows.filter((r) => r.flag).length;
   const unit = unitLabel(facts?.unit ?? null);
   const isTable = hasPriceTable(entry.listing);
+  const grid = isTable ? buildPriceGrid(entry.listing, check?.flags ?? []) : null;
+  const flaggedCount = grid
+    ? grid.sections.reduce(
+        (total, section) =>
+          total +
+          section.rows.reduce(
+            (rowTotal, row) =>
+              rowTotal + row.cells.filter((cell) => cell.offered && cell.flag != null).length,
+            0,
+          ),
+        0,
+      )
+    : rows.filter((r) => r.flag).length;
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3">

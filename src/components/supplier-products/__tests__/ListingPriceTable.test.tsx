@@ -72,6 +72,7 @@ import { ListingPriceTable } from "@/components/supplier-products/ListingPriceTa
 import { SupplierProductDetail } from "@/components/supplier-products/SupplierProductDetail";
 import { SupplierProductFacts } from "@/components/supplier-products/SupplierProductFacts";
 import { SupplierProductList } from "@/components/supplier-products/SupplierProductList";
+import { EXPRESS_TABLE_NOT_SOLD_LABEL } from "@/lib/listing-price-table";
 import { normalizeListing } from "@/lib/listings";
 
 const TAXONOMY: Taxonomy = {
@@ -133,8 +134,9 @@ const TAXONOMY: Taxonomy = {
 } as Taxonomy;
 
 /**
- * Fixtures copied directly from gridgo-api origin/dev responses for
- * `GET /ops/catalog-items/:id`, `GET /ops/catalog-items`, and `GET /ops/catalog-reviews`.
+ * Fixtures matching real gridgo-api origin/dev (`GET /ops/catalog-items/:id`,
+ * `GET /ops/catalog-items`, `GET /ops/catalog-reviews`) response shapes for
+ * `ap_document_printing`, `ap_plans`, `ap_flyers`, and `ap_stickers`.
  */
 const DOCUMENTS_RAW = {
   id: "sci_docs",
@@ -357,6 +359,22 @@ const DOCUMENTS_RAW = {
   updatedAt: "2026-12-06T00:00:00.000Z",
 };
 
+/** Same Documents table once S3 writes `express: true`, `printLayouts`, and `expressPricing`. */
+const DOCUMENTS_S3_LIVE_RAW = {
+  ...DOCUMENTS_RAW,
+  id: "sci_docs_s3",
+  reviewStatus: "approved",
+  reviewedAt: "2026-12-06T01:00:00.000Z",
+  hasApprovedVersion: true,
+  express: true,
+  printLayouts: ["actual_size_original_position", "fit_to_paper"],
+  expressPricing: {
+    a4: { bw: 300, light: 800, full: 1500 },
+    short: { bw: 300, light: 800, full: 1500 },
+    long: { bw: 400, light: 1000, full: 1800 },
+  },
+};
+
 const PLANS_RAW = {
   id: "sci_plans",
   template: {
@@ -516,6 +534,34 @@ const PLANS_RAW = {
   updatedAt: "2026-12-06T01:00:00.000Z",
 };
 
+/** Same Plans table once S3 writes `express: true`, `printLayouts`, and `expressPricing.plans`. */
+const PLANS_S3_LIVE_RAW = {
+  ...PLANS_RAW,
+  id: "sci_plans_s3",
+  express: true,
+  printLayouts: ["actual_size_original_position", "fit_to_paper"],
+  expressPricing: {
+    plans: {
+      whiteprint: {
+        a2: { bw: 2500 },
+        "20x30": { bw: 2500 },
+        a1: { bw: 3500, colour: 5500 },
+        "24x36": { bw: 3500, colour: 5500 },
+        "30x40": { bw: 5000 },
+        a0: { bw: 6000 },
+        "36x42": { bw: 6000 },
+      },
+      blue_ink: { a1: { blue: 4500 }, "24x36": { blue: 4500 } },
+      blue_paper: {
+        a2: { blue: 3000 },
+        "20x30": { blue: 3000 },
+        a0: { blue: 7500 },
+        "36x42": { blue: 7500 },
+      },
+    },
+  },
+};
+
 const FLYERS_PACK_RAW = {
   id: "sci_flyers",
   template: {
@@ -638,8 +684,65 @@ const FLYERS_PACK_RAW = {
   updatedAt: "2026-12-06T00:00:00.000Z",
 };
 
+/** Copied from `GET /ops/catalog-items/:id` for `ap_stickers` on `gridgo-api` `origin/dev`. */
 const STICKERS_EXTRA_AXIS_RAW = {
   id: "sci_stickers",
+  template: {
+    addProductsServiceId: "ap_stickers",
+    addProductsServiceVersion: 1,
+    addProductsExpress: null,
+    managed: true,
+    priceOnly: true,
+    unit: "sheet",
+    addProductsUnit: { code: "sheet" },
+    readyTime: "next_day",
+    stockPhotos: [],
+    clientTips: [],
+    rowNames: {},
+    table: {
+      rowHeader: "Sticker",
+      rows: [
+        { key: "matte_paper", label: "Matte paper", hint: "sticker paper" },
+        { key: "glossy_paper", label: "Glossy paper", hint: "sticker paper" },
+        { key: "vinyl", label: "Vinyl", hint: "waterproof" },
+        { key: "clear", label: "Clear", hint: "see-through" },
+      ],
+      columns: [
+        { key: "print_only", label: "Print only", hint: null },
+        { key: "kiss_cut", label: "Kiss cut", hint: null },
+        { key: "die_cut", label: "Die cut", hint: null },
+      ],
+      extraAxis: {
+        key: "sheet_size",
+        label: "Sheet size",
+        values: [
+          { key: "a4", label: "A4", hint: null },
+          { key: "a3", label: "A3", hint: null },
+        ],
+      },
+    },
+    groupId: "sci_stickers_template_variants",
+    optionKeys: {
+      sco_st1: "matte_paper.print_only.a4",
+      sco_st2: "matte_paper.kiss_cut.a4",
+      sco_st3: "vinyl.die_cut.a4",
+      sco_st4: "vinyl.die_cut.a3",
+    },
+    shopConfirmed: true,
+    confirmedAt: "2026-10-05T00:00:00.000Z",
+    priceCheck: {
+      required: true,
+      submittedAt: "2026-10-05T00:00:00.000Z",
+      targetBy: "2026-10-05",
+      flags: [],
+    },
+  },
+  productionTime: { mode: "days", minDays: 1, maxDays: 1 },
+  productionTimeReview: { required: false, reasons: [], message: null },
+  reviewStatus: "approved",
+  reviewReason: null,
+  reviewedAt: "2026-10-05T01:00:00.000Z",
+  hasApprovedVersion: true,
   supplierId: "usr_shop_a",
   supplierServiceId: "service_marketing",
   subcategoryCode: "stickers_packaging_labels",
@@ -648,21 +751,28 @@ const STICKERS_EXTRA_AXIS_RAW = {
   basePriceMinor: 2500,
   pricingUnit: "per_unit",
   packageQty: null,
+  measureUnit: null,
+  minimumWidthMilli: null,
+  minimumHeightMilli: null,
+  minimumLengthMilli: null,
   minimumOrderQuantity: 1,
   unitName: "sheet",
   minimumOrderPieces: 1,
   table: {
-    rowHeader: "Material",
+    rowHeader: "Sticker",
     rows: [
       { key: "matte_paper", label: "Matte paper", hint: "sticker paper", shopName: null },
+      { key: "glossy_paper", label: "Glossy paper", hint: "sticker paper", shopName: null },
       { key: "vinyl", label: "Vinyl", hint: "waterproof", shopName: null },
+      { key: "clear", label: "Clear", hint: "see-through", shopName: null },
     ],
     columns: [
       { key: "print_only", label: "Print only", hint: null },
+      { key: "kiss_cut", label: "Kiss cut", hint: null },
       { key: "die_cut", label: "Die cut", hint: null },
     ],
     extraAxis: {
-      key: "sheet",
+      key: "sheet_size",
       label: "Sheet size",
       values: [
         { key: "a4", label: "A4", hint: null },
@@ -670,42 +780,93 @@ const STICKERS_EXTRA_AXIS_RAW = {
       ],
     },
   },
+  printerMaxWidthFeet: null,
+  printLayouts: [],
+  pricedByColour: false,
+  oneColour: false,
+  colourPricing: null,
+  express: false,
+  sampleAvailable: false,
+  samplePriceMinor: null,
+  coverSpineForm: false,
+  priceTiers: [],
+  speedTiers: [],
+  turnaroundMode: "override",
+  turnaroundHours: 10,
+  minimumTurnaroundHours: 10,
+  productionDayMinutes: 600,
+  turnaroundDays: 1,
+  turnaroundMinutes: 600,
+  minimumTurnaroundDays: 1,
+  minimumTurnaroundMinutes: 600,
+  fileFormatMode: "inherit",
   acceptedFormats: [
-    { code: "pdf", displayName: "PDF", inputKind: "file" },
-    { code: "google_drive", displayName: "Google Drive", inputKind: "url" },
+    { code: "canva_link", displayName: "Canva link", inputKind: "url", extensions: [], mimeTypes: [], active: true },
+    { code: "google_drive", displayName: "Google Drive", inputKind: "url", extensions: [], mimeTypes: [], active: true },
+    { code: "pdf", displayName: "PDF", inputKind: "file", extensions: ["pdf"], mimeTypes: ["application/pdf"], active: true },
   ],
   active: true,
-  reviewStatus: "approved",
+  suspendReason: null,
+  suspendedAt: null,
+  sortOrder: 1,
   version: 1,
   photos: [],
+  prepSteps: [],
   optionGroups: [
     {
-      id: "grp_stk",
+      id: "sci_stickers_template_variants",
       name: "Option",
       kind: "spec",
+      helpText: null,
       required: true,
+      selectionMode: "single",
       sortOrder: 0,
+      version: 1,
       options: [
         {
-          id: "st1",
+          id: "sco_st1",
           label: "A4 / Matte paper / Print only",
           priceModifierMinor: 0,
+          priceMultiplierBps: null,
           specBinding: { fieldCode: "add_products_box", value: "matte_paper.print_only.a4", axes: { row: "matte_paper", column: "print_only", extra: "a4" } },
           active: true,
           sortOrder: 0,
         },
         {
-          id: "st2",
-          label: "A3 / Vinyl / Die cut",
-          priceModifierMinor: 8500,
-          specBinding: { fieldCode: "add_products_box", value: "vinyl.die_cut.a3", axes: { row: "vinyl", column: "die_cut", extra: "a3" } },
+          id: "sco_st2",
+          label: "A4 / Matte paper / Kiss cut",
+          priceModifierMinor: 1000,
+          priceMultiplierBps: null,
+          specBinding: { fieldCode: "add_products_box", value: "matte_paper.kiss_cut.a4", axes: { row: "matte_paper", column: "kiss_cut", extra: "a4" } },
           active: true,
           sortOrder: 1,
+        },
+        {
+          id: "sco_st3",
+          label: "A4 / Vinyl / Die cut",
+          priceModifierMinor: 3500,
+          priceMultiplierBps: null,
+          specBinding: { fieldCode: "add_products_box", value: "vinyl.die_cut.a4", axes: { row: "vinyl", column: "die_cut", extra: "a4" } },
+          active: true,
+          sortOrder: 2,
+        },
+        {
+          id: "sco_st4",
+          label: "A3 / Vinyl / Die cut",
+          priceModifierMinor: 8500,
+          priceMultiplierBps: null,
+          specBinding: { fieldCode: "add_products_box", value: "vinyl.die_cut.a3", axes: { row: "vinyl", column: "die_cut", extra: "a3" } },
+          active: true,
+          sortOrder: 3,
         },
       ],
     },
   ],
-  updatedAt: "2026-12-06T00:00:00.000Z",
+  complete: true,
+  blockers: [],
+  reviewBlockers: [],
+  createdAt: "2026-10-05T00:00:00.000Z",
+  updatedAt: "2026-10-05T00:00:00.000Z",
 };
 
 const OLDER_LISTING_RAW = {
@@ -769,53 +930,84 @@ afterEach(() => {
 });
 
 describe("ListingPriceTable and SupplierProductFacts", () => {
-  it("renders Document printing with B&W, Light colour, Full colour rows, empty A3 cells as Not offered, units, files and links", () => {
+  it("renders Document printing with B&W, Light colour, Full colour rows, empty A3 cells as Not offered, shop-price title/caption, sticky row column, and not-sold-yet state", () => {
     const listing = normalizeListing(DOCUMENTS_RAW)!;
     render(<SupplierProductFacts shop={SHOP} listing={listing} taxonomy={TAXONOMY} />);
 
+    // B1: never claims "On the board" when Express prices are not on the listing yet.
+    expect(screen.queryByText("On the board")).not.toBeInTheDocument();
+    expect(screen.getAllByText(EXPRESS_TABLE_NOT_SOLD_LABEL).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("In review")).toBeInTheDocument();
-    expect(screen.getByText("On the board")).toBeInTheDocument();
-    expect(screen.getByText("Express only")).toBeInTheDocument();
     expect(screen.getByText("No minimum")).toBeInTheDocument();
     expect(screen.getByText("PDF, PNG")).toBeInTheDocument();
     expect(screen.getByText("Canva link, Google Drive")).toBeInTheDocument();
 
     const card = screen.getByTestId("listing-price-table");
+    expect(within(card).getByText("Shop prices")).toBeInTheDocument();
+    expect(
+      within(card).getByText("Shop's price per unit; clients pay this plus GRIDGO's fee."),
+    ).toBeInTheDocument();
     expect(within(card).getByText("Page")).toBeInTheDocument();
     expect(within(card).getByText("9 of 12 offered")).toBeInTheDocument();
 
     const table = within(card).getByRole("table");
-    // Wide tables stay scrollable inside the card.
     expect(table.closest("[data-slot='table-container']")).toHaveClass("overflow-x-auto");
+    expect(within(table).getByRole("columnheader", { name: "Per page" })).toHaveClass(
+      "sticky",
+      "left-0",
+    );
 
-    const bwRow = within(table).getByRole("rowheader", { name: /B&W/ }).closest("tr")!;
+    const bwHeader = within(table).getByRole("rowheader", { name: /B&W/ });
+    expect(bwHeader).toHaveClass("sticky", "left-0");
+    const bwRow = bwHeader.closest("tr")!;
     expect(within(bwRow).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "₱3 /page",
-      "₱3 /page",
-      "₱4 /page",
+      "₱3.00 /page",
+      "₱3.00 /page",
+      "₱4.00 /page",
       "Not offered",
     ]);
 
     const lightRow = within(table).getByRole("rowheader", { name: "Light colour" }).closest("tr")!;
     expect(within(lightRow).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "₱8 /page",
-      "₱8 /page",
-      "₱10 /page",
+      "₱8.00 /page",
+      "₱8.00 /page",
+      "₱10.00 /page",
       "Not offered",
     ]);
 
     const fullRow = within(table).getByRole("rowheader", { name: "Full colour" }).closest("tr")!;
     expect(within(fullRow).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "₱15 /page",
-      "₱15 /page",
-      "₱18 /page",
+      "₱15.00 /page",
+      "₱15.00 /page",
+      "₱18.00 /page",
       "Not offered",
     ]);
   });
 
-  it("renders Plans with the paired A0 / 36×42 column, shop-renamed Blueprint row, and /sheet prices", () => {
+  it("shows Express and On the board once S3 returns express:true with Express price rows", () => {
+    const docsLive = normalizeListing(DOCUMENTS_S3_LIVE_RAW)!;
+    const { unmount } = render(
+      <SupplierProductFacts shop={SHOP} listing={docsLive} taxonomy={TAXONOMY} />,
+    );
+    expect(screen.getByText("On the board")).toBeInTheDocument();
+    expect(screen.getByText("Express", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByText(EXPRESS_TABLE_NOT_SOLD_LABEL)).not.toBeInTheDocument();
+    unmount();
+
+    const plansLive = normalizeListing(PLANS_S3_LIVE_RAW)!;
+    render(<SupplierProductFacts shop={SHOP} listing={plansLive} taxonomy={TAXONOMY} />);
+    expect(screen.getByText("On the board")).toBeInTheDocument();
+    expect(screen.getByText("Express", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByText(EXPRESS_TABLE_NOT_SOLD_LABEL)).not.toBeInTheDocument();
+  });
+
+  it("renders Plans with the paired A0 / 36×42 column, shop-renamed Blueprint row, /sheet prices, and no On the board without S3 Express rows", () => {
     const listing = normalizeListing(PLANS_RAW)!;
     render(<SupplierProductFacts shop={SHOP} listing={listing} taxonomy={TAXONOMY} />);
+
+    // B1: approved S2 Plans table has no Express price rows yet, so it never shows "On the board".
+    expect(screen.queryByText("On the board")).not.toBeInTheDocument();
+    expect(screen.getAllByText(EXPRESS_TABLE_NOT_SOLD_LABEL).length).toBeGreaterThanOrEqual(1);
 
     const table = screen.getByRole("table");
     const a0Header = within(table).getByRole("columnheader", { name: /A0/ });
@@ -825,22 +1017,22 @@ describe("ListingPriceTable and SupplierProductFacts", () => {
 
     const wpBwRow = within(table).getByRole("rowheader", { name: /Whiteprint.*B&W lines/ }).closest("tr")!;
     expect(within(wpBwRow).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "₱25 /sheet",
-      "₱35 /sheet",
-      "₱50 /sheet",
-      "₱60 /sheet",
+      "₱25.00 /sheet",
+      "₱35.00 /sheet",
+      "₱50.00 /sheet",
+      "₱60.00 /sheet",
     ]);
 
     const blueprintRow = within(table).getByRole("rowheader", { name: /Blueprint.*Blue paper/ }).closest("tr")!;
     expect(within(blueprintRow).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "₱30 /sheet",
+      "₱30.00 /sheet",
       "Not offered",
       "Not offered",
-      "₱75 /sheet",
+      "₱75.00 /sheet",
     ]);
   });
 
-  it("renders a pack-priced Flyers listing with per-pack prices, minimum in pieces, and Taken down hold status", () => {
+  it("renders pack-priced Flyers with per-pack prices, minimum shown once, and Taken down hold status", () => {
     const heldFlyers = normalizeListing({
       ...FLYERS_PACK_RAW,
       active: false,
@@ -850,15 +1042,16 @@ describe("ListingPriceTable and SupplierProductFacts", () => {
     render(<SupplierProductFacts shop={SHOP} listing={heldFlyers} taxonomy={TAXONOMY} />);
 
     expect(screen.getByText("Taken down")).toBeInTheDocument();
-    expect(screen.getByText("200 pieces (2 packs of 100)")).toBeInTheDocument();
+    // Polish: minimum shown once (as the fact row, not duplicated as a badge inside the card).
+    expect(screen.getAllByText(/200 pieces \(2 packs of 100\)/)).toHaveLength(1);
     expect(screen.getByText("JPEG, PDF")).toBeInTheDocument();
     expect(screen.getByText("Canva link")).toBeInTheDocument();
 
     const table = screen.getByRole("table");
     const a6Row = within(table).getByRole("rowheader", { name: /A6/ }).closest("tr")!;
     expect(within(a6Row).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "₱350 per pack of 100",
-      "₱480 per pack of 100",
+      "₱350.00 per pack of 100",
+      "₱480.00 per pack of 100",
     ]);
     const shortRow = within(table).getByRole("rowheader", { name: /Short/ }).closest("tr")!;
     expect(within(shortRow).getAllByRole("cell").map((c) => c.textContent)).toEqual([
@@ -867,17 +1060,55 @@ describe("ListingPriceTable and SupplierProductFacts", () => {
     ]);
   });
 
-  it("renders separate labelled sections for an extraAxis table (Stickers A4 and A3 sheets)", () => {
+  it("renders real ap_stickers extraAxis sub-grids (rowHeader Sticker, A4 and A3 sheets) and shows minimum as 1 sheet", () => {
     const stickers = normalizeListing(STICKERS_EXTRA_AXIS_RAW)!;
-    render(<ListingPriceTable listing={stickers} />);
+    render(<SupplierProductFacts shop={SHOP} listing={stickers} taxonomy={TAXONOMY} />);
 
+    expect(screen.getByText("1 sheet")).toBeInTheDocument();
     expect(screen.getByText("Sheet size: A4")).toBeInTheDocument();
     expect(screen.getByText("Sheet size: A3")).toBeInTheDocument();
     const tables = screen.getAllByRole("table");
     expect(tables).toHaveLength(2);
-    expect(within(tables[0]!).getByText("₱25 /sheet")).toBeInTheDocument();
-    expect(within(tables[1]!).getByText("₱110 /sheet")).toBeInTheDocument();
-    expect(within(tables[0]!).getAllByText("Not offered")).toHaveLength(3);
+    expect(within(tables[0]!).getByRole("columnheader", { name: "Sticker" })).toBeInTheDocument();
+    expect(within(tables[0]!).getByText("₱25.00 /sheet")).toBeInTheDocument();
+    expect(within(tables[0]!).getByText("₱35.00 /sheet")).toBeInTheDocument();
+    expect(within(tables[0]!).getByText("₱60.00 /sheet")).toBeInTheDocument();
+    expect(within(tables[1]!).getByText("₱110.00 /sheet")).toBeInTheDocument();
+    expect(within(tables[0]!).getAllByText("Not offered")).toHaveLength(9);
+    expect(within(tables[1]!).getAllByText("Not offered")).toHaveLength(11);
+  });
+
+  it("states unplaced active prices under the grid rather than dropping them silently", () => {
+    const listing = normalizeListing({
+      ...FLYERS_PACK_RAW,
+      optionGroups: [
+        {
+          ...FLYERS_PACK_RAW.optionGroups[0],
+          options: [
+            FLYERS_PACK_RAW.optionGroups[0]!.options[0]!,
+            {
+              id: "sco_unplaced_1",
+              label: "Unknown row / One side",
+              priceModifierMinor: 5000,
+              specBinding: { fieldCode: "add_products_box", value: "bad.one_side", axes: { row: "bad", column: "one_side" } },
+              active: true,
+              sortOrder: 1,
+            },
+            {
+              id: "sco_unplaced_2",
+              label: "Unbound option",
+              priceModifierMinor: 6000,
+              specBinding: null,
+              active: true,
+              sortOrder: 2,
+            },
+          ],
+        },
+      ],
+    })!;
+
+    render(<ListingPriceTable listing={listing} />);
+    expect(screen.getByText("2 prices could not be placed in the table.")).toBeInTheDocument();
   });
 
   it("leaves an older listing without a table completely unchanged", () => {
@@ -896,14 +1127,16 @@ describe("ListingPriceTable and SupplierProductFacts", () => {
 });
 
 describe("Supplier products list and detail with table listings", () => {
-  it("shows table summary and pack unit in Supplier products list beside an older listing", async () => {
+  it("shows table summary, pack unit, S2 not-sold-yet chip, S3 Express chip, and older listing unchanged in Supplier products list", async () => {
     api.listStaffCatalogItems.mockResolvedValue({
       items: [
         { shop: SHOP, item: FLYERS_PACK_RAW },
+        { shop: SHOP, item: PLANS_RAW },
+        { shop: SHOP, item: DOCUMENTS_S3_LIVE_RAW },
         { shop: SHOP, item: OLDER_LISTING_RAW },
       ],
       shops: [SHOP],
-      total: 2,
+      total: 4,
     });
 
     render(<SupplierProductList />);
@@ -913,6 +1146,17 @@ describe("Supplier products list and detail with table listings", () => {
     expect(within(flyersRow).getByText("Price table · 4 of 8 offered · Min 200 pieces")).toBeInTheDocument();
     expect(within(flyersRow).getByText("From ₱350.00 per pack of 100")).toBeInTheDocument();
     expect(within(flyersRow).getByText("In review")).toBeInTheDocument();
+
+    // B1: approved S2 Plans row never shows "On the board".
+    const plansRow = within(table).getByRole("link", { name: "Plans" }).closest("tr")!;
+    expect(within(plansRow).getByText(EXPRESS_TABLE_NOT_SOLD_LABEL)).toBeInTheDocument();
+    expect(within(plansRow).queryByText("On the board")).not.toBeInTheDocument();
+
+    // S3 live Documents row shows "On the board" and Express chip.
+    const docsS3Row = within(table).getByRole("link", { name: "Document printing" }).closest("tr")!;
+    expect(within(docsS3Row).getByText("On the board")).toBeInTheDocument();
+    expect(within(docsS3Row).getByText("Express")).toBeInTheDocument();
+    expect(within(docsS3Row).queryByText(EXPRESS_TABLE_NOT_SOLD_LABEL)).not.toBeInTheDocument();
 
     const legacyRow = within(table).getByRole("link", { name: "Die-cut sticker" }).closest("tr")!;
     expect(within(legacyRow).getByText("Finish: Gloss")).toBeInTheDocument();
@@ -932,8 +1176,10 @@ describe("Supplier products list and detail with table listings", () => {
 
     const { unmount } = render(<SupplierProductDetail itemId="sci_docs" />);
     expect(await screen.findByTestId("listing-price-table")).toBeInTheDocument();
-    expect(screen.getAllByText("₱3 /page")).toHaveLength(2);
-    expect(screen.getByText("₱18 /page")).toBeInTheDocument();
+    expect(screen.queryByText("On the board")).not.toBeInTheDocument();
+    expect(screen.getAllByText(EXPRESS_TABLE_NOT_SOLD_LABEL).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("₱3.00 /page")).toHaveLength(2);
+    expect(screen.getByText("₱18.00 /page")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Reason the shop will see"), "Wrong A4 rate");
     await user.click(screen.getByRole("button", { name: "Take down" }));
     await waitFor(() =>
@@ -966,8 +1212,8 @@ describe("Listing reviews desk with table listings", () => {
     const docsTable = within(screen.getByTestId("listing-price-table")).getByRole("table");
     expect(within(docsTable).getByRole("rowheader", { name: "Light colour" })).toBeInTheDocument();
     expect(within(docsTable).getByRole("rowheader", { name: "Full colour" })).toBeInTheDocument();
-    expect(within(docsTable).getAllByText("₱3 /page")).toHaveLength(2);
-    expect(within(docsTable).getByText("₱18 /page")).toBeInTheDocument();
+    expect(within(docsTable).getAllByText("₱3.00 /page")).toHaveLength(2);
+    expect(within(docsTable).getByText("₱18.00 /page")).toBeInTheDocument();
     expect(within(docsTable).getAllByText("Not offered")).toHaveLength(3);
     expect(screen.getByText("PDF, PNG")).toBeInTheDocument();
     expect(screen.getByText("Canva link, Google Drive")).toBeInTheDocument();
@@ -980,11 +1226,11 @@ describe("Listing reviews desk with table listings", () => {
       expect(api.decideCatalogReview).toHaveBeenCalledWith("sci_docs", 1, { status: "approved" }),
     );
 
-    // Switching to Flyers shows pack prices and minimum in pieces, and Send back works unchanged.
+    // Switching to Flyers shows pack prices and minimum once, and Send back works unchanged.
     await user.click(screen.getByRole("button", { name: /Flyers/ }));
     expect(await screen.findByRole("heading", { level: 2, name: "Flyers" })).toBeVisible();
-    expect(screen.getByText("₱480 per pack of 100")).toBeInTheDocument();
-    expect(screen.getByText("200 pieces (2 packs of 100)")).toBeInTheDocument();
+    expect(screen.getByText("₱480.00 per pack of 100")).toBeInTheDocument();
+    expect(screen.getAllByText(/200 pieces \(2 packs of 100\)/)).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Send back" }));
     const dialog = await screen.findByRole("dialog");
@@ -1005,21 +1251,84 @@ describe("Listing reviews desk with table listings", () => {
     expect(screen.getByRole("checkbox", { name: /No watermark/ })).toBeInTheDocument();
   });
 
-  it("shows unusual-price flags with the pack unit inside the cell, and shows add-ons alongside a non-priceOnly table", () => {
-    const flyers = normalizeListing({
-      ...FLYERS_PACK_RAW,
+  it("never shows On the board for an approved S2 Documents/Plans table in review, and shows On the board + Express once S3 rows exist", async () => {
+    const user = userEvent.setup();
+    api.listCatalogReviews.mockImplementation(async (status: string) =>
+      status === "approved"
+        ? { items: [PLANS_RAW, DOCUMENTS_S3_LIVE_RAW], nextCursor: null }
+        : { items: [], nextCursor: null },
+    );
+
+    render(<ListingReviewsDesk tree="ops" />);
+    await user.click(await screen.findByRole("button", { name: "Approved" }));
+
+    // Approved S2 Plans table: no "On the board", shows "Not sold yet: Express prices come later".
+    await user.click(await screen.findByRole("button", { name: /Plans/ }));
+    const panel = screen.getByRole("region", { name: "Listing under review" });
+    expect(within(panel).getByRole("heading", { level: 2, name: "Plans" })).toBeVisible();
+    expect(within(panel).queryByText("On the board")).not.toBeInTheDocument();
+    expect(within(panel).getAllByText(EXPRESS_TABLE_NOT_SOLD_LABEL).length).toBeGreaterThanOrEqual(1);
+
+    // Approved S3 Documents table: shows "On the board" and "Express" chip, never not-sold-yet.
+    await user.click(screen.getByRole("button", { name: /Document printing/ }));
+    expect(within(panel).getByRole("heading", { level: 2, name: "Document printing" })).toBeVisible();
+    expect(within(panel).getByText("On the board")).toBeInTheDocument();
+    expect(within(panel).getByText("Express", { selector: "span" })).toBeInTheDocument();
+    expect(within(panel).queryByText(EXPRESS_TABLE_NOT_SOLD_LABEL)).not.toBeInTheDocument();
+  });
+
+  it("counts unusual-price flags on older v1 template listings from priced rows only (N1)", async () => {
+    const v1WithOrphanFlag = {
+      ...OLDER_LISTING_RAW,
+      id: "sci_v1_flags",
+      name: "V1 flyers",
+      basePriceMinor: 500,
+      pricingUnit: "per_unit",
+      measureUnit: null,
+      photos: [],
       optionGroups: [
-        ...FLYERS_PACK_RAW.optionGroups,
         {
-          id: "grp_addons",
-          name: "Lamination",
-          kind: "addon",
-          required: false,
-          sortOrder: 1,
-          options: [{ id: "lam_matte", label: "Matte lamination", priceModifierMinor: 5000, active: true, sortOrder: 0 }],
+          id: "grp_v1",
+          name: "Options",
+          kind: "spec",
+          required: true,
+          sortOrder: 0,
+          options: [{ id: "o1", label: "A4 / Glossy", priceModifierMinor: 0, active: true, sortOrder: 0 }],
         },
       ],
-    })!;
+      template: {
+        templateId: "tpl_flyers",
+        managed: true,
+        priceOnly: true,
+        shopConfirmed: true,
+        unit: "piece",
+        optionKeys: { o1: "a4_glossy" },
+        priceCheck: {
+          required: true,
+          submittedAt: "2026-10-01T01:00:00Z",
+          targetBy: "2026-10-01",
+          flags: [
+            {
+              optionKey: "removed_option_key",
+              code: "outside_usual_range",
+              priceMinor: 99900,
+              range: { minMinor: 500, maxMinor: 5000 },
+            },
+          ],
+        },
+      },
+    };
+    api.listCatalogReviews.mockImplementation(async (status: string) =>
+      status === "pending" ? { items: [v1WithOrphanFlag], nextCursor: null } : { items: [], nextCursor: null },
+    );
+
+    render(<ListingReviewsDesk tree="ops" />);
+    expect(await screen.findByRole("heading", { level: 3, name: "Price check" })).toBeVisible();
+    expect(screen.queryByText(/unusual price/i)).not.toBeInTheDocument();
+  });
+
+  it("shows unusual-price flags with the pack unit inside the cell", () => {
+    const flyers = normalizeListing(FLYERS_PACK_RAW)!;
 
     render(
       <ListingPriceTable

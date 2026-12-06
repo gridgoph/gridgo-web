@@ -29,6 +29,7 @@ import { ExpressChip } from "@/components/ui/ExpressChip";
 import { getTaxonomy, listStaffCatalogItems } from "@/lib/api/client";
 import type { Taxonomy } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
+import { isExpressTableNotSoldYet } from "@/lib/listing-price-table";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import {
@@ -258,10 +259,8 @@ export function SupplierProductList() {
               {review ? (
                 <StatusChip tone={review.tone} icon={review.icon} label={review.label} />
               ) : null}
-              {row.listing.express ? (
+              {row.listing.express && !isExpressTableNotSoldYet(row.listing) ? (
                 <ExpressChip />
-              ) : row.listing.addProductsExpress ? (
-                <StatusChip tone="neutral" icon="zap" label="Express only" />
               ) : null}
             </span>
           );

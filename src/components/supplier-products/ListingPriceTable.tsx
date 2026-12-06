@@ -1,7 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -14,7 +14,6 @@ import { formatPhp } from "@/lib/format";
 import {
   buildPriceGrid,
   formatCellPrice,
-  minimumOrderLine,
   rowHeaderText,
   unitDisplayName,
 } from "@/lib/listing-price-table";
@@ -25,8 +24,8 @@ import { cn } from "@/lib/utils";
 /**
  * Staff display of a listing built from an Add products price table
  * (gridgo-supplier#347, D1): rows down, columns across, every offered cell with
- * its peso price and unit, empty cells as "Not offered". Wide tables scroll
- * horizontally inside the card so narrow viewports keep their layout.
+ * its shop price and unit, empty cells as "Not offered". Wide tables scroll
+ * horizontally inside the card with a sticky row-label column on narrow screens.
  */
 export function ListingPriceTable({
   listing,
@@ -39,32 +38,30 @@ export function ListingPriceTable({
   const grid = buildPriceGrid(listing, flags);
   if (!grid) return null;
 
-  const hasMinimum = listing.minimumOrderPieces != null && listing.minimumOrderPieces > 0;
-
   return (
     <Card
       size="sm"
       className="min-w-0 w-full gap-0 border border-outline bg-card py-0 ring-0"
       data-testid="listing-price-table"
     >
-      <CardHeader className="gap-2 border-b border-outline px-4 py-3">
+      <CardHeader className="gap-1.5 border-b border-outline px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-body text-text-primary">Price table</CardTitle>
+          <CardTitle className="text-body text-text-primary">Shop prices</CardTitle>
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="secondary">{unitDisplayName(listing)}</Badge>
             <Badge variant="outline">
               {grid.pricedCount} of {grid.totalCells} offered
             </Badge>
-            {hasMinimum ? (
-              <Badge variant="outline">Min {minimumOrderLine(listing)}</Badge>
-            ) : null}
           </div>
         </div>
+        <CardDescription className="text-caption text-text-muted">
+          Shop&apos;s price per unit; clients pay this plus GRIDGO&apos;s fee.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex min-w-0 flex-col gap-4 px-0 py-0">
         {grid.sections.map((section, sectionIndex) => {
           const captionParts = [
-            listing.name ? `${listing.name} price table` : "Price table",
+            listing.name ? `${listing.name} shop prices` : "Shop prices",
             section.extraLabel
               ? `${grid.extraAxisLabel ? `${grid.extraAxisLabel} ` : ""}${section.extraLabel}`
               : null,
@@ -96,10 +93,10 @@ export function ListingPriceTable({
               <Table>
                 <caption className="sr-only">{captionParts.join(", ")}</caption>
                 <TableHeader>
-                  <TableRow className="border-outline bg-muted/40 hover:bg-muted/40">
+                  <TableRow className="border-outline bg-muted hover:bg-muted">
                     <TableHead
                       scope="col"
-                      className="h-auto px-4 py-2.5 text-caption text-text-muted font-normal"
+                      className="sticky left-0 z-10 h-auto border-r border-outline bg-muted px-4 py-2.5 text-caption text-text-muted font-normal"
                     >
                       {grid.rowHeader || "Option"}
                     </TableHead>
@@ -128,10 +125,10 @@ export function ListingPriceTable({
                   {section.rows.map(({ row, cells }) => {
                     const header = rowHeaderText(row);
                     return (
-                      <TableRow key={row.key} className="border-outline">
+                      <TableRow key={row.key} className="group border-outline">
                         <th
                           scope="row"
-                          className="px-4 py-2.5 text-left align-middle font-normal whitespace-nowrap"
+                          className="sticky left-0 z-10 border-r border-outline bg-card px-4 py-2.5 text-left align-middle font-normal whitespace-nowrap group-hover:bg-muted"
                         >
                           <span
                             className="block text-body text-text-primary"
@@ -189,6 +186,21 @@ export function ListingPriceTable({
             </div>
           );
         })}
+        {grid.unplacedCount > 0 ? (
+          <p
+            role="note"
+            className="text-caption text-text-secondary border-outline m-0 flex items-center gap-1.5 border-t px-4 py-2.5"
+          >
+            <TriangleAlert
+              aria-hidden
+              className="size-3.5 shrink-0"
+              style={{ color: "var(--color-warning)" }}
+            />
+            {grid.unplacedCount === 1
+              ? "1 price could not be placed in the table."
+              : `${grid.unplacedCount} prices could not be placed in the table.`}
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );

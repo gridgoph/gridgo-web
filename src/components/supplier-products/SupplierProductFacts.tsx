@@ -2,7 +2,9 @@ import { formatDateTime, formatPhp } from "@/lib/format";
 import type { Taxonomy } from "@/lib/api/types";
 import { addOns, type Listing } from "@/lib/listings";
 import {
+  EXPRESS_TABLE_NOT_SOLD_LABEL,
   hasPriceTable,
+  isExpressTableNotSoldYet,
   minimumOrderLine,
   splitAcceptedFormats,
   unitDisplayName,
@@ -43,6 +45,7 @@ export function SupplierProductFacts({
   const board = listingBoardState(listing);
   const review = listingReviewState(listing);
   const isTable = hasPriceTable(listing);
+  const expressNotSoldYet = isExpressTableNotSoldYet(listing);
   const accepted = isTable ? splitAcceptedFormats(listing) : null;
   const extras = isTable ? addOns(listing) : [];
   return (
@@ -59,11 +62,7 @@ export function SupplierProductFacts({
           {review ? (
             <StatusChip tone={review.tone} icon={review.icon} label={review.label} />
           ) : null}
-          {listing.express ? (
-            <ExpressChip />
-          ) : listing.addProductsExpress ? (
-            <StatusChip tone="neutral" icon="zap" label="Express only" />
-          ) : null}
+          {listing.express && !expressNotSoldYet ? <ExpressChip /> : null}
           {listing.productionTimeReview?.required ? (
             <StatusChip tone="warning" icon="triangle-alert" label={PRODUCTION_TIME_REVIEW_TITLE} />
           ) : null}
@@ -115,8 +114,8 @@ export function SupplierProductFacts({
           <>
             <dt className="text-caption text-text-muted">Express</dt>
             <dd className="text-body text-text-primary m-0">
-              {!listing.express && listing.addProductsExpress
-                ? "Express only (not sold as a regular order)"
+              {expressNotSoldYet
+                ? EXPRESS_TABLE_NOT_SOLD_LABEL
                 : expressFactLine(Boolean(listing.express))}
             </dd>
           </>
