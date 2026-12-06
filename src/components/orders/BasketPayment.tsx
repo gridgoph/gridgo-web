@@ -5,13 +5,15 @@ import Link from "next/link";
 
 import { EvidencePlate } from "@/components/orders/EvidencePreview";
 import { ReceiptReferenceOcr } from "@/components/orders/ReceiptReferenceOcr";
-import { CANCELLED_RECEIPT_UNDECIDED } from "@/components/orders/PaymentDecision";
 import { RejectPaymentDialog, rejectPaymentCopy } from "@/components/orders/RejectPaymentDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/StatusChip";
-import type { Basket, Order } from "@/lib/api/types";
+import type { Basket, Order, Role } from "@/lib/api/types";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import {
+  activeBasketGroups,
   basketPaymentPending,
+  basketPaymentUnavailable,
   cancelledShares,
   currentGroup,
   groupDeliveryPosition,
@@ -19,6 +21,13 @@ import {
   type CancelledShare,
 } from "@/lib/baskets";
 import { formatDateTime, formatPhp } from "@/lib/format";
+import {
+  CANCELLED_BASKET_GROUP_RECEIPT_COPY,
+  CANCELLED_RECEIPT_RECONCILE_BY_HAND,
+  basketUnavailableExplanation,
+  remainingUnpaidBasketGroups,
+  staffCanActOnOrder,
+} from "@/lib/order-cancel";
 import { presentConfirmationSource, presentPaymentStatus } from "@/lib/order-state";
 
 type Props = {
@@ -29,10 +38,13 @@ type Props = {
   /** Which tree the links stay inside. */
   tree: "ops" | "admin";
   busy: boolean;
+  role?: Role;
+  testOperations?: boolean;
   rejectError?: string | null;
   onConfirm: () => void;
   onReject: (reason: string) => Promise<boolean | void> | boolean | void;
   onRejectOpen?: () => void;
+  onRejectForceClosed?: () => void;
 };
 
 /**
@@ -49,21 +61,35 @@ export function BasketPayment({
   basketError,
   tree,
   busy,
+  role,
+  testOperations,
   rejectError,
   onConfirm,
   onReject,
   onRejectOpen,
+  onRejectForceClosed,
 }: Props) {
   const [rejecting, setRejecting] = useState(false);
+  const contextTestOperations = useTestOperations();
+  const effectiveTestOperations = testOperations ?? contextTestOperations;
 
   useEffect(() => {
     setRejecting(false);
   }, [order.id, basket?.id]);
 
+  const canAct = staffCanActOnOrder(order, {
+    role,
+    testOperations: effectiveTestOperations,
+  });
   const isPending = basket ? basketPaymentPending(basket) : false;
+  const canDecideHere = isPending && order.state !== "cancelled" && canAct;
+
   useEffect(() => {
-    if (!isPending) setRejecting(false);
-  }, [isPending]);
+    if (rejecting && !canDecideHere) {
+      setRejecting(false);
+      onRejectForceClosed?.();
+    }
+  }, [rejecting, canDecideHere, onRejectForceClosed]);
 
   if (!basket) {
     return (
@@ -81,6 +107,13 @@ export function BasketPayment({
   const status = presentPaymentStatus(payment.status);
   const group = currentGroup(basket, order.id);
   const owed = cancelledShares(basket);
+  const unavailable = basketPaymentUnavailable(basket);
+  const unavailableNote = basketUnavailableExplanation(basket, order.id);
+  const otherUnpaidGroups = unavailable
+    ? remainingUnpaidBasketGroups(basket, order.id)
+    : [];
+  const hasLiveSibling = activeBasketGroups(basket, order.id).length > 0;
+
   return (
     <div className="rounded-card border border-outline-subtle px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -149,15 +182,47 @@ export function BasketPayment({
       ) : payment.rejectionReason ? (
         <p className="text-caption text-text-secondary m-0 mt-2">
           Sent back {formatDateTime(payment.rejectedAt)}: &ldquo;{payment.rejectionReason}
-          &rdquo; The client can submit a new reference for the whole order.
+          &rdquo;
+          {unavailable
+            ? ""
+            : " The client can submit a new reference for the whole order."}
         </p>
-      ) : (
+      ) : !unavailable ? (
         <p className="text-caption text-text-muted m-0 mt-2">
           The client pays every shop with one QR transfer.
         </p>
-      )}
+      ) : null}
 
-      {basketPaymentPending(basket) ? (
+      {unavailableNote ? (
+        <div className="mt-3 flex flex-col gap-2" data-testid="basket-payment-unavailable">
+          <p className="text-caption text-text-secondary m-0">{unavailableNote}</p>
+          {otherUnpaidGroups.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-caption text-text-muted m-0">
+                {order.state === "cancelled"
+                  ? "Remaining unpaid groups still need to be cancelled:"
+                  : "Other unpaid groups in this basket still need to be cancelled:"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {otherUnpaidGroups.map((entry) => {
+                  const name = groupName(entry.label, groupDeliveryPosition(entry));
+                  return (
+                    <Link
+                      key={entry.orderId}
+                      href={`/${tree}/orders/${encodeURIComponent(entry.orderId)}`}
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      Open {name} to cancel
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {isPending ? (
         <div className="mt-3 flex flex-col gap-2">
           <p className="text-caption text-text-secondary m-0">
             Check the transfer against{" "}
@@ -167,14 +232,23 @@ export function BasketPayment({
           </p>
           <CancelledShareNotes shares={owed} orderId={order.id} tree={tree} />
           {order.state === "cancelled" ? (
-            // The shared receipt is decided from a live group of the basket.
-            // From this cancelled group, Confirm would record its share as
-            // paid and owed back, so neither button renders here.
+            // The shared receipt is decided from an active group of the basket.
+            // From this cancelled group, Confirm would record its share as paid
+            // and owed back, so neither button renders here.
             <p className="text-caption text-text-secondary m-0">
-              {CANCELLED_RECEIPT_UNDECIDED}
+              {hasLiveSibling
+                ? CANCELLED_BASKET_GROUP_RECEIPT_COPY
+                : CANCELLED_RECEIPT_RECONCILE_BY_HAND}
             </p>
-          ) : (
+          ) : !canAct ? null : (
             <>
+              {owed.length > 0 ? (
+                <p className="text-caption text-text-secondary m-0">
+                  If any voucher check passes, confirming records the cancelled
+                  group&rsquo;s share as paid and it will need a refund from that
+                  group&rsquo;s order.
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" disabled={busy} onClick={onConfirm}>
                   Confirm payment for all {basket.groups.length} groups
@@ -217,7 +291,7 @@ export function BasketPayment({
         </div>
       ) : null}
 
-      {owed.length && !basketPaymentPending(basket) ? (
+      {owed.length && !isPending ? (
         <div className="mt-3">
           <CancelledShareNotes shares={owed} orderId={order.id} tree={tree} />
         </div>

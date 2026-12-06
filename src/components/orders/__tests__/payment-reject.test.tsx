@@ -310,7 +310,7 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
 
 describe("No cancel while a receipt waits on Operations", () => {
   const BASE =
-    "This order cannot be cancelled while its receipt waits. Decide the receipt first, and reject it if no money arrived.";
+    "This order cannot be cancelled while its receipt waits. Decide the receipt first — reject it if no money arrived, then cancel the unpaid order here.";
 
   it("names Quality check's Cancel only when confirming sends the order there", async () => {
     currentOrder = makeOrder({
@@ -359,7 +359,7 @@ describe("No cancel while a receipt waits on Operations", () => {
     expect(screen.queryByText(/refund/i)).not.toBeInTheDocument();
   });
 
-  it("never offers Confirm or Reject for a receipt left pending on a cancelled order", async () => {
+  it("never offers Confirm or Reject for a regular initial receipt left pending on a cancelled order", async () => {
     currentOrder = makeOrder({
       state: "cancelled",
       cancelledAt: "2026-12-06T04:15:00Z",
@@ -368,7 +368,9 @@ describe("No cancel while a receipt waits on Operations", () => {
     render(<OrderWorkspace queueHref="/ops/orders" />);
 
     expect(
-      await screen.findByText(/This order is cancelled\. Its receipt was never decided/),
+      await screen.findByText(
+        /This order is cancelled\. This receipt cannot be decided here and must be reconciled by hand\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm this payment" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
@@ -384,7 +386,9 @@ describe("A basket's shared receipt on a cancelled group", () => {
     const props = { basket, basketError: null, tree: "ops" as const, busy: false, onConfirm: vi.fn(), onReject: vi.fn() };
 
     const { unmount } = render(<BasketPayment order={cancelled} {...props} />);
-    expect(screen.getByText(/This order is cancelled\. Its receipt was never decided/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/This order is cancelled\. Decide the shared basket payment from an active group/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Confirm payment for all/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
     unmount();
@@ -392,7 +396,9 @@ describe("A basket's shared receipt on a cancelled group", () => {
     render(<BasketPayment order={live} {...props} />);
     expect(screen.getByRole("button", { name: "Confirm payment for all 2 groups" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
-    expect(screen.queryByText(/Its receipt was never decided/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Decide the shared basket payment from an active group/),
+    ).not.toBeInTheDocument();
   });
 });
 

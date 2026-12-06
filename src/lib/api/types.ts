@@ -1532,6 +1532,13 @@ export type Order = {
   orderType?: string;
   /** Express document order details, scoped per reader by the API. Shape is read defensively. */
   expressOrder?: ExpressOrderFacts | null;
+  /** Group Express metadata when the order belongs to a group order (`operational-model.js`). */
+  groupOrder?: {
+    id: string;
+    memberCount?: number;
+    hostName?: string | null;
+    shopDecision?: { status?: string | null } | null;
+  } | null;
   /** `pickup` (the client collects at the shop) or `delivery`. */
   fulfillmentMode?: string | null;
   /** How the client paid, bounded for shops: `in_app | cash | voucher`. */
