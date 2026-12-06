@@ -76,6 +76,7 @@ import {
   type ReviewKind,
 } from "@/lib/listing-review";
 import { manilaToday, priceCheckTargetLine } from "@/lib/product-templates";
+import type { FormatLookupEntry } from "@/lib/listing-price-table";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { normalizeStaffCatalogPage, readStaffShop } from "@/lib/supplier-products";
@@ -166,7 +167,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
   // null until the names have been read, so a row never says "Unnamed" early.
   const [shops, setShops] = useState<Map<string, string> | null>(null);
   const [taxonomy, setTaxonomy] = useState<Taxonomy | null>(null);
-  const [formats, setFormats] = useState<Map<string, string>>(new Map());
+  const [formats, setFormats] = useState<Map<string, FormatLookupEntry>>(new Map());
   const [filters, setFilters] = useState<ReviewFilters>(DEFAULT_REVIEW_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -262,7 +263,14 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
     ]);
     setShops(names);
     if (tax) setTaxonomy(tax);
-    setFormats(new Map(list.map((format) => [format.code, format.displayName])));
+    setFormats(
+      new Map(
+        list.map((format) => [
+          format.code,
+          { displayName: format.displayName, inputKind: format.inputKind },
+        ]),
+      ),
+    );
   }, []);
 
   useEffect(() => {
@@ -287,7 +295,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
     [taxonomy],
   );
   const formatName = useCallback(
-    (code: string) => formats.get(code) ?? code.replace(/_/g, " "),
+    (code: string) => formats.get(code)?.displayName ?? code.replace(/_/g, " "),
     [formats],
   );
 
@@ -668,7 +676,11 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
                               label="Change"
                             />
                           ) : null}
-                          {entry.listing.express ? <ExpressChip /> : null}
+                          {entry.listing.express ? (
+                            <ExpressChip />
+                          ) : entry.listing.addProductsExpress ? (
+                            <StatusChip tone="neutral" icon="zap" label="Express only" />
+                          ) : null}
                           {waiting && entry.blockers.length ? (
                             <StatusChip {...reviewChip(entry)} />
                           ) : null}
@@ -799,6 +811,7 @@ export function ListingReviewsDesk({ tree }: { tree: "ops" | "admin" }) {
               shopName={shopName(selectedEntry.listing.supplierId)}
               typeName={typeName}
               formatName={formatName}
+              formatLookup={formats}
               tree={tree}
               busy={busy}
               actionError={actionError}

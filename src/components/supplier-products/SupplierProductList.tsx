@@ -258,7 +258,11 @@ export function SupplierProductList() {
               {review ? (
                 <StatusChip tone={review.tone} icon={review.icon} label={review.label} />
               ) : null}
-              {row.listing.express ? <ExpressChip /> : null}
+              {row.listing.express ? (
+                <ExpressChip />
+              ) : row.listing.addProductsExpress ? (
+                <StatusChip tone="neutral" icon="zap" label="Express only" />
+              ) : null}
             </span>
           );
         },

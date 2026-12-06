@@ -35,6 +35,16 @@ import {
   type ProductionTimeChoice,
   type ProductionTimeReview,
 } from "@/lib/production-time-choice";
+import {
+  readAcceptedFormats,
+  readAddProductsExpress,
+  readListingPriceTable,
+  readOptionAxes,
+  type AcceptedFormatInfo,
+  type AddProductsExpressKind,
+  type ListingPriceTable,
+  type OptionAxes,
+} from "@/lib/listing-price-table";
 
 export type PricingUnit =
   | "per_unit"
@@ -104,6 +114,10 @@ export type SpecOption = {
    * layout and colour pricing (a "20x30 / A2" option bound to A2 is A2).
    */
   paper?: string | null;
+  /** Present on Add products price-table options (`specBinding.axes`). */
+  axes?: OptionAxes | null;
+  /** `specBinding.value` on Add products price-table options (e.g. `"bw.a4"`). */
+  optionKey?: string | null;
 };
 
 /** Spec bindings that name the paper a size option prints on. */
@@ -143,6 +157,24 @@ export type Listing = {
   basePriceMinor: number;
   pricingUnit: PricingUnit;
   packageQty: number | null;
+  /**
+   * Display unit noun on listings saved through Add products (`unitName`:
+   * `page`, `sheet`, `pc`, `pack`, `box`, `set`, `shirt`, `dozen`, or a custom
+   * noun). Null on listings saved any other way.
+   */
+  unitName?: string | null;
+  /**
+   * Minimum order shown in pieces on Add products listings (`minimumOrderPieces`,
+   * derived by the server from `minimumOrderQuantity × packageQty` for packs).
+   */
+  minimumOrderPieces?: number | null;
+  /**
+   * Row × column layout projected by the server for Add products listings.
+   * Null on older listings and on shop list reads that omit the layout.
+   */
+  table?: ListingPriceTable | null;
+  /** Express-only classification stored on Add products Documents/Plans tables (`template.addProductsExpress`). */
+  addProductsExpress?: AddProductsExpressKind | null;
   measureUnit: MeasureUnit | null;
   minimumWidthMilli: number | null;
   /** Printing-machine cap in whole feet. Required for tarpaulin listings only. */
@@ -203,6 +235,8 @@ export type Listing = {
   productionTimeReview: ProductionTimeReview | null;
   fileFormatMode: FileFormatMode;
   formatCodes: string[];
+  /** Server-projected accepted formats with `displayName` and `inputKind` (`file` | `url`). */
+  acceptedFormats?: AcceptedFormatInfo[];
   onTheBoard: boolean;
   /**
    * Set while a Super Admin has taken this listing down. The shop reads the
@@ -371,6 +405,7 @@ function readOption(raw: Raw, index: number): SpecOption | null {
   const id = str(pick(raw, "id", "optionId"));
   const label = str(pick(raw, "label", "name"));
   if (!id || !label) return null;
+  const binding = readOptionAxes(pick(raw, "specBinding", "spec_binding"));
   return {
     id,
     label,
@@ -378,6 +413,8 @@ function readOption(raw: Raw, index: number): SpecOption | null {
     active: pick(raw, "active") !== false,
     sortOrder: num(pick(raw, "sortOrder", "sort_order")) ?? index,
     paper: optionPaper(raw, label),
+    ...(binding.axes ? { axes: binding.axes } : {}),
+    ...(binding.optionKey ? { optionKey: binding.optionKey } : {}),
   };
 }
 
@@ -460,6 +497,10 @@ export function normalizeListing(body: unknown, index = 0): Listing | null {
     basePriceMinor: num(pick(raw, "basePriceMinor", "base_price_minor")) ?? 0,
     pricingUnit,
     packageQty: num(pick(raw, "packageQty", "package_qty")),
+    unitName: str(pick(raw, "unitName", "unit_name")),
+    minimumOrderPieces: num(pick(raw, "minimumOrderPieces", "minimum_order_pieces")),
+    table: readListingPriceTable(pick(raw, "table")),
+    addProductsExpress: readAddProductsExpress(raw),
     measureUnit,
     minimumWidthMilli: num(pick(raw, "minimumWidthMilli", "minimum_width_milli")),
     printerMaxWidthFeet: parsePrinterMaxWidthFeet(
@@ -492,6 +533,9 @@ export function normalizeListing(body: unknown, index = 0): Listing | null {
       str(pick(raw, "fileFormatMode", "file_format_mode")) === "override" ? "override" : "inherit",
     formatCodes: readFormatCodes(
       pick(raw, "formatCodes", "format_codes", "fileFormats", "acceptedFormats"),
+    ),
+    acceptedFormats: readAcceptedFormats(
+      pick(raw, "acceptedFormats", "accepted_formats", "fileFormats", "formatCodes", "format_codes"),
     ),
     onTheBoard: pick(raw, "active") !== false,
     suspendReason: str(pick(raw, "suspendReason", "suspend_reason")),
@@ -663,8 +707,17 @@ export function pickLine(group: SpecGroup): string {
 }
 
 export function unitLine(
-  listing: Pick<Listing, "pricingUnit" | "packageQty" | "measureUnit">,
+  listing: Pick<Listing, "pricingUnit" | "packageQty" | "measureUnit" | "unitName">,
 ): string {
+  const noun = listing.unitName?.trim();
+  if (noun) {
+    if (listing.pricingUnit === "per_package" && listing.packageQty != null) {
+      return noun.toLowerCase() === "dozen" && listing.packageQty === 12
+        ? "per dozen"
+        : `per ${noun} of ${listing.packageQty}`;
+    }
+    return noun.toLowerCase() === "pc" ? "per piece" : `per ${noun}`;
+  }
   switch (listing.pricingUnit) {
     case "per_package":
       return listing.packageQty ? `per pack of ${listing.packageQty}` : "per pack";

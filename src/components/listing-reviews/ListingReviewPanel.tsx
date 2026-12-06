@@ -6,6 +6,7 @@ import { ChevronLeft, ImageOff, TriangleAlert } from "lucide-react";
 
 import { LayoutGlyph } from "@/components/orders/PrintLayoutRecord";
 import { ListingImage } from "@/components/listing-reviews/ListingImage";
+import { ListingPriceTable } from "@/components/supplier-products/ListingPriceTable";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -27,6 +28,7 @@ import {
   type ReviewEntry,
 } from "@/lib/listing-review";
 import {
+  addOns,
   normalizeListing,
   pickLine,
   priceLine,
@@ -35,6 +37,13 @@ import {
   type Listing,
   type SamplePhoto,
 } from "@/lib/listings";
+import {
+  hasPriceTable,
+  minimumOrderLine,
+  splitAcceptedFormats,
+  unitDisplayName,
+  type FormatLookupEntry,
+} from "@/lib/listing-price-table";
 import { readyInLine } from "@/lib/production-time";
 import { expressFactLine } from "@/lib/express";
 import { layoutLabel, layoutsLine, type KnownLayout } from "@/lib/print-layout";
@@ -50,6 +59,7 @@ type Props = {
   shopName: string;
   typeName: (code: string) => string;
   formatName: (code: string) => string;
+  formatLookup?: ReadonlyMap<string, FormatLookupEntry>;
   /** Super Admin also gets a link to the listing on Supplier products. */
   tree: "ops" | "admin";
   busy: boolean;
@@ -71,6 +81,7 @@ export function ListingReviewPanel({
   shopName,
   typeName,
   formatName,
+  formatLookup,
   tree,
   busy,
   actionError,
@@ -87,6 +98,7 @@ export function ListingReviewPanel({
   const pending = listing.reviewStatus === "pending";
   const priceCheck = isPriceCheck(entry);
   const noPhotoChecks = skipsPhotoChecks(entry);
+  const isTable = hasPriceTable(listing);
 
   return (
     <>
@@ -123,8 +135,16 @@ export function ListingReviewPanel({
             <StatusChip tone={chip.tone} icon={chip.icon} label={chip.label} />
             {listing.suspendReason ? (
               <StatusChip tone="error" icon="ban" label="Taken down" />
+            ) : isTable && !listing.onTheBoard ? (
+              <StatusChip tone="neutral" icon="circle-dashed" label="Off the board" />
+            ) : isTable && listing.onTheBoard && listing.reviewStatus === "approved" ? (
+              <StatusChip tone="success" icon="circle-check" label="On the board" />
             ) : null}
-            {listing.express ? <ExpressChip /> : null}
+            {listing.express ? (
+              <ExpressChip />
+            ) : listing.addProductsExpress ? (
+              <StatusChip tone="neutral" icon="zap" label="Express only" />
+            ) : null}
           </div>
         </div>
       </div>
@@ -134,7 +154,7 @@ export function ListingReviewPanel({
         role="region"
         aria-label={`${listing.name || "Listing"} details`}
         tabIndex={0}
-        className="flex flex-col gap-5 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain"
+        className="flex min-w-0 flex-col gap-5 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain"
       >
         {entry.blockers.length && pending ? (
           <div
@@ -172,12 +192,16 @@ export function ListingReviewPanel({
           <LiveComparison listing={listing} typeName={typeName} />
         ) : null}
 
-        <PhotoBench listing={listing} stockPhoto={entry.stockPhoto ?? null} />
+        {!isTable || listing.photos.length > 0 || entry.stockPhoto ? (
+          <PhotoBench listing={listing} stockPhoto={entry.stockPhoto ?? null} />
+        ) : null}
 
         <ListingFacts
           listing={listing}
           formatName={formatName}
+          formatLookup={formatLookup}
           noFormats={entry.blockers.includes("accepted_file_formats")}
+          showPriceTable={!priceCheck && isTable}
         />
 
         {listing.description ? (
@@ -210,7 +234,9 @@ export function ListingReviewPanel({
           <>
             {noPhotoChecks ? (
               <p className="text-caption text-text-muted m-0">
-                No photo checks: this product shows GRIDGO&rsquo;s own stock photos only.
+                {isTable && !entry.stockPhoto
+                  ? "No photo checks: this price-table listing has no shop photos."
+                  : "No photo checks: this product shows GRIDGO’s own stock photos only."}
               </p>
             ) : (
             <fieldset className="m-0 flex flex-col gap-1 border-0 p-0" disabled={busy}>
@@ -377,22 +403,44 @@ export function PhotoBench({ listing, stockPhoto, onPreviewChange }: {
 function ListingFacts({
   listing,
   formatName,
+  formatLookup,
   noFormats,
+  showPriceTable = false,
 }: {
   listing: Listing;
   formatName: (code: string) => string;
+  formatLookup?: ReadonlyMap<string, FormatLookupEntry>;
   /** The API reports no artwork format at all, so there is no fallback to name. */
   noFormats: boolean;
+  /** Render the price table here when PriceCheckSection did not render it above. */
+  showPriceTable?: boolean;
 }) {
   const cap = printerCapLine(listing.printerMaxWidthFeet);
+  const isTable = hasPriceTable(listing);
   const groups = [...listing.groups].sort((a, b) => a.sortOrder - b.sortOrder);
+  const extras = isTable ? addOns(listing) : [];
+  const accepted =
+    isTable && !noFormats
+      ? splitAcceptedFormats(listing, formatLookup, formatName)
+      : null;
   return (
-    <section aria-label="Price and specs" className="flex flex-col gap-4">
+    <section aria-label="Price and specs" className="flex min-w-0 flex-col gap-4">
+      {showPriceTable ? <ListingPriceTable listing={listing} /> : null}
       <dl className="m-0 grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)]">
         <dt className="text-caption text-text-muted">Shop price</dt>
         <dd className="text-body text-text-primary m-0 tabular-nums">
           {priceLine(listing)}
         </dd>
+        {isTable ? (
+          <>
+            <dt className="text-caption text-text-muted">Unit</dt>
+            <dd className="text-body text-text-primary m-0">{unitDisplayName(listing)}</dd>
+            <dt className="text-caption text-text-muted">Minimum order</dt>
+            <dd className="text-body text-text-primary m-0 tabular-nums">
+              {minimumOrderLine(listing)}
+            </dd>
+          </>
+        ) : null}
         {listing.priceTiers.length ? (
           <>
             <dt className="text-caption text-text-muted">Quantity prices</dt>
@@ -405,7 +453,7 @@ function ListingFacts({
             </dd>
           </>
         ) : null}
-        {listing.minimumOrderQuantity ? (
+        {!isTable && listing.minimumOrderQuantity ? (
           <>
             <dt className="text-caption text-text-muted">Smallest order</dt>
             <dd className="text-body text-text-primary m-0 tabular-nums">
@@ -421,11 +469,13 @@ function ListingFacts({
               : productionTimeLine(null)
             : "The shop's usual time"}
         </dd>
-        {listing.express != null ? (
+        {listing.express != null || listing.addProductsExpress ? (
           <>
             <dt className="text-caption text-text-muted">Express</dt>
             <dd className="text-body text-text-primary m-0">
-              {expressFactLine(listing.express)}
+              {!listing.express && listing.addProductsExpress
+                ? "Express only (not sold as a regular order)"
+                : expressFactLine(Boolean(listing.express))}
             </dd>
           </>
         ) : null}
@@ -443,7 +493,18 @@ function ListingFacts({
             </dd>
           </>
         ) : null}
-        {noFormats ? null : (
+        {noFormats ? null : accepted ? (
+          <>
+            <dt className="text-caption text-text-muted">Accepted files</dt>
+            <dd className="text-body text-text-primary m-0">
+              {accepted.files.length ? accepted.files.join(", ") : "None"}
+            </dd>
+            <dt className="text-caption text-text-muted">Accepted links</dt>
+            <dd className="text-body text-text-primary m-0">
+              {accepted.links.length ? accepted.links.join(", ") : "None"}
+            </dd>
+          </>
+        ) : (
           <>
             <dt className="text-caption text-text-muted">Artwork accepted</dt>
             <dd className="text-body text-text-primary m-0">
@@ -455,55 +516,101 @@ function ListingFacts({
         )}
       </dl>
 
-      <div className="flex flex-col gap-2">
-        <h3
-          className="text-body text-text-primary m-0"
-          style={{ fontFamily: "var(--font-medium)" }}
-        >
-          Specs and add-ons
-        </h3>
-        {groups.length ? (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {groups.map((group) => {
-              const options = group.options.filter((option) => option.active);
-              return (
-                <li
-                  key={group.id}
-                  className="border-outline flex flex-col gap-1 rounded-[var(--radius-field)] border p-3"
-                >
-                  <p className="text-body text-text-primary m-0 flex flex-wrap items-baseline gap-x-2">
-                    <span style={{ fontFamily: "var(--font-medium)" }}>{group.name}</span>
-                    <span className="text-caption text-text-muted">
-                      {group.kind === "addon"
-                        ? "Add-on, optional"
-                        : `Spec, ${pickLine(group).toLowerCase()}`}
-                    </span>
-                  </p>
-                  {options.length ? (
-                    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                      {options.map((option) => (
-                        <li
-                          key={option.id}
-                          className="text-caption text-text-primary bg-muted rounded-full px-2.5 py-1 tabular-nums"
-                        >
-                          {option.label}
-                          {option.priceModifierMinor
-                            ? ` ${option.priceModifierMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(option.priceModifierMinor))}`
-                            : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-caption text-warning m-0">No active choice</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-body text-text-secondary m-0">No specs yet.</p>
-        )}
-      </div>
+      {isTable ? (
+        extras.length ? (
+          <div className="flex flex-col gap-2">
+            <h3
+              className="text-body text-text-primary m-0"
+              style={{ fontFamily: "var(--font-medium)" }}
+            >
+              Add-ons
+            </h3>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {extras.map((group) => {
+                const options = group.options.filter((option) => option.active);
+                return (
+                  <li
+                    key={group.id}
+                    className="border-outline flex flex-col gap-1 rounded-[var(--radius-field)] border p-3"
+                  >
+                    <p className="text-body text-text-primary m-0 flex flex-wrap items-baseline gap-x-2">
+                      <span style={{ fontFamily: "var(--font-medium)" }}>{group.name}</span>
+                      <span className="text-caption text-text-muted">Add-on, optional</span>
+                    </p>
+                    {options.length ? (
+                      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                        {options.map((option) => (
+                          <li
+                            key={option.id}
+                            className="text-caption text-text-primary bg-muted rounded-full px-2.5 py-1 tabular-nums"
+                          >
+                            {option.label}
+                            {option.priceModifierMinor
+                              ? ` ${option.priceModifierMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(option.priceModifierMinor))}`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-caption text-warning m-0">No active choice</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null
+      ) : (
+        <div className="flex flex-col gap-2">
+          <h3
+            className="text-body text-text-primary m-0"
+            style={{ fontFamily: "var(--font-medium)" }}
+          >
+            Specs and add-ons
+          </h3>
+          {groups.length ? (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {groups.map((group) => {
+                const options = group.options.filter((option) => option.active);
+                return (
+                  <li
+                    key={group.id}
+                    className="border-outline flex flex-col gap-1 rounded-[var(--radius-field)] border p-3"
+                  >
+                    <p className="text-body text-text-primary m-0 flex flex-wrap items-baseline gap-x-2">
+                      <span style={{ fontFamily: "var(--font-medium)" }}>{group.name}</span>
+                      <span className="text-caption text-text-muted">
+                        {group.kind === "addon"
+                          ? "Add-on, optional"
+                          : `Spec, ${pickLine(group).toLowerCase()}`}
+                      </span>
+                    </p>
+                    {options.length ? (
+                      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                        {options.map((option) => (
+                          <li
+                            key={option.id}
+                            className="text-caption text-text-primary bg-muted rounded-full px-2.5 py-1 tabular-nums"
+                          >
+                            {option.label}
+                            {option.priceModifierMinor
+                              ? ` ${option.priceModifierMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(option.priceModifierMinor))}`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-caption text-warning m-0">No active choice</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-body text-text-secondary m-0">No specs yet.</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -663,11 +770,12 @@ function PriceCheckSection({ entry }: { entry: ReviewEntry }) {
   const rows = priceCheckRows(entry);
   const check = facts?.priceCheck ?? null;
   const target = priceCheckTargetLine(check?.targetBy ?? null, manilaToday());
-  const flagged = rows.filter((r) => r.flag);
+  const flaggedCount = check?.flags.length ?? rows.filter((r) => r.flag).length;
   const unit = unitLabel(facts?.unit ?? null);
+  const isTable = hasPriceTable(entry.listing);
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
+    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3
           id={`${id}-title`}
@@ -681,11 +789,11 @@ function PriceCheckSection({ entry }: { entry: ReviewEntry }) {
         ) : (
           <StatusChip tone="success" icon="circle-check" label="Shop confirmed" />
         )}
-        {flagged.length ? (
+        {flaggedCount ? (
           <StatusChip
             tone="warning"
             icon="triangle-alert"
-            label={`${flagged.length} unusual price${flagged.length === 1 ? "" : "s"}`}
+            label={`${flaggedCount} unusual price${flaggedCount === 1 ? "" : "s"}`}
           />
         ) : null}
       </div>
@@ -696,7 +804,12 @@ function PriceCheckSection({ entry }: { entry: ReviewEntry }) {
           ? " · GRIDGO prepared these prices. The shop confirms them before they can be approved."
           : ""}
       </p>
-      {rows.length ? (
+      {isTable ? (
+        <ListingPriceTable
+          listing={entry.listing}
+          flags={check?.flags ?? []}
+        />
+      ) : rows.length ? (
         <table className="w-full border-collapse">
           <caption className="sr-only">Full prices, {unit}</caption>
           <thead>

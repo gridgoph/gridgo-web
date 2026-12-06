@@ -7,6 +7,7 @@
  */
 
 import { formatDateTime, pesosToMinor } from "@/lib/format";
+import { priceTableSummary } from "@/lib/listing-price-table";
 import { normalizeListing, priceLine, specs, type Listing } from "@/lib/listings";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 
@@ -168,6 +169,8 @@ export function listingCountLine(
 }
 
 export function specSummary(listing: Listing): string {
+  const summary = priceTableSummary(listing);
+  if (summary) return summary;
   const groups = specs(listing);
   if (!groups.length) return "No specs";
   return groups
