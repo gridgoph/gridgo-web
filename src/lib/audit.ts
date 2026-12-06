@@ -520,18 +520,52 @@ export function presentAuditRole(role: string | null | undefined): string {
   return ROLE_LABELS[role] ?? humanize(role);
 }
 
+type AuditActorFields = Pick<AuditEntry, "actorId" | "actorName" | "actorRole">;
+
+/** A recorded name that is not a name: missing, the raw id, or an address. */
+function recordedNameIsNotAName(entry: AuditActorFields): boolean {
+  if (!entry.actorId || entry.actorRole === "system") return false;
+  const recorded = entry.actorName?.trim();
+  if (!recorded) return true;
+  return recorded === entry.actorId || recorded.includes("@");
+}
+
+/** Actor ids worth looking up: rows whose recorded name is missing, a raw id or an address. */
+export function auditActorIdsToResolve(entries: readonly AuditActorFields[]): string[] {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (entry.actorId && recordedNameIsNotAName(entry)) ids.add(entry.actorId);
+  }
+  return [...ids];
+}
+
 /**
- * The person as recorded at the time. Names are snapshots; an old row without
- * one says so rather than borrowing today's name.
+ * The person as recorded at the time. A recorded name is a snapshot and always
+ * wins. Only when the row recorded no name, the raw id or an address does it
+ * borrow today's name from `names` (looked up through `auditActorIdsToResolve`),
+ * and never one that is itself an address; failing that it shows what was
+ * recorded, else the id.
  */
-export function presentAuditActor(entry: Pick<AuditEntry, "actorId" | "actorName" | "actorRole">): {
+export function presentAuditActor(
+  entry: AuditActorFields,
+  names?: AuditNames,
+): {
   name: string;
   role: string;
 } {
   const system = entry.actorRole === "system" || (!entry.actorId && !entry.actorName);
   if (system) return { name: "System", role: "Automatic" };
+  const recorded = entry.actorName?.trim() || null;
+  const looked = entry.actorId ? names?.[entry.actorId]?.trim() || null : null;
+  // Today's name can itself be an address; never show one in its place.
+  const today = looked && !looked.includes("@") ? looked : null;
+  const name =
+    (recordedNameIsNotAName(entry) ? today : null) ||
+    recorded ||
+    entry.actorId ||
+    "Name not recorded";
   return {
-    name: entry.actorName?.trim() || entry.actorId || "Name not recorded",
+    name,
     role: presentAuditRole(entry.actorRole),
   };
 }
@@ -541,9 +575,10 @@ export function presentAuditActor(entry: Pick<AuditEntry, "actorId" | "actorName
  * reads "Automatic" once, not the role and the app saying it twice.
  */
 export function auditActorLine(
-  entry: Pick<AuditEntry, "actorId" | "actorName" | "actorRole" | "app">,
+  entry: AuditActorFields & Pick<AuditEntry, "app">,
+  names?: AuditNames,
 ): string {
-  const actor = presentAuditActor(entry);
+  const actor = presentAuditActor(entry, names);
   const parts: string[] = [];
   if (actor.role !== actor.name) parts.push(actor.role);
   if (!(actor.name === "System" && (!entry.app || entry.app === "system"))) {

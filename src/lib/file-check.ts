@@ -135,6 +135,18 @@ export function formatWait(seconds: number): string {
   return rest ? `${days} d ${rest} h` : `${days} d`;
 }
 
+/**
+ * Its file is waiting on the check while the payment is not confirmed yet:
+ * confirming that payment sends the order to Quality check (`needs_qa`). An
+ * order whose files were already passed (accept-first Express) or never wait
+ * on a check confirms straight past it.
+ */
+export function fileCheckWaitsOnPayment(
+  order: Pick<Order, "fileCheck" | "review" | "state">,
+): boolean {
+  return fileCheckWaitSeconds(order) !== null && stageOf(order) === "payment";
+}
+
 /** Only an order at `needs_qa` can be passed or sent back. */
 export function canDecideFileCheck(order: Pick<Order, "state">): boolean {
   return order.state === "needs_qa";
@@ -182,7 +194,7 @@ export function buildFileCheckQueue(
       ready.push({ order, waitSeconds });
     } else if (order.state === "client_correction") {
       (prohibitedItemHold(order) ? held : sentBack).push(order);
-    } else if (waitSeconds !== null && stageOf(order) === "payment") {
+    } else if (fileCheckWaitsOnPayment(order)) {
       awaitingPayment.push({ order, waitSeconds });
     }
   }

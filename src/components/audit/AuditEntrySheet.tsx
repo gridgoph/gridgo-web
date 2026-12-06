@@ -74,7 +74,7 @@ function Body({
   names?: AuditNames;
   currentOrderId?: string;
 }) {
-  const actor = presentAuditActor(entry);
+  const actor = presentAuditActor(entry, names);
   const device = presentAuditDevice(entry.device);
   const orders = auditOrderIds(entry);
   const details = auditDetailRows(entry.detail);

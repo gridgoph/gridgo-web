@@ -1,7 +1,12 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { EvidencePlate } from "@/components/orders/EvidencePreview";
 import { ReceiptReferenceOcr } from "@/components/orders/ReceiptReferenceOcr";
+import { CANCELLED_RECEIPT_UNDECIDED } from "@/components/orders/PaymentDecision";
+import { RejectPaymentDialog, rejectPaymentCopy } from "@/components/orders/RejectPaymentDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import type { Basket, Order } from "@/lib/api/types";
@@ -24,8 +29,10 @@ type Props = {
   /** Which tree the links stay inside. */
   tree: "ops" | "admin";
   busy: boolean;
+  rejectError?: string | null;
   onConfirm: () => void;
-  onReject: (reason: string) => void;
+  onReject: (reason: string) => Promise<boolean | void> | boolean | void;
+  onRejectOpen?: () => void;
 };
 
 /**
@@ -42,9 +49,22 @@ export function BasketPayment({
   basketError,
   tree,
   busy,
+  rejectError,
   onConfirm,
   onReject,
+  onRejectOpen,
 }: Props) {
+  const [rejecting, setRejecting] = useState(false);
+
+  useEffect(() => {
+    setRejecting(false);
+  }, [order.id, basket?.id]);
+
+  const isPending = basket ? basketPaymentPending(basket) : false;
+  useEffect(() => {
+    if (!isPending) setRejecting(false);
+  }, [isPending]);
+
   if (!basket) {
     return (
       <p
@@ -146,18 +166,54 @@ export function BasketPayment({
             shop&rsquo;s file check still happens on its own order.
           </p>
           <CancelledShareNotes shares={owed} orderId={order.id} tree={tree} />
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" disabled={busy} onClick={onConfirm}>
-              Confirm payment for all {basket.groups.length} groups
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => onReject("The transfer could not be matched to this order.")}
-            >
-              Reject
-            </Button>
-          </div>
+          {order.state === "cancelled" ? (
+            // The shared receipt is decided from a live group of the basket.
+            // From this cancelled group, Confirm would record its share as
+            // paid and owed back, so neither button renders here.
+            <p className="text-caption text-text-secondary m-0">
+              {CANCELLED_RECEIPT_UNDECIDED}
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" disabled={busy} onClick={onConfirm}>
+                  Confirm payment for all {basket.groups.length} groups
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    onRejectOpen?.();
+                    setRejecting(true);
+                  }}
+                >
+                  Reject
+                </Button>
+              </div>
+              {(() => {
+                const copy = rejectPaymentCopy({
+                  order,
+                  basketGroups: basket.groups.length,
+                  amountMinor: payment.amountMinor ?? basket.totalMinor,
+                });
+                return (
+                  <RejectPaymentDialog
+                    open={rejecting}
+                    title={copy.title}
+                    description={copy.description}
+                    confirmLabel={copy.confirmLabel}
+                    busy={busy}
+                    error={rejectError}
+                    onCancel={() => setRejecting(false)}
+                    onConfirm={async (reason) => {
+                      const outcome = await onReject(reason);
+                      if (outcome !== false) setRejecting(false);
+                    }}
+                  />
+                );
+              })()}
+            </>
+          )}
         </div>
       ) : null}
 

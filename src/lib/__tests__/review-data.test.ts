@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acceptsReviewData,
   readShowTestOrders,
+  SHOW_TEST_ORDERS_EVENT,
   SHOW_TEST_ORDERS_STORAGE_KEY,
   withReviewData,
   writeShowTestOrders,
@@ -23,6 +24,7 @@ describe("acceptsReviewData", () => {
       "/escalations?status=open",
       "/refund-requests",
       "/ops/riders/locations",
+      "/ops/rider-payouts",
       "/ops/colour-price-checks",
       "/ops/shop-failures",
       "/ops/hub/waiting",
@@ -75,6 +77,23 @@ describe("Show test orders, per browser", () => {
     });
     return store;
   }
+
+  it("tells every mounted list when it changes", () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("window", {
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      dispatchEvent: (event: CustomEvent) => {
+        sent.push([event.type, event.detail]);
+        return true;
+      },
+    });
+    writeShowTestOrders(true);
+    writeShowTestOrders(false);
+    expect(sent).toEqual([
+      [SHOW_TEST_ORDERS_EVENT, true],
+      [SHOW_TEST_ORDERS_EVENT, false],
+    ]);
+  });
 
   it("is off until this browser turns it on, and forgets when turned off", () => {
     const store = stubStorage();

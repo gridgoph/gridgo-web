@@ -68,6 +68,31 @@ describe("approval row", () => {
     expect(approvalRowVisible(summary({ requirement: null }))).toBe(false);
     expect(approvalRowVisible(summary())).toBe(true);
   });
+
+  it("hides the row on an Express document order with only an unrequired compatibility snapshot", () => {
+    const legacy = summary({
+      requirement: { version: 1, required: false, method: "one_tap" },
+      records: [
+        { id: "apr_1", phase: "checkout", status: "legacy_unrecorded", method: null, at: AT, snapshotSha256: "a" },
+      ],
+    });
+    expect(approvalRowVisible(legacy, { orderType: "express" })).toBe(false);
+    // Regular orders (including same-day Express listings without orderType: "express") keep the record.
+    expect(approvalRowVisible(legacy, { orderType: "standard" })).toBe(true);
+    // If approval was actually required or recorded on an Express order, the row still shows.
+    expect(approvalRowVisible(summary(), { orderType: "express" })).toBe(true);
+    expect(
+      approvalRowVisible(
+        summary({
+          requirement: { version: 1, required: false, method: "one_tap" },
+          records: [
+            { id: "apr_2", phase: "checkout", status: "approved", method: "one_tap", at: AT, snapshotSha256: "b" },
+          ],
+        }),
+        { orderType: "express" },
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("requirement", () => {

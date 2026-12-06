@@ -156,6 +156,7 @@ import {
   fileCheckOf,
   fileCheckReviewSlot,
   fileCheckWaitLine,
+  fileCheckWaitsOnPayment,
   qaChecksFor,
   qaChecklistPayload,
   canDecideFileCheck,
@@ -271,6 +272,7 @@ import {
   orderAuditSummary,
   useOrderAudit,
 } from "@/components/audit/OrderAuditPanel";
+import { auditActorIdsToResolve } from "@/lib/audit";
 
 type Props = {
   /** Parent queue the back link returns to. Super Admin has no orders rail. */
@@ -344,6 +346,7 @@ export function OrderWorkspace({
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<SectionId[]>([]);
@@ -465,6 +468,7 @@ export function OrderWorkspace({
   }, [fileDeletions, load]);
 
   useEffect(() => {
+    setRejectError(null);
     void load();
   }, [load]);
 
@@ -526,8 +530,13 @@ export function OrderWorkspace({
       }
     }
     // Who decided the shop's finished work.
+    if (order?.shopHandover?.review?.by) ids.add(order.shopHandover.review.by);
     for (const attempt of order?.shopHandover?.attempts ?? []) {
       if (attempt.review?.by) ids.add(attempt.review.by);
+    }
+    // Audit rows whose snapshot carried only an ID or email/sign-in name.
+    for (const actorId of auditActorIdsToResolve(audit.entries ?? [])) {
+      ids.add(actorId);
     }
     // Shops named in the acceptance, recovery and deadline rows.
     if (order?.shopAcceptance?.supplierId) ids.add(order.shopAcceptance.supplierId);
@@ -561,12 +570,18 @@ export function OrderWorkspace({
       if (group.order.supplierId) ids.add(group.order.supplierId);
     }
     return [...ids].sort().join(",");
-  }, [order, escalations, corrections, failures, basket, issues]);
+  }, [order, escalations, corrections, failures, basket, issues, audit.entries]);
 
+  // Ids already asked for. The `people` key grows while lookups are still out
+  // (the audit rows arrive after the order), so an id in flight is never
+  // asked for twice and its answer is kept whenever it lands.
+  const requestedNames = useRef(new Set<string>());
   useEffect(() => {
-    const missing = people.split(",").filter((id) => id && !(id in names));
+    const missing = people
+      .split(",")
+      .filter((id) => id && !(id in names) && !requestedNames.current.has(id));
     if (!missing.length) return;
-    let cancelled = false;
+    for (const id of missing) requestedNames.current.add(id);
     void Promise.all(
       missing.map((id) =>
         getUser(id).then(
@@ -577,27 +592,33 @@ export function OrderWorkspace({
         ),
       ),
     ).then((found) => {
-      if (cancelled) return;
       setNames((current) => ({ ...current, ...Object.fromEntries(found) }));
     });
-    return () => {
-      cancelled = true;
-    };
     // `names` is read, not watched: a lookup is made once per id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [people]);
 
-  async function run(label: string, action: () => Promise<Order>) {
+  async function run(
+    label: string,
+    action: () => Promise<Order>,
+    onError?: (message: string) => void,
+  ): Promise<boolean> {
     setActing(label);
     setActionError(null);
+    setRejectError(null);
     try {
       setOrder(await action());
       setNote("");
       setChecked({});
+      return true;
     } catch (err) {
-      setActionError(
-        opsErrorMessage(err, "That did not go through. Refresh the order and try again."),
+      const message = opsErrorMessage(
+        err,
+        "That did not go through. Refresh the order and try again.",
       );
+      if (onError) onError(message);
+      else setActionError(message);
+      return false;
     } finally {
       setActing(null);
     }
@@ -607,19 +628,26 @@ export function OrderWorkspace({
   async function decideBasketPayment(
     label: string,
     action: (basketId: string) => Promise<Basket>,
-  ) {
-    if (!order?.basketId) return;
+    onError?: (message: string) => void,
+  ): Promise<boolean> {
+    if (!order?.basketId) return false;
     const basketId = order.basketId;
     setActing(label);
     setActionError(null);
+    setRejectError(null);
     try {
       setBasket(await action(basketId));
       setNote("");
       await load();
+      return true;
     } catch (err) {
-      setActionError(
-        opsErrorMessage(err, "That did not go through. Refresh the order and try again."),
+      const message = opsErrorMessage(
+        err,
+        "That did not go through. Refresh the order and try again.",
       );
+      if (onError) onError(message);
+      else setActionError(message);
+      return false;
     } finally {
       setActing(null);
     }
@@ -849,7 +877,7 @@ export function OrderWorkspace({
               What the client approved at checkout (or for a sample): the
               frozen record that defines a correct print in a dispute.
             */}
-            {approvalRowVisible(order.approvalProof) && order.approvalProof ? (
+            {approvalRowVisible(order.approvalProof, order) && order.approvalProof ? (
               <SectionRow
                 id="approval"
                 heading="Client approval"
@@ -879,14 +907,18 @@ export function OrderWorkspace({
                   checked={checked}
                   onCheck={setChecked}
                   acting={acting}
+                  rejectError={rejectError}
+                  onRejectOpen={() => setRejectError(null)}
                   onConfirmPayment={(installment) =>
-                    run(`confirm-${installment}`, () =>
+                    void run(`confirm-${installment}`, () =>
                       confirmPayment(order.id, installment),
                     )
                   }
                   onRejectPayment={(installment, reason) =>
-                    run(`reject-${installment}`, () =>
-                      rejectPayment(order.id, installment, { reason }),
+                    run(
+                      `reject-${installment}`,
+                      () => rejectPayment(order.id, installment, { reason }),
+                      setRejectError,
                     )
                   }
                   basket={basket}
@@ -896,8 +928,10 @@ export function OrderWorkspace({
                     void decideBasketPayment("confirm-basket", confirmBasketPayment)
                   }
                   onRejectBasket={(reason) =>
-                    void decideBasketPayment("reject-basket", (id) =>
-                      rejectBasketPayment(id, { reason }),
+                    decideBasketPayment(
+                      "reject-basket",
+                      (id) => rejectBasketPayment(id, { reason }),
+                      setRejectError,
                     )
                   }
                   onApprove={() =>
@@ -1272,7 +1306,7 @@ export function OrderWorkspace({
             <SectionRow
               id="audit"
               heading="Audit"
-              summary={orderAuditSummary(audit, tree)}
+              summary={orderAuditSummary(audit, tree, names)}
               marker={{ icon: ScrollText, tone: "muted" }}
             >
               <OrderAuditPanel orderId={order.id} tree={tree} state={audit} names={names} />
@@ -1676,13 +1710,15 @@ type StepRowProps = {
   checked: Record<string, boolean>;
   onCheck: (next: Record<string, boolean>) => void;
   acting: string | null;
+  rejectError: string | null;
+  onRejectOpen: () => void;
   onConfirmPayment: (installment: PaymentInstallment) => void;
-  onRejectPayment: (installment: PaymentInstallment, reason: string) => void;
+  onRejectPayment: (installment: PaymentInstallment, reason: string) => Promise<boolean>;
   basket: Basket | null;
   basketError: string | null;
   tree: "ops" | "admin";
   onConfirmBasket: () => void;
-  onRejectBasket: (reason: string) => void;
+  onRejectBasket: (reason: string) => Promise<boolean>;
   onApprove: () => void;
   onCorrection: () => void;
   onRequestFile: () => void;
@@ -1700,6 +1736,27 @@ type StepRowProps = {
   onProhibited: (mode: ProhibitedItemMode) => void;
 };
 
+/**
+ * A client's receipt is waiting on Operations. The Payment step offers no
+ * cancel: the API's cancel leaves the receipt pending, and a later decision
+ * revives the order. It names Quality check's Cancel only when confirming
+ * leads there (`fileCheckWaitsOnPayment`), and never promises a refund.
+ */
+function receiptAwaitsDecision(order: Pick<Order, "state">): boolean {
+  return order.state === "initial_payment_review" || order.state === "downpayment_review";
+}
+
+function receiptDecisionGuidance(
+  order: Pick<Order, "state" | "fileCheck" | "review">,
+): string | null {
+  if (!receiptAwaitsDecision(order)) return null;
+  const base =
+    "This order cannot be cancelled while its receipt waits. Decide the receipt first, and reject it if no money arrived.";
+  return fileCheckWaitsOnPayment(order)
+    ? `${base} If you confirm it, the order goes to Quality check, where it can be cancelled.`
+    : base;
+}
+
 function StepRow({
   step,
   order,
@@ -1708,6 +1765,8 @@ function StepRow({
   checked,
   onCheck,
   acting,
+  rejectError,
+  onRejectOpen,
   onConfirmPayment,
   onRejectPayment,
   basket,
@@ -1765,24 +1824,35 @@ function StepRow({
       current={current}
     >
       {step.id === "payment" ? (
-        order.basketId ? (
-          <BasketPayment
-            order={order}
-            basket={basket}
-            basketError={basketError}
-            tree={tree}
-            busy={busy}
-            onConfirm={onConfirmBasket}
-            onReject={onRejectBasket}
-          />
-        ) : (
-          <PaymentDecision
-            order={order}
-            busy={busy}
-            onConfirm={onConfirmPayment}
-            onReject={onRejectPayment}
-          />
-        )
+        <div className="flex flex-col gap-3">
+          {order.basketId ? (
+            <BasketPayment
+              order={order}
+              basket={basket}
+              basketError={basketError}
+              tree={tree}
+              busy={busy}
+              rejectError={rejectError}
+              onRejectOpen={onRejectOpen}
+              onConfirm={onConfirmBasket}
+              onReject={onRejectBasket}
+            />
+          ) : (
+            <PaymentDecision
+              order={order}
+              busy={busy}
+              rejectError={rejectError}
+              onRejectOpen={onRejectOpen}
+              onConfirm={onConfirmPayment}
+              onReject={onRejectPayment}
+            />
+          )}
+          {receiptDecisionGuidance(order) ? (
+            <p className="text-caption text-text-muted m-0 max-w-prose">
+              {receiptDecisionGuidance(order)}
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {step.id === "qa" ? (

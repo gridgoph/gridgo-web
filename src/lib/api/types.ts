@@ -1531,7 +1531,7 @@ export type Order = {
    */
   orderType?: string;
   /** Express document order details, scoped per reader by the API. Shape is read defensively. */
-  expressOrder?: unknown;
+  expressOrder?: ExpressOrderFacts | null;
   /** `pickup` (the client collects at the shop) or `delivery`. */
   fulfillmentMode?: string | null;
   /** How the client paid, bounded for shops: `in_app | cash | voucher`. */
@@ -3857,6 +3857,25 @@ export type SupplierPerformance = {
  * app and device are snapshots taken when the action happened; old rows and
  * an older API leave them null or absent, and the portal never fills them in.
  */
+/**
+ * The few `expressOrder` facts the dashboard branches on; every other field is
+ * read defensively through `src/lib/express-shop.ts`. Payment facts are sent to
+ * the client, Operations and Super Admin (gridgo-api `publicExpress`).
+ */
+export type ExpressOrderFacts = {
+  /** `checkout` (paid before a shop is asked) or `after_acceptance` (paid once a shop accepts). */
+  paymentTiming?: string | null;
+  /** `2` on an accept-first order. */
+  acceptFlow?: number | null;
+  /** When the client's pay window closes, if one is open. */
+  payBy?: string | null;
+  payment?: {
+    /** Set once a receipt let the shop start printing before Operations checked it. */
+    release?: Record<string, unknown> | null;
+  } | null;
+  [field: string]: unknown;
+};
+
 export type AuditEntry = {
   id: string;
   at: string;

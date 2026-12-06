@@ -4,9 +4,11 @@ import type {
   ApprovalRequirement,
   ApprovalSnapshot,
   ApprovalSnapshotItem,
+  Order,
   OrderApprovalProofSummary,
 } from "@/lib/api/types";
 import { orderedSizeLabel } from "@/lib/artwork-guidance";
+import { isExpressDocumentOrder } from "@/lib/express-shop";
 import { formatDateTime } from "@/lib/format";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 
@@ -47,9 +49,25 @@ export function recordStatusChip(record: Pick<ApprovalProofRecordSummary, "statu
     : { tone: "neutral", icon: "circle-dashed", label: "No approval collected" };
 }
 
-/** The workspace row is shown when there is a record, or a policy asking for one. */
-export function approvalRowVisible(summary: OrderApprovalProofSummary | null | undefined): boolean {
-  return Boolean(summary && (summary.requirement || summary.records.length));
+/**
+ * The workspace row is shown when there is a record, or a policy asking for one.
+ * Express document orders have no checkout artwork-approval step, so a
+ * compatibility `legacy_unrecorded` snapshot on an unrequired Express order
+ * stays hidden rather than reading as "recorded before approvals were required".
+ */
+export function approvalRowVisible(
+  summary: OrderApprovalProofSummary | null | undefined,
+  order?: Partial<Pick<Order, "orderType">> | null,
+): boolean {
+  if (!summary || (!summary.requirement && !summary.records.length)) return false;
+  if (
+    isExpressDocumentOrder(order) &&
+    !latestApproval(summary) &&
+    !summary.requirement?.required
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function latestApproval(

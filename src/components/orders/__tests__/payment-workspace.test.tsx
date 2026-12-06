@@ -66,9 +66,16 @@ it("confirms only final_online and updates money without changing the delivery s
   expect(moneyRow("Remaining")).toHaveTextContent("₱0.00");
   expect(order.state).toBe("out_for_delivery");
 });
-it("rejects the final installment with a client-visible reason", async () => {
+it("rejects the final installment after asking for a client-visible reason", async () => {
   renderWorkspace();
   await userEvent.click(await screen.findByRole("button", { name: "Reject balance" }));
+  expect(mutations).toEqual([]);
+  const dialog = await screen.findByRole("alertdialog", { name: /Reject the ₱137\.55 balance payment/ });
+  await userEvent.type(
+    within(dialog).getByLabelText("Reason for the client"),
+    "The transfer could not be matched to this order.",
+  );
+  await userEvent.click(within(dialog).getByRole("button", { name: "Reject balance" }));
   expect(await screen.findByText("Awaiting client")).toBeInTheDocument();
   expect(mutations).toEqual([{ path: "/orders/order1/payments/final_online/reject", body: { reason: "The transfer could not be matched to this order." } }]);
   expect(screen.queryByRole("button", { name: "Confirm balance payment" })).not.toBeInTheDocument();

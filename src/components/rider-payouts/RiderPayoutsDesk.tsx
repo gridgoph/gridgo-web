@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { EvidenceStrip } from "@/components/orders/EvidencePreview";
 import { PayoutQrPlate } from "@/components/orders/PayoutDestination";
+import { ShowTestOrdersSwitch, useShowTestOrders } from "@/components/orders/TestOrders";
 import { MarkRiderFailedDialog, MarkRiderPaidDialog } from "@/components/rider-payouts/RiderPayoutDialogs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -60,6 +61,8 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
   const search = useSearchParams();
   const status = riderPayoutFilterOf(search.get("status"));
   const selectedId = search.get("payout");
+  const testOrders = useShowTestOrders();
+  const includeReviewData = testOrders.include;
 
   const [state, setState] = useState<DeskState>({ kind: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
@@ -70,10 +73,11 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
   // How many rows are on screen, so a live refresh keeps the pages already read.
   const shown = useRef(PAGE);
   // The filter on screen: a slow answer for a filter left behind is dropped.
-  const current = useRef(status);
+  const scope = `${status}:${includeReviewData ? "1" : "0"}`;
+  const current = useRef(scope);
   useEffect(() => {
-    current.current = status;
-  }, [status]);
+    current.current = scope;
+  }, [scope]);
 
   const setParams = useCallback(
     (next: { status?: RiderPayoutStatus; payout?: string | null }) => {
@@ -98,15 +102,16 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
         const { payouts, nextOffset, ...meta } = await listRiderPayouts({
           status,
           limit: Math.min(100, Math.max(PAGE, shown.current)),
+          ...(includeReviewData ? { includeReviewData: true } : {}),
         });
-        if (current.current !== status) return;
+        if (current.current !== scope) return;
         setState({ kind: "ready", payouts, nextOffset, meta });
       } catch (err) {
-        if (current.current !== status) return;
+        if (current.current !== scope) return;
         if (riderPayoutsUnavailable(err)) setState({ kind: "unavailable" });
         else setState({ kind: "failed", message: riderPayoutErrorMessage(err, "Could not load rider payouts.") });
       }
-    }, [status]),
+    }, [status, includeReviewData, scope]),
   );
 
   useEffect(() => {
@@ -122,8 +127,13 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
     setMoreBusy(true);
     setMoreError(null);
     try {
-      const page = await listRiderPayouts({ status, limit: PAGE, offset: state.nextOffset });
-      if (current.current !== status) return;
+      const page = await listRiderPayouts({
+        status,
+        limit: PAGE,
+        offset: state.nextOffset,
+        ...(includeReviewData ? { includeReviewData: true } : {}),
+      });
+      if (current.current !== scope) return;
       setState((prev) => {
         if (prev.kind !== "ready") return prev;
         const seen = new Set(prev.payouts.map((p) => p.id));
@@ -173,15 +183,23 @@ export function RiderPayoutsDesk({ base }: { base: "/ops" | "/admin" }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Tabs value={status} onValueChange={(value) => setParams({ status: value as RiderPayoutStatus, payout: null })}>
-        <TabsList aria-label="Rider payouts to show">
-          {RIDER_PAYOUT_FILTERS.map((f) => (
-            <TabsTrigger key={f.status} value={f.status}>
-              {f.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={status} onValueChange={(value) => setParams({ status: value as RiderPayoutStatus, payout: null })}>
+          <TabsList aria-label="Rider payouts to show">
+            {RIDER_PAYOUT_FILTERS.map((f) => (
+              <TabsTrigger key={f.status} value={f.status}>
+                {f.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        {testOrders.switchable ? (
+          <ShowTestOrdersSwitch
+            checked={testOrders.show}
+            onCheckedChange={testOrders.setShow}
+          />
+        ) : null}
+      </div>
 
       {notice ? (
         <p className="text-body text-text-primary m-0" role="status">

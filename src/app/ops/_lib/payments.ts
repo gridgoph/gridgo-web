@@ -11,6 +11,7 @@
  */
 
 import type { Order, PaymentInstallment, PaymentRecord } from "@/lib/api/types";
+import { paymentAwaitingConfirmation, stageOf } from "@/app/ops/_lib/pipeline";
 import { paymentIsSettled } from "@/lib/api/constraints";
 import { listedInstallments, paymentOf } from "@/lib/payments";
 
@@ -64,27 +65,33 @@ export function paymentsAwaitingReview(
   });
 }
 
+/** States in which the client has not paid yet (a just-rejected receipt lands here too). */
+const CLIENT_HAS_NOT_PAID = new Set([
+  "draft",
+  "submitted",
+  "awaiting_initial_payment",
+  "awaiting_downpayment",
+  "awaiting_checkout",
+]);
+
 /**
- * Orders stalled at payment with nothing submitted yet. These are not for
- * Operations to action, but they explain a quiet queue: the client has been
- * told the price and has not paid.
+ * Open orders waiting for the client to pay, with nothing for Operations to
+ * confirm: not paid yet (including a receipt Operations just rejected), or a
+ * 75/25 balance still to send. The Payment tab lists them beneath its table
+ * without counting them, so they never drop out of the queue.
  */
-export function ordersAwaitingClientPayment(orders: Order[]): Order[] {
+export function ordersAwaitingClientPayment(orders: readonly Order[]): Order[] {
   return orders
     .filter((order) => {
+      if (stageOf(order) === "done" || paymentAwaitingConfirmation(order)) return false;
+      if (CLIENT_HAS_NOT_PAID.has(order.state)) return true;
       if (!order.payments) return false;
       const downpayment = paymentOf(order, "downpayment");
       const balance = paymentOf(order, "balance");
-      if (
-        order.state === "awaiting_downpayment" ||
-        order.state === "awaiting_initial_payment"
-      ) {
-        return downpayment?.status === "not_submitted";
-      }
       return (
         paymentIsSettled(downpayment) &&
         balance?.status === "not_submitted" &&
-        !["draft", "submitted", "needs_qa"].includes(order.state)
+        order.state !== "needs_qa"
       );
     })
     .sort((a, b) => (a.updatedAt || "").localeCompare(b.updatedAt || ""));
