@@ -7,6 +7,11 @@
  */
 
 import { formatDateTime, pesosToMinor } from "@/lib/format";
+import {
+  EXPRESS_TABLE_NOT_SOLD_LABEL,
+  isExpressTableNotSoldYet,
+  priceTableSummary,
+} from "@/lib/listing-price-table";
 import { normalizeListing, priceLine, specs, type Listing } from "@/lib/listings";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 
@@ -101,21 +106,31 @@ export function shopLabel(shop: StaffShop): string {
 }
 
 export type ListingBoardState = {
-  label: "Taken down" | "On the board" | "Off the board";
+  label:
+    | "Taken down"
+    | "On the board"
+    | "Off the board"
+    | typeof EXPRESS_TABLE_NOT_SOLD_LABEL;
   tone: StatusTone;
   icon: StatusIconName;
 };
 
 /**
  * Taken down is the Super Admin take-down (`suspendReason`); the shop reads it
- * as "Taken down by GRIDGO". On / off the board is the shop's own `active`
+ * as "Taken down by GRIDGO". A Documents or Plans price table without live
+ * Express pricing is never sold as a regular order or on Express yet, so it
+ * never claims "On the board". On / off the board is the shop's own `active`
  * switch, which a restore leaves off until the shop turns it back on.
  */
 export function listingBoardState(
-  listing: Pick<Listing, "onTheBoard" | "suspendReason">,
+  listing: Pick<Listing, "onTheBoard" | "suspendReason"> &
+    Partial<Pick<Listing, "addProductsExpress" | "express" | "hasExpressPricing">>,
 ): ListingBoardState {
   if (listing.suspendReason) {
     return { label: "Taken down", tone: "warning", icon: "triangle-alert" };
+  }
+  if (isExpressTableNotSoldYet(listing)) {
+    return { label: EXPRESS_TABLE_NOT_SOLD_LABEL, tone: "neutral", icon: "clock" };
   }
   if (listing.onTheBoard) {
     return { label: "On the board", tone: "success", icon: "circle-check" };
@@ -168,6 +183,8 @@ export function listingCountLine(
 }
 
 export function specSummary(listing: Listing): string {
+  const summary = priceTableSummary(listing);
+  if (summary) return summary;
   const groups = specs(listing);
   if (!groups.length) return "No specs";
   return groups

@@ -11,6 +11,7 @@
 
 import type { ReviewQueueStatus } from "@/lib/api/client";
 import { formatPhp } from "@/lib/format";
+import { hasPriceTable, minimumOrderLine } from "@/lib/listing-price-table";
 import {
   fromPriceMinor,
   normalizeListing,
@@ -441,6 +442,16 @@ export function listingChanges(
   const afterPrice = priceLine(draft);
   if (beforePrice !== afterPrice)
     out.push({ label: "Price", before: beforePrice, after: afterPrice });
+  if (
+    (hasPriceTable(live) || hasPriceTable(draft)) &&
+    (live.minimumOrderPieces ?? null) !== (draft.minimumOrderPieces ?? null)
+  ) {
+    out.push({
+      label: "Minimum order",
+      before: minimumOrderLine(live),
+      after: minimumOrderLine(draft),
+    });
+  }
   if (live.subcategoryCode !== draft.subcategoryCode) {
     out.push({
       label: "Product type",

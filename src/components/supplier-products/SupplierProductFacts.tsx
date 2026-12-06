@@ -1,6 +1,15 @@
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatPhp } from "@/lib/format";
 import type { Taxonomy } from "@/lib/api/types";
-import type { Listing } from "@/lib/listings";
+import { addOns, type Listing } from "@/lib/listings";
+import {
+  EXPRESS_TABLE_NOT_SOLD_LABEL,
+  hasPriceTable,
+  isExpressTableNotSoldYet,
+  minimumOrderLine,
+  splitAcceptedFormats,
+  unitDisplayName,
+} from "@/lib/listing-price-table";
+import { ListingPriceTable } from "@/components/supplier-products/ListingPriceTable";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { ExpressChip } from "@/components/ui/ExpressChip";
 import { expressFactLine } from "@/lib/express";
@@ -35,6 +44,10 @@ export function SupplierProductFacts({
 }) {
   const board = listingBoardState(listing);
   const review = listingReviewState(listing);
+  const isTable = hasPriceTable(listing);
+  const expressNotSoldYet = isExpressTableNotSoldYet(listing);
+  const accepted = isTable ? splitAcceptedFormats(listing) : null;
+  const extras = isTable ? addOns(listing) : [];
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-col gap-1">
@@ -49,7 +62,7 @@ export function SupplierProductFacts({
           {review ? (
             <StatusChip tone={review.tone} icon={review.icon} label={review.label} />
           ) : null}
-          {listing.express ? <ExpressChip /> : null}
+          {listing.express && !expressNotSoldYet ? <ExpressChip /> : null}
           {listing.productionTimeReview?.required ? (
             <StatusChip tone="warning" icon="triangle-alert" label={PRODUCTION_TIME_REVIEW_TITLE} />
           ) : null}
@@ -67,6 +80,16 @@ export function SupplierProductFacts({
         <dd className="text-body text-text-primary m-0 tabular-nums">
           {listingPriceLine(listing)}
         </dd>
+        {isTable ? (
+          <>
+            <dt className="text-caption text-text-muted">Unit</dt>
+            <dd className="text-body text-text-primary m-0">{unitDisplayName(listing)}</dd>
+            <dt className="text-caption text-text-muted">Minimum order</dt>
+            <dd className="text-body text-text-primary m-0 tabular-nums">
+              {minimumOrderLine(listing)}
+            </dd>
+          </>
+        ) : null}
         {listing.productionTime !== undefined ? (
           <>
             <dt className="text-caption text-text-muted">Production time</dt>
@@ -81,16 +104,79 @@ export function SupplierProductFacts({
             </dd>
           </>
         ) : null}
-        <dt className="text-caption text-text-muted">Specs</dt>
-        <dd className="text-body text-text-primary m-0">{specSummary(listing)}</dd>
-        {listing.express != null ? (
+        {!isTable ? (
+          <>
+            <dt className="text-caption text-text-muted">Specs</dt>
+            <dd className="text-body text-text-primary m-0">{specSummary(listing)}</dd>
+          </>
+        ) : null}
+        {listing.express != null || listing.addProductsExpress ? (
           <>
             <dt className="text-caption text-text-muted">Express</dt>
-            <dd className="text-body text-text-primary m-0">{expressFactLine(listing.express)}</dd>
+            <dd className="text-body text-text-primary m-0">
+              {expressNotSoldYet
+                ? EXPRESS_TABLE_NOT_SOLD_LABEL
+                : expressFactLine(Boolean(listing.express))}
+            </dd>
+          </>
+        ) : null}
+        {accepted ? (
+          <>
+            <dt className="text-caption text-text-muted">Accepted files</dt>
+            <dd className="text-body text-text-primary m-0">
+              {accepted.files.length ? accepted.files.join(", ") : "None"}
+            </dd>
+            <dt className="text-caption text-text-muted">Accepted links</dt>
+            <dd className="text-body text-text-primary m-0">
+              {accepted.links.length ? accepted.links.join(", ") : "None"}
+            </dd>
           </>
         ) : null}
       </dl>
-      <PhotoStrip listing={listing} />
+      {isTable ? <ListingPriceTable listing={listing} /> : null}
+      {extras.length ? (
+        <div className="flex flex-col gap-2">
+          <h2
+            className="text-body text-text-primary m-0"
+            style={{ fontFamily: "var(--font-medium)" }}
+          >
+            Add-ons
+          </h2>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {extras.map((group) => {
+              const options = group.options.filter((option) => option.active);
+              return (
+                <li
+                  key={group.id}
+                  className="border-outline flex flex-col gap-1 rounded-[var(--radius-field)] border p-3"
+                >
+                  <p className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-medium)" }}>
+                    {group.name}
+                  </p>
+                  {options.length ? (
+                    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                      {options.map((option) => (
+                        <li
+                          key={option.id}
+                          className="text-caption text-text-primary bg-muted rounded-full px-2.5 py-1 tabular-nums"
+                        >
+                          {option.label}
+                          {option.priceModifierMinor
+                            ? ` ${option.priceModifierMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(option.priceModifierMinor))}`
+                            : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-caption text-text-muted m-0">No active choice</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {!isTable || listing.photos.length > 0 ? <PhotoStrip listing={listing} /> : null}
     </div>
   );
 }

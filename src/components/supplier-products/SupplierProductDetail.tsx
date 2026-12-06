@@ -166,7 +166,7 @@ export function SupplierProductDetail({
         {back.label}
       </Link>
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <article className="gg-card flex flex-col gap-3">
+        <article className="gg-card flex min-w-0 flex-col gap-3">
           <SupplierProductFacts shop={row.shop} listing={listing} taxonomy={taxonomy} />
           {listing.description ? (
             <p className="text-body text-text-secondary m-0 max-w-prose">
