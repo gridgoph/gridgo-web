@@ -184,6 +184,33 @@ describe("who, where and what", () => {
       role: "Automatic",
     });
     expect(presentAuditActor({ actorId: "u2", actorName: null, actorRole: "ops_admin" }).name).toBe("u2");
+    // Resolves the staff member's display name when the entry only has an ID or email/sign-in handle.
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: null, actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Cruz");
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: "ops@example.com", actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Cruz");
+    expect(
+      presentAuditActor(
+        { actorId: "u2", actorName: "u2", actorRole: "ops_admin" },
+        { u2: "Ada Cruz" },
+      ).name,
+    ).toBe("Ada Cruz");
+    expect(
+      presentAuditActor({
+        actorId: "u2",
+        actorName: "sample_login",
+        actorDisplayName: "GRIDGO Operations",
+        actorRole: "ops_admin",
+      }).name,
+    ).toBe("GRIDGO Operations");
   });
 
   it("says Automatic once for automatic work", () => {

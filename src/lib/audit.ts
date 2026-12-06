@@ -520,18 +520,59 @@ export function presentAuditRole(role: string | null | undefined): string {
   return ROLE_LABELS[role] ?? humanize(role);
 }
 
+type AuditActorFields = Pick<
+  AuditEntry,
+  "actorId" | "actorName" | "actorDisplayName" | "actorRole"
+>;
+
+function needsActorDisplayName(entry: AuditActorFields): boolean {
+  if (!entry.actorId || entry.actorRole === "system") return false;
+  if (entry.actorDisplayName?.trim()) return false;
+  const recorded = entry.actorName?.trim();
+  if (!recorded) return true;
+  return recorded === entry.actorId || recorded.includes("@");
+}
+
+/** Actor IDs on audit rows whose recorded name is missing or looks like an ID/email. */
+export function auditActorIdsToResolve(entries: readonly AuditActorFields[]): string[] {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (entry.actorId && needsActorDisplayName(entry)) ids.add(entry.actorId);
+  }
+  return [...ids];
+}
+
 /**
- * The person as recorded at the time. Names are snapshots; an old row without
- * one says so rather than borrowing today's name.
+ * The person as recorded at the time. Prefers a staff display name when the API
+ * provides one (via `actorDisplayName`, `actorName`, or a resolved user lookup
+ * when the row only carried an ID or email/sign-in name).
  */
-export function presentAuditActor(entry: Pick<AuditEntry, "actorId" | "actorName" | "actorRole">): {
+export function presentAuditActor(
+  entry: AuditActorFields,
+  names?: AuditNames,
+): {
   name: string;
   role: string;
 } {
-  const system = entry.actorRole === "system" || (!entry.actorId && !entry.actorName);
+  const system =
+    entry.actorRole === "system" ||
+    (!entry.actorId && !entry.actorName && !entry.actorDisplayName);
   if (system) return { name: "System", role: "Automatic" };
+  const explicitDisplay = entry.actorDisplayName?.trim() || null;
+  const recorded = entry.actorName?.trim() || null;
+  const resolved = entry.actorId ? names?.[entry.actorId]?.trim() || null : null;
+  const preferResolved =
+    Boolean(resolved) &&
+    (!recorded || recorded === entry.actorId || recorded.includes("@"));
+  const name =
+    explicitDisplay ||
+    (preferResolved ? resolved : recorded) ||
+    resolved ||
+    recorded ||
+    entry.actorId ||
+    "Name not recorded";
   return {
-    name: entry.actorName?.trim() || entry.actorId || "Name not recorded",
+    name,
     role: presentAuditRole(entry.actorRole),
   };
 }
@@ -541,9 +582,10 @@ export function presentAuditActor(entry: Pick<AuditEntry, "actorId" | "actorName
  * reads "Automatic" once, not the role and the app saying it twice.
  */
 export function auditActorLine(
-  entry: Pick<AuditEntry, "actorId" | "actorName" | "actorRole" | "app">,
+  entry: AuditActorFields & Pick<AuditEntry, "app">,
+  names?: AuditNames,
 ): string {
-  const actor = presentAuditActor(entry);
+  const actor = presentAuditActor(entry, names);
   const parts: string[] = [];
   if (actor.role !== actor.name) parts.push(actor.role);
   if (!(actor.name === "System" && (!entry.app || entry.app === "system"))) {

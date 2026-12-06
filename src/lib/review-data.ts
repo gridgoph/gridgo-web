@@ -27,6 +27,7 @@ const REVIEW_DATA_COLLECTIONS = new Set([
   "/escalations",
   "/refund-requests",
   "/ops/riders/locations",
+  "/ops/rider-payouts",
   "/ops/colour-price-checks",
   "/ops/express/price-changes",
   "/ops/shop-failures",

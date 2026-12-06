@@ -23,6 +23,7 @@ describe("acceptsReviewData", () => {
       "/escalations?status=open",
       "/refund-requests",
       "/ops/riders/locations",
+      "/ops/rider-payouts",
       "/ops/colour-price-checks",
       "/ops/shop-failures",
       "/ops/hub/waiting",

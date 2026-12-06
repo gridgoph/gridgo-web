@@ -3863,6 +3863,8 @@ export type AuditEntry = {
   actorId: string | null;
   /** Snapshot of the person's name; "System" for automatic work. */
   actorName?: string | null;
+  /** Optional display name when the API provides one separately from sign-in identity. */
+  actorDisplayName?: string | null;
   actorRole: string | null;
   /** `X-GRIDGO-App`, else the request origin, else `api`; `system` off-request. */
   app?: string | null;

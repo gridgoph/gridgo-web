@@ -57,6 +57,7 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
   const [basketError, setBasketError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const orderId = order?.id ?? null;
@@ -66,6 +67,7 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
     setBasketError(null);
     setLoadError(null);
     setActionError(null);
+    setRejectError(null);
     if (!orderId) return;
     let cancelled = false;
     void (async () => {
@@ -98,10 +100,15 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
     };
   }, [orderId]);
 
-  async function decide(done: string, action: () => Promise<unknown>) {
-    if (!fresh) return;
+  async function decide(
+    done: string,
+    action: () => Promise<unknown>,
+    mode: "confirm" | "reject" = "confirm",
+  ): Promise<boolean> {
+    if (!fresh) return false;
     setBusy(true);
     setActionError(null);
+    setRejectError(null);
     try {
       await action();
       toast.add({
@@ -111,8 +118,12 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
       });
       onDecided();
       onClose();
+      return true;
     } catch (err) {
-      setActionError(opsErrorMessage(err, FAILED));
+      const message = opsErrorMessage(err, FAILED);
+      if (mode === "reject") setRejectError(message);
+      else setActionError(message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -154,14 +165,18 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
               basketError={basketError}
               tree="ops"
               busy={busy}
+              rejectError={rejectError}
+              onRejectOpen={() => setRejectError(null)}
               onConfirm={() =>
                 void decide("Payment confirmed", () =>
                   confirmBasketPayment(fresh.basketId as string),
                 )
               }
               onReject={(reason) =>
-                void decide("Payment sent back", () =>
-                  rejectBasketPayment(fresh.basketId as string, { reason }),
+                decide(
+                  "Payment sent back",
+                  () => rejectBasketPayment(fresh.basketId as string, { reason }),
+                  "reject",
                 )
               }
             />
@@ -169,14 +184,18 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
             <PaymentDecision
               order={fresh}
               busy={busy}
+              rejectError={rejectError}
+              onRejectOpen={() => setRejectError(null)}
               onConfirm={(installment) =>
                 void decide("Payment confirmed", () =>
                   confirmPayment(fresh.id, installment),
                 )
               }
               onReject={(installment, reason) =>
-                void decide("Payment sent back", () =>
-                  rejectPayment(fresh.id, installment, { reason }),
+                decide(
+                  "Payment sent back",
+                  () => rejectPayment(fresh.id, installment, { reason }),
+                  "reject",
                 )
               }
             />

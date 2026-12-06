@@ -25,11 +25,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { listAuditPage } from "@/lib/api/client";
+import { getUser, listAuditPage } from "@/lib/api/client";
 import type { AuditEntry, AuditPage } from "@/lib/api/types";
 import {
   AUDIT_ACTION_GROUPS,
   AUDIT_ITEM_TYPES,
+  auditActorIdsToResolve,
   auditActorLine,
   auditErrorMessage,
   auditFiltersAreSet,
@@ -97,6 +98,7 @@ export function AuditLog() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [open, setOpen] = useState<AuditEntry | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
   const moreFiltersId = useId();
   const exporter = useAuditExport();
 
@@ -140,6 +142,34 @@ export function AuditLog() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Best-effort display names for rows whose snapshot lacks a display name
+  // (older rows with actorName null, or entries carrying only an ID or email).
+  const unresolvedActors = useMemo(
+    () => auditActorIdsToResolve(data?.rows ?? []).sort().join(","),
+    [data?.rows],
+  );
+  useEffect(() => {
+    const missing = unresolvedActors.split(",").filter((id) => id && !(id in names));
+    if (!missing.length) return;
+    let cancelled = false;
+    void Promise.all(
+      missing.map((id) =>
+        getUser(id).then(
+          (user) => [id, user?.name?.trim() || user?.supplierName?.trim() || ""] as const,
+          () => [id, ""] as const,
+        ),
+      ),
+    ).then((found) => {
+      if (cancelled) return;
+      setNames((current) => ({ ...current, ...Object.fromEntries(found) }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // `names` is read, not watched: each actor ID is looked up once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unresolvedActors]);
 
   async function showMore() {
     if (!data?.nextOffset || "error" in request) return;
@@ -197,11 +227,11 @@ export function AuditLog() {
         header: "Who",
         sortable: false,
         cell: (entry) => {
-          const actor = presentAuditActor(entry);
+          const actor = presentAuditActor(entry, names);
           return (
             <div className="min-w-0">
               <p className="text-body text-text-primary m-0">{actor.name}</p>
-              <p className="text-caption text-text-muted m-0 mt-0.5">{auditActorLine(entry)}</p>
+              <p className="text-caption text-text-muted m-0 mt-0.5">{auditActorLine(entry, names)}</p>
             </div>
           );
         },
@@ -264,10 +294,10 @@ export function AuditLog() {
         header: "What changed",
         sortable: false,
         className: "min-w-[14rem] max-w-[26rem] whitespace-normal",
-        cell: (entry) => <AuditChangeLine entry={entry} />,
+        cell: (entry) => <AuditChangeLine entry={entry} names={names} />,
       },
     ],
-    [],
+    [names],
   );
 
   const rows = data?.rows ?? [];
@@ -550,7 +580,7 @@ export function AuditLog() {
         </>
       )}
 
-      <AuditEntrySheet entry={open} tree="admin" onClose={() => setOpen(null)} />
+      <AuditEntrySheet entry={open} tree="admin" names={names} onClose={() => setOpen(null)} />
     </div>
   );
 }

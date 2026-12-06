@@ -189,16 +189,49 @@ describe("Confirm payment from the queue", { timeout: 20_000 }, () => {
     expect(screen.queryByRole("heading", { name: /^Confirm payment/ })).toBeNull();
   });
 
-  it("rejects with the same client-visible reason", async () => {
+  it("asks for a reason and confirmation before rejecting from the sheet", async () => {
     render(<OpsOrdersPage />);
     await userEvent.click(
       (await rowFor("Flyers")).getByRole("button", { name: "Confirm payment" }),
     );
     const sheet = await screen.findByRole("dialog", { name: "Confirm payment" });
     await userEvent.click(await within(sheet).findByRole("button", { name: "Reject" }));
+    expect(mutations).toEqual([]);
+
+    const confirm = await screen.findByRole("alertdialog", { name: /Reject the ₱550\.20 payment/ });
+    await userEvent.type(
+      within(confirm).getByLabelText("Reason for the client"),
+      "Transfer amount was short by ₱50.",
+    );
+    await userEvent.click(within(confirm).getByRole("button", { name: "Reject payment" }));
     expect(mutations).toEqual([
       {
         path: "/orders/ord_pay/payments/initial/reject",
+        body: { reason: "Transfer amount was short by ₱50." },
+      },
+    ]);
+  });
+
+  it("asks for a reason before rejecting a grouped basket payment", async () => {
+    const shop = groupOrder({ id: "ord_a", groupLabel: "Shop A", title: "Stickers" });
+    basket = basketOf([shop, groupOrder({ id: "ord_b", groupLabel: "Shop B" })]);
+    orders = [shop];
+    render(<OpsOrdersPage />);
+    await userEvent.click(
+      (await rowFor("Stickers")).getByRole("button", { name: "Confirm payment" }),
+    );
+    const sheet = await screen.findByRole("dialog", { name: "Confirm payment" });
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Reject" }));
+    expect(mutations).toEqual([]);
+
+    const confirm = await screen.findByRole("alertdialog", { name: /Reject the ₱930\.00 payment/ });
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "The transfer could not be matched to this order." }),
+    );
+    await userEvent.click(within(confirm).getByRole("button", { name: "Reject payment" }));
+    expect(mutations).toEqual([
+      {
+        path: "/baskets/bsk_1/payment/reject",
         body: { reason: "The transfer could not be matched to this order." },
       },
     ]);

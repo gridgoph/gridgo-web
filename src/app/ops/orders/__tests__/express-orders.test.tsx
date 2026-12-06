@@ -119,3 +119,47 @@ it("lists an Express receipt the shop is already printing under Payment (gridgo-
   expect(table.getByText("Same-day handouts")).toBeInTheDocument();
   expect(table.queryByText("Calling cards")).not.toBeInTheDocument();
 });
+
+it("omits QA-review and unpaid orders from the Payment tab and its count", async () => {
+  listOrders.mockResolvedValue([
+    groupOrder({
+      id: "ord_qa_1",
+      title: "Programme booklets",
+      basketId: null,
+      state: "needs_qa",
+    }),
+    groupOrder({
+      id: "ord_unpaid",
+      title: "Unpaid flyers",
+      basketId: null,
+      state: "awaiting_initial_payment",
+      payments: {
+        downpayment: {
+          amountMinor: 10000,
+          method: "qr_manual",
+          status: "not_submitted",
+          reference: null,
+          submittedAt: null,
+          confirmedAt: null,
+          confirmedBy: null,
+          confirmationSource: null,
+        },
+      },
+    }),
+    groupOrder({
+      id: "ord_pay_1",
+      title: "Staff polos",
+      basketId: null,
+      state: "client_correction",
+    }),
+  ]);
+  render(<OpsOrdersPage />);
+
+  const table = within(await screen.findByRole("table", { name: "Orders at Payment" }));
+  expect(table.getByText("Staff polos")).toBeInTheDocument();
+  expect(table.queryByText("Programme booklets")).not.toBeInTheDocument();
+  expect(table.queryByText("Unpaid flyers")).not.toBeInTheDocument();
+
+  const paymentTab = screen.getByRole("button", { name: /^Payment:/ });
+  expect(paymentTab).toHaveTextContent("Payment1");
+});

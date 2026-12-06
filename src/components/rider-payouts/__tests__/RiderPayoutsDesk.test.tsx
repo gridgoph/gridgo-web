@@ -164,7 +164,8 @@ describe("Daily payouts for a test operations login", () => {
     expect(await screen.findByRole("tab", { name: "Riders", selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Shops" })).not.toBeInTheDocument();
     expect(await screen.findByText("Test Rider A")).toBeInTheDocument();
-    expect(api.listRiderPayouts).toHaveBeenCalledWith({ status: "pending", limit: 50 });
+    expect(api.listRiderPayouts).toHaveBeenCalledWith({ status: "pending", limit: 50, includeReviewData: true });
+    expect(screen.queryByRole("switch", { name: "Show test orders" })).not.toBeInTheDocument();
     expect(api.getShopMoneyDesk).not.toHaveBeenCalled();
     expect(api.listUsers).not.toHaveBeenCalled();
   });
@@ -247,6 +248,29 @@ describe("Riders: filters and paging", () => {
     expect(await screen.findByText("Test Rider B")).toBeInTheDocument();
     expect(api.listRiderPayouts).toHaveBeenLastCalledWith({ status: "pending", limit: 50, offset: 50 });
     expect(screen.queryByRole("button", { name: "Show more payouts" })).toBeNull();
+  });
+
+  it("sends includeReviewData when Show test orders is switched on", async () => {
+    api.listRiderPayouts.mockImplementation(async (query?: { includeReviewData?: boolean }) =>
+      query?.includeReviewData
+        ? list([payout(), payout({ id: "rpo_test", simulated: true, rider: { id: "usr_r_test", name: "Review Rider" } })])
+        : list([payout()]),
+    );
+    render(<ShopMoneyDesk base="/ops" superAdmin={false} />);
+    await screen.findByText("Test Rider A");
+    expect(screen.queryByText("Review Rider")).not.toBeInTheDocument();
+    expect(api.listRiderPayouts).toHaveBeenLastCalledWith({ status: "pending", limit: 50 });
+
+    const toggle = screen.getByRole("switch", { name: "Show test orders" });
+    await userEvent.click(toggle);
+    expect(await screen.findByText("Review Rider")).toBeInTheDocument();
+    expect(api.listRiderPayouts).toHaveBeenLastCalledWith({
+      status: "pending",
+      limit: 50,
+      includeReviewData: true,
+    });
+    // Clean up localStorage preference so later tests start off.
+    await userEvent.click(toggle);
   });
 
   it("says plainly when the server has no rider payouts yet", async () => {

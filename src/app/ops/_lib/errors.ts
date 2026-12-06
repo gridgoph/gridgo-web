@@ -14,6 +14,8 @@ const CODE_COPY: Record<string, string> = {
   balance_not_required: PLATFORM_CONSTRAINT_COPY.balance_not_required.guidance,
   payment_rejection_reason_required:
     "Say what was wrong with the payment. The client only gets your reason to work from.",
+  cancellation_reason_required:
+    "Say why this order is being cancelled. The client reads your reason.",
   payment_already_confirmed:
     "This installment was already confirmed, and confirmed money cannot be reversed here. Reconcile it with the wallet by hand instead.",
   assignment_notification_required:

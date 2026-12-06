@@ -14,6 +14,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const api = vi.hoisted(() => ({
   listAuditPage: vi.fn(),
   downloadAuditCsv: vi.fn(),
+  getUser: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ params: new URLSearchParams(), push: vi.fn() }));
 
@@ -97,6 +98,8 @@ beforeEach(() => {
   nav.push.mockReset();
   api.listAuditPage.mockReset();
   api.downloadAuditCsv.mockReset();
+  api.getUser.mockReset();
+  api.getUser.mockRejectedValue(new Error("unmocked"));
   api.listAuditPage.mockResolvedValue(page([override, fee]));
 });
 
@@ -217,6 +220,23 @@ describe("AuditLog", () => {
 
     expect(await screen.findByText(/The entries below are from the last read\./)).toBeInTheDocument();
     expect(screen.getAllByText("Moved job on for the shop").length).toBeGreaterThan(0);
+  });
+
+  it("resolves a staff display name when an entry carries only an actor ID or email", async () => {
+    api.listAuditPage.mockResolvedValue(
+      page([{ ...override, actorId: "user_ops_42", actorName: "ops42@example.com" }]),
+    );
+    api.getUser.mockResolvedValue({
+      id: "user_ops_42",
+      name: "Mina Santos",
+      email: "ops42@example.com",
+      role: "ops_admin",
+    });
+    render(<AuditLog />);
+
+    expect((await screen.findAllByText("Mina Santos")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("ops42@example.com")).not.toBeInTheDocument();
+    expect(api.getUser).toHaveBeenCalledWith("user_ops_42");
   });
 
   it("explains a refused read without raw codes", async () => {

@@ -1,7 +1,11 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { EvidencePlate } from "@/components/orders/EvidencePreview";
 import { ReceiptReferenceOcr } from "@/components/orders/ReceiptReferenceOcr";
+import { RejectPaymentDialog, rejectPaymentCopy } from "@/components/orders/RejectPaymentDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import type { Basket, Order } from "@/lib/api/types";
@@ -24,8 +28,10 @@ type Props = {
   /** Which tree the links stay inside. */
   tree: "ops" | "admin";
   busy: boolean;
+  rejectError?: string | null;
   onConfirm: () => void;
-  onReject: (reason: string) => void;
+  onReject: (reason: string) => Promise<boolean | void> | boolean | void;
+  onRejectOpen?: () => void;
 };
 
 /**
@@ -42,9 +48,22 @@ export function BasketPayment({
   basketError,
   tree,
   busy,
+  rejectError,
   onConfirm,
   onReject,
+  onRejectOpen,
 }: Props) {
+  const [rejecting, setRejecting] = useState(false);
+
+  useEffect(() => {
+    setRejecting(false);
+  }, [order.id, basket?.id]);
+
+  const isPending = basket ? basketPaymentPending(basket) : false;
+  useEffect(() => {
+    if (!isPending) setRejecting(false);
+  }, [isPending]);
+
   if (!basket) {
     return (
       <p
@@ -153,11 +172,36 @@ export function BasketPayment({
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => onReject("The transfer could not be matched to this order.")}
+              onClick={() => {
+                onRejectOpen?.();
+                setRejecting(true);
+              }}
             >
               Reject
             </Button>
           </div>
+          {(() => {
+            const copy = rejectPaymentCopy({
+              order,
+              basketGroups: basket.groups.length,
+              amountMinor: payment.amountMinor ?? basket.totalMinor,
+            });
+            return (
+              <RejectPaymentDialog
+                open={rejecting}
+                title={copy.title}
+                description={copy.description}
+                confirmLabel={copy.confirmLabel}
+                busy={busy}
+                error={rejectError}
+                onCancel={() => setRejecting(false)}
+                onConfirm={async (reason) => {
+                  const outcome = await onReject(reason);
+                  if (outcome !== false) setRejecting(false);
+                }}
+              />
+            );
+          })()}
         </div>
       ) : null}
 
