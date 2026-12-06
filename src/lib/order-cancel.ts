@@ -410,14 +410,14 @@ export function unpaidCancelCopy(
       return {
         panelNote: `${cancelledClause}, so the client can no longer pay this basket. Cancel this unpaid group without moving money; the client will see the reason you write.`,
         dialogDescription:
-          "This closes this unpaid group before payment. No money moves, and the client will see the reason you write. One transfer covers every group, so the client can no longer pay this basket.",
+          "This closes this group while no payment is confirmed. No money moves, and the client will see the reason you write. One transfer covers every group, so the client can no longer pay this basket.",
       };
     }
     return {
       panelNote:
-        "Nothing has been paid on this grouped order yet. Cancelling this group closes it without moving money; one transfer covers every group, so the client can no longer pay this basket and any other unpaid groups will also need to be cancelled.",
+        "No payment has been confirmed on this order and no receipt is waiting. Cancelling this group closes it without moving money; one transfer covers every group, so the client can no longer pay this basket and any other unpaid groups will also need to be cancelled.",
       dialogDescription:
-        "This closes this unpaid group before payment. No money moves, and the client will see the reason you write. Because one transfer covers every group, the client will no longer be able to pay this basket and any other unpaid groups will also need to be cancelled.",
+        "This closes this group while no payment is confirmed. No money moves, and the client will see the reason you write. Because one transfer covers every group, the client will no longer be able to pay this basket and any other unpaid groups will also need to be cancelled.",
     };
   }
 
@@ -430,16 +430,16 @@ export function unpaidCancelCopy(
       ? "the reason you write is recorded on the cancellation"
       : "the client will see the reason you write";
     return {
-      panelNote: `Nothing has been paid on this Express order yet. Cancelling closes it without moving money, ${shopClause}, and ${clientClause}.`,
-      dialogDescription: `This closes the order before payment. No money moves, any reserved voucher is released without penalty, ${shopClause}, and ${clientClause}.`,
+      panelNote: `No payment has been confirmed on this order and no receipt is waiting. Cancelling closes it without moving money, ${shopClause}, and ${clientClause}.`,
+      dialogDescription: `This closes the order while no payment is confirmed. No money moves, any reserved voucher is released without penalty, ${shopClause}, and ${clientClause}.`,
     };
   }
 
   return {
     panelNote:
-      "Nothing has been paid on this order yet. Cancelling closes it without moving money, and the client will see the reason you write.",
+      "No payment has been confirmed on this order and no receipt is waiting. Cancelling closes it without moving money, and the client will see the reason you write.",
     dialogDescription:
-      "This closes the order before payment. No money moves, and any reserved voucher is released without penalty. The client will see the reason you write.",
+      "This closes the order while no payment is confirmed. No money moves, and any reserved voucher is released without penalty. The client will see the reason you write.",
   };
 }
 
@@ -502,9 +502,14 @@ export type CancelRefusal = {
 export function cancelOrderRefusal(
   err: unknown,
   context: {
-    order: Pick<Order, "id" | "basketId">;
+    order: Pick<Order, "id" | "basketId"> &
+      Partial<Pick<Order, "shopAcceptance" | "shopRecovery" | "shopMoves" | "rescheduleRequest">>;
     basket?: Pick<Basket, "receiptOrderId" | "groups"> | null;
     tree: "ops" | "admin";
+    /** Whether the `#shop` row is rendered on the current workspace. */
+    hasShopRow?: boolean;
+    /** Whether the `#deadline` row is rendered on the current workspace. */
+    hasDeadlineRow?: boolean;
   },
 ): CancelRefusal {
   const fallback = "This order could not be cancelled. The order has been reloaded; review where it stands.";
@@ -513,6 +518,15 @@ export function cancelOrderRefusal(
   }
 
   const orderHref = `/${context.tree}/orders/${encodeURIComponent(context.order.id)}`;
+  const hasShopRow =
+    context.hasShopRow ??
+    Boolean(
+      context.order.shopAcceptance ||
+        context.order.shopRecovery ||
+        context.order.shopMoves?.length,
+    );
+  const hasDeadlineRow =
+    context.hasDeadlineRow ?? Boolean(context.order.rescheduleRequest);
 
   switch (err.code) {
     case "payment_decision_pending": {
@@ -609,11 +623,15 @@ export function cancelOrderRefusal(
         code: err.code,
         message:
           "Work on this order is paused by a deadline request. Resolve the deadline request first.",
-        action: {
-          label: "Open Deadline request",
-          href: `${orderHref}#deadline`,
-          section: "deadline",
-        },
+        ...(hasDeadlineRow
+          ? {
+              action: {
+                label: "Open Deadline request",
+                href: `${orderHref}#deadline`,
+                section: "deadline" as const,
+              },
+            }
+          : {}),
         reload: true,
       };
 
@@ -622,11 +640,15 @@ export function cancelOrderRefusal(
         code: err.code,
         message:
           "This order is waiting on a shop replacement or refund. Resolve the shop recovery first.",
-        action: {
-          label: "Open Shop acceptance",
-          href: `${orderHref}#shop`,
-          section: "shop",
-        },
+        ...(hasShopRow
+          ? {
+              action: {
+                label: "Open Shop acceptance",
+                href: `${orderHref}#shop`,
+                section: "shop" as const,
+              },
+            }
+          : {}),
         reload: true,
       };
 

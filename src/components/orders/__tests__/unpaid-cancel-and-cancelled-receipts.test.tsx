@@ -343,8 +343,14 @@ describe("Part 1: Cancel an unpaid order by state and role", () => {
     const user = userEvent.setup();
     render(<OrderWorkspace queueHref="/ops/orders" />);
 
-    await user.click(await screen.findByRole("button", { name: "Cancel this order" }));
+    expect(
+      await screen.findByText(
+        /^No payment has been confirmed on this order and no receipt is waiting\./,
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel this order" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Cancel this order?" });
+    expect(dialog).toHaveTextContent(/No money moves/);
     expect(dialog).toHaveTextContent(/client will see the reason/i);
 
     // Primary destructive action is the last button in the footer (right side on desktop).
@@ -470,6 +476,145 @@ describe("Part 1: Cancel an unpaid order by state and role", () => {
       "Custom server cancellation block.",
     );
     await waitFor(() => expect(orderReads).toBeGreaterThan(readsBeforeUnexpected));
+    await user.click(within(dialog).getByRole("button", { name: "Keep order" }));
+
+    // 6. reschedule_fulfillment_stopped omits a dead link when the #deadline row is not rendered
+    nextMutationReply = () => ({
+      status: 409,
+      body: { error: "reschedule_fulfillment_stopped" },
+    });
+    dialog = await openAndSubmit();
+    const deadlineAlert = await within(dialog).findByRole("alert");
+    expect(deadlineAlert).toHaveTextContent(/deadline request/i);
+    expect(document.getElementById("deadline")).toBeNull();
+    expect(within(deadlineAlert).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("omits the Shop acceptance link for shop_recovery_pending when the #shop row is not rendered", async () => {
+    const user = userEvent.setup();
+    currentOrder = makeOrder({ state: "draft", supplierId: null });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await user.click(await screen.findByRole("button", { name: "Cancel this order" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Cancel this order?" });
+    await user.type(within(dialog).getByLabelText("Reason for cancelling"), "Closing draft");
+
+    nextMutationReply = () => ({
+      status: 409,
+      body: { error: "shop_recovery_pending" },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel this order" }));
+    const recoveryAlert = await within(dialog).findByRole("alert");
+    expect(recoveryAlert).toHaveTextContent(/shop recovery/i);
+    expect(document.getElementById("shop")).toBeNull();
+    expect(within(recoveryAlert).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("disables Cancel submit while keeping the refusal message and link once a reload removes cancel eligibility", async () => {
+    const user = userEvent.setup();
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await user.click(await screen.findByRole("button", { name: "Cancel this order" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Cancel this order?" });
+    await user.type(within(dialog).getByLabelText("Reason for cancelling"), "No transfer arrived");
+
+    // Simulate a receipt arriving concurrently before Cancel ran; reload returns pending receipt.
+    nextMutationReply = () => {
+      currentOrder = {
+        ...currentOrder,
+        state: "initial_payment_review",
+        payments: {
+          initial: payment("pending_confirmation", 16150),
+          final_online: payment("not_required", 0),
+        } as unknown as OrderPayments,
+      };
+      return {
+        status: 409,
+        body: {
+          error: "payment_decision_pending",
+          installment: "initial",
+          basketId: null,
+        },
+      };
+    };
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel this order" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent(/Decide the receipt first/i);
+    expect(
+      within(alert).getByRole("link", { name: "Review the waiting receipt" }),
+    ).toHaveAttribute("href", "/ops/orders/ord_1#payment");
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Cancel this order" })).toBeDisabled(),
+    );
+    expect(within(dialog).getByRole("button", { name: "Keep order" })).toBeEnabled();
+  });
+
+  it("keeps the Shop acceptance and Deadline request links when the reload renders those rows", async () => {
+    const user = userEvent.setup();
+    currentOrder = makeOrder({ state: "draft", supplierId: null });
+    const { unmount } = render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await user.click(await screen.findByRole("button", { name: "Cancel this order" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Cancel this order?" });
+    await user.type(within(dialog).getByLabelText("Reason for cancelling"), "Closing order");
+
+    nextMutationReply = () => {
+      currentOrder = {
+        ...currentOrder,
+        shopRecovery: {
+          id: "rec_1",
+          status: "ops_review",
+        } as unknown as Order["shopRecovery"],
+      };
+      return { status: 409, body: { error: "shop_recovery_pending" } };
+    };
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel this order" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(
+      await within(alert).findByRole("link", { name: "Open Shop acceptance" }),
+    ).toHaveAttribute("href", "/ops/orders/ord_1#shop");
+    expect(document.getElementById("shop")).not.toBeNull();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Cancel this order" })).toBeDisabled(),
+    );
+    unmount();
+
+    // Deadline request row appears after reload -> link shown and submit disabled
+    currentOrder = makeOrder({ state: "awaiting_initial_payment" });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+    await user.click(await screen.findByRole("button", { name: "Cancel this order" }));
+    const deadlineDialog = await screen.findByRole("alertdialog", { name: "Cancel this order?" });
+    await user.type(
+      within(deadlineDialog).getByLabelText("Reason for cancelling"),
+      "Closing order",
+    );
+    nextMutationReply = () => {
+      currentOrder = {
+        ...currentOrder,
+        rescheduleRequest: {
+          id: "res_1",
+          status: "declined",
+          workHeld: true,
+          requestedAt: "2026-12-06T04:15:00Z",
+          requestedReadyBy: "2026-12-07T04:15:00Z",
+          reason: "Machine repair",
+        } as unknown as Order["rescheduleRequest"],
+      };
+      return { status: 409, body: { error: "reschedule_fulfillment_stopped" } };
+    };
+    await user.click(within(deadlineDialog).getByRole("button", { name: "Cancel this order" }));
+    const deadlineAlert = await within(deadlineDialog).findByRole("alert");
+    expect(
+      await within(deadlineAlert).findByRole("link", { name: "Open Deadline request" }),
+    ).toHaveAttribute("href", "/ops/orders/ord_1#deadline");
+    expect(document.getElementById("deadline")).not.toBeNull();
+    await waitFor(() =>
+      expect(
+        within(deadlineDialog).getByRole("button", { name: "Cancel this order" }),
+      ).toBeDisabled(),
+    );
   });
 });
 
@@ -625,7 +770,9 @@ describe("Multi-shop basket unpaid cancel and basket_payment_unavailable", () =>
     expect(screen.getByRole("button", { name: "Confirm payment for all 2 groups" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
     expect(
-      screen.getByText(/If any voucher check passes, confirming records the cancelled group/i),
+      screen.getByText(
+        "Confirming records every group’s share as paid, including the cancelled group’s; that share then needs a refund from that group’s order.",
+      ),
     ).toBeInTheDocument();
   });
 });
@@ -712,6 +859,27 @@ describe("Part 2: Receipts on cancelled orders", () => {
     ]);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.queryByText(/can submit a new reference/i)).not.toBeInTheDocument();
+  });
+
+  it("says no payment was confirmed on a cancelled order with an unconfirmed installment", async () => {
+    const user = userEvent.setup();
+    currentOrder = makeOrder({
+      state: "cancelled",
+      cancelledAt: "2026-12-06T04:20:00Z",
+      cancellationReason: "No transfer arrived",
+      payments: {
+        initial: payment("not_submitted", 16150),
+        final_online: payment("not_required", 0),
+      } as unknown as OrderPayments,
+    });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await screen.findByRole("heading", { name: "Booklets" });
+    await user.click(screen.getByRole("button", { name: /^Payment\b/ }));
+    expect(
+      screen.getByText("No payment was confirmed before this order was cancelled."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Not paid before this order/)).not.toBeInTheDocument();
   });
 
   it("keeps regular initial and checked Express receipts read-only on a cancelled order", async () => {

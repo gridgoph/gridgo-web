@@ -169,7 +169,6 @@ import {
   paymentDecisionErrorMessage,
   receiptDecisionGuidance,
   unpaidCancelCopy,
-  type CancelRefusal,
   type CancelRefusalAction,
 } from "@/lib/order-cancel";
 import { useTestOperations } from "@/lib/auth/test-operations";
@@ -366,7 +365,7 @@ export function OrderWorkspace({
   const [rejectError, setRejectError] = useState<string | null>(null);
   const rejectErrorRef = useRef<string | null>(null);
   const [cancellingUnpaid, setCancellingUnpaid] = useState(false);
-  const [cancelRefusal, setCancelRefusal] = useState<CancelRefusal | null>(null);
+  const [cancelError, setCancelError] = useState<unknown>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<SectionId[]>([]);
@@ -493,7 +492,7 @@ export function OrderWorkspace({
     rejectErrorRef.current = null;
     setRejectError(null);
     setCancellingUnpaid(false);
-    setCancelRefusal(null);
+    setCancelError(null);
     void load();
   }, [load]);
 
@@ -703,21 +702,41 @@ export function OrderWorkspace({
     }
   }
 
+  const cancelRefusal = useMemo(
+    () =>
+      cancelError && order
+        ? cancelOrderRefusal(cancelError, {
+            order,
+            basket,
+            tree,
+            hasShopRow: shopRowVisible(order),
+            hasDeadlineRow: Boolean(order.rescheduleRequest),
+          })
+        : null,
+    [cancelError, order, basket, tree],
+  );
+
   /** Staff cancel before payment (`POST /orders/:id/transition` `{ state: "cancelled", reason }`). */
   async function cancelUnpaidOrder(reason: string) {
     if (!order) return;
     setActing("cancel-unpaid");
     setActionError(null);
-    setCancelRefusal(null);
+    setCancelError(null);
     try {
       const next = await transitionOrder(order.id, "cancelled", { reason });
       setCancellingUnpaid(false);
-      setCancelRefusal(null);
+      setCancelError(null);
       setOrder(next);
       await load();
     } catch (err) {
-      const refusal = cancelOrderRefusal(err, { order, basket, tree });
-      setCancelRefusal(refusal);
+      const refusal = cancelOrderRefusal(err, {
+        order,
+        basket,
+        tree,
+        hasShopRow: shopRowVisible(order),
+        hasDeadlineRow: Boolean(order.rescheduleRequest),
+      });
+      setCancelError(err);
       if (refusal.reload) void load();
     } finally {
       setActing(null);
@@ -726,7 +745,7 @@ export function OrderWorkspace({
 
   function resolveCancelAction(action: CancelRefusalAction) {
     setCancellingUnpaid(false);
-    setCancelRefusal(null);
+    setCancelError(null);
     if (action.section) {
       const targetSection = action.section;
       setOpen((current) =>
@@ -1050,7 +1069,7 @@ export function OrderWorkspace({
                     )
                   }
                   onOpenCancelUnpaid={() => {
-                    setCancelRefusal(null);
+                    setCancelError(null);
                     setCancellingUnpaid(true);
                   }}
                   onApprove={() =>
@@ -1453,10 +1472,16 @@ export function OrderWorkspace({
         open={cancellingUnpaid}
         description={unpaidCancelCopy(order, basket).dialogDescription}
         busy={acting === "cancel-unpaid"}
+        canSubmit={canCancelUnpaidOrder(order, {
+          role: activeRole,
+          testOperations,
+          basket,
+          refunds,
+        })}
         refusal={cancelRefusal}
         onCancel={() => {
           setCancellingUnpaid(false);
-          setCancelRefusal(null);
+          setCancelError(null);
         }}
         onConfirm={(reason) => void cancelUnpaidOrder(reason)}
         onResolveAction={resolveCancelAction}

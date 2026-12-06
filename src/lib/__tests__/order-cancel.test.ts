@@ -14,6 +14,7 @@ import {
   cancelledReceiptPolicy,
   paymentDecisionErrorMessage,
   receiptDecisionGuidance,
+  unpaidCancelCopy,
 } from "@/lib/order-cancel";
 import { basketOf, groupOrder } from "@/test/baskets";
 
@@ -447,6 +448,70 @@ describe("cancelOrderRefusal and paymentDecisionErrorMessage", () => {
     );
     expect(unexpected.message).toBe("Server custom refusal.");
     expect(unexpected.reload).toBe(true);
+  });
+
+  it("omits shop and deadline links when those rows are not rendered, and keeps them when present", () => {
+    const recoveryNoRow = cancelOrderRefusal(
+      new ApiError(409, { error: "shop_recovery_pending" }),
+      ctx,
+    );
+    expect(recoveryNoRow.message).toMatch(/shop recovery/i);
+    expect(recoveryNoRow.action).toBeUndefined();
+
+    const recoveryWithRow = cancelOrderRefusal(
+      new ApiError(409, { error: "shop_recovery_pending" }),
+      {
+        ...ctx,
+        order: {
+          ...ctx.order,
+          shopRecovery: { status: "ops_review" } as unknown as Order["shopRecovery"],
+        },
+      },
+    );
+    expect(recoveryWithRow.action).toEqual({
+      label: "Open Shop acceptance",
+      href: "/ops/orders/ord_1#shop",
+      section: "shop",
+    });
+
+    const deadlineNoRow = cancelOrderRefusal(
+      new ApiError(409, { error: "reschedule_fulfillment_stopped" }),
+      ctx,
+    );
+    expect(deadlineNoRow.message).toMatch(/deadline request/i);
+    expect(deadlineNoRow.action).toBeUndefined();
+
+    const deadlineWithRow = cancelOrderRefusal(
+      new ApiError(409, { error: "reschedule_fulfillment_stopped" }),
+      {
+        ...ctx,
+        order: {
+          ...ctx.order,
+          rescheduleRequest: {
+            status: "declined",
+            workHeld: true,
+          } as unknown as Order["rescheduleRequest"],
+        },
+      },
+    );
+    expect(deadlineWithRow.action).toEqual({
+      label: "Open Deadline request",
+      href: "/ops/orders/ord_1#deadline",
+      section: "deadline",
+    });
+  });
+
+  it("states only that no payment has been confirmed on unpaid cancel notes while keeping No money moves", () => {
+    const regular = unpaidCancelCopy(makeOrder());
+    const express = unpaidCancelCopy(makeOrder({ orderType: "express" }));
+    const grouped = unpaidCancelCopy(makeOrder({ basketId: "bsk_1" }));
+    for (const copy of [regular, express, grouped]) {
+      expect(copy.panelNote).toMatch(
+        /^No payment has been confirmed on this order and no receipt is waiting\./,
+      );
+      expect(copy.panelNote).not.toMatch(/Nothing has been paid/i);
+      expect(copy.dialogDescription).toContain("No money moves");
+    }
   });
 
   it("maps payment_order_cancelled and surfaces unexpected server messages", () => {

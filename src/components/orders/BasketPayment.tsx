@@ -244,8 +244,8 @@ export function BasketPayment({
             <>
               {owed.length > 0 ? (
                 <p className="text-caption text-text-secondary m-0">
-                  If any voucher check passes, confirming records the cancelled
-                  group&rsquo;s share as paid and it will need a refund from that
+                  Confirming records every group&rsquo;s share as paid, including the
+                  cancelled group&rsquo;s; that share then needs a refund from that
                   group&rsquo;s order.
                 </p>
               ) : null}

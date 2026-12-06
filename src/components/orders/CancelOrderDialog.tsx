@@ -26,6 +26,8 @@ type Props = {
   open: boolean;
   description: string;
   busy: boolean;
+  /** False once a reloaded order no longer allows cancelling; keeps refusal and link visible. */
+  canSubmit?: boolean;
   refusal?: CancelRefusal | null;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
@@ -46,6 +48,7 @@ export function CancelOrderDialog({
   open,
   description,
   busy,
+  canSubmit = true,
   refusal,
   onCancel,
   onConfirm,
@@ -65,6 +68,7 @@ export function CancelOrderDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy || !canSubmit) return;
     const problem = cancellationReasonProblem(reason);
     if (problem) {
       setValidationError(problem);
@@ -152,7 +156,11 @@ export function CancelOrderDialog({
             >
               Keep order
             </AlertDialogCancel>
-            <AlertDialogAction type="submit" variant="destructive" disabled={busy}>
+            <AlertDialogAction
+              type="submit"
+              variant="destructive"
+              disabled={busy || !canSubmit}
+            >
               {busy ? "Cancelling…" : "Cancel this order"}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -124,7 +124,7 @@ export function PaymentSummary({ order, renderActions }: Props) {
               payment.status !== "confirmed" &&
               payment.status !== "legacy_confirmed" ? (
               <p className="text-caption text-text-muted m-0 mt-2">
-                Not paid before this order was cancelled.
+                No payment was confirmed before this order was cancelled.
               </p>
             ) : (
               <p className="text-caption text-text-muted m-0 mt-2">
