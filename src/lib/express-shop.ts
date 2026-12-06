@@ -33,6 +33,19 @@ export function isExpressDocumentOrder(
 }
 
 /**
+ * True when an Express receipt already released the shop to start printing
+ * (`expressOrder.payment.release` is a non-null object). On a cancelled order,
+ * this is the Express receipt whose confirm/reject still leaves the order
+ * cancelled so Operations can record the money and file a refund.
+ */
+export function hasExpressPaymentRelease(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">>,
+): boolean {
+  const raw = obj(order.expressOrder);
+  return Boolean(obj(obj(raw?.payment)?.release));
+}
+
+/**
  * What rejecting an Express receipt does, as gridgo-api's reject route decides it:
  * - `instant_receipt`: the receipt already let the shop start (`payment.release`).
  *   Printing goes on, handover and dispatch wait for a new confirmed payment,
@@ -47,8 +60,8 @@ export function expressRejectCase(
   order: Partial<Pick<Order, "orderType" | "expressOrder">>,
 ): ExpressRejectCase | null {
   if (!isExpressDocumentOrder(order)) return null;
+  if (hasExpressPaymentRelease(order)) return "instant_receipt";
   const raw = obj(order.expressOrder) ?? {};
-  if (obj(obj(raw.payment)?.release)) return "instant_receipt";
   if (raw.acceptFlow === 2 && raw.paymentTiming === "after_acceptance" && str(raw.payBy)) {
     return "new_pay_window";
   }

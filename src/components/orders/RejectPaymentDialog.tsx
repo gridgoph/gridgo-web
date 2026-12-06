@@ -53,6 +53,19 @@ export function rejectPaymentCopy({
       confirmLabel: "Reject payment",
     };
   }
+  if (order.state === "cancelled") {
+    return {
+      title:
+        installment === "balance"
+          ? amount
+            ? `Reject the ${amount} balance payment?`
+            : "Reject this balance payment?"
+          : title,
+      description:
+        "This order stays cancelled, and rejecting does not move money. It records that this transfer was not confirmed; the client reads your reason.",
+      confirmLabel: installment === "balance" ? "Reject balance" : "Reject payment",
+    };
+  }
   if (installment === "balance") {
     return {
       title: amount
