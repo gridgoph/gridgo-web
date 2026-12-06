@@ -165,6 +165,7 @@ export function useOrderAudit(orderId: string, active: boolean): OrderAuditState
 export function orderAuditSummary(
   state: Pick<OrderAuditState, "entries" | "error"> & Partial<Pick<OrderAuditState, "unavailable">>,
   tree: "admin" | "ops",
+  names?: AuditNames,
 ): string {
   if (state.unavailable) return HISTORY_UNAVAILABLE;
   if (state.error) return "The audit entries could not be loaded";
@@ -179,7 +180,7 @@ export function orderAuditSummary(
   const latest = state.entries[0];
   const count = state.entries.length;
   const total = count === 1 ? "1 entry" : `${count}${count >= PAGE_SIZE ? "+" : ""} entries`;
-  return `${total}. Latest: ${presentAuditAction(latest.action)}, ${presentAuditActor(latest).name}, ${formatRelativeTime(latest.at)}`;
+  return `${total}. Latest: ${presentAuditAction(latest.action)}, ${presentAuditActor(latest, names).name}, ${formatRelativeTime(latest.at)}`;
 }
 
 /**
@@ -235,7 +236,7 @@ export function OrderAuditPanel({
       ) : (
         <ol className="border-outline m-0 flex list-none flex-col rounded-card border p-0" aria-label="Audit entries">
           {entries.map((entry) => {
-            const actor = presentAuditActor(entry);
+            const actor = presentAuditActor(entry, names);
             return (
               <li
                 key={entry.id}

@@ -27,6 +27,7 @@ const REVIEW_DATA_COLLECTIONS = new Set([
   "/escalations",
   "/refund-requests",
   "/ops/riders/locations",
+  "/ops/rider-payouts",
   "/ops/colour-price-checks",
   "/ops/express/price-changes",
   "/ops/shop-failures",
@@ -84,12 +85,21 @@ export function readShowTestOrders(): boolean {
   }
 }
 
+/**
+ * Sent on `window` when the switch changes (`detail` is the new value), so
+ * every mounted list and the rail's counts follow it without a reload.
+ */
+export const SHOW_TEST_ORDERS_EVENT = "gridgo-show-test-orders-change";
+
 export function writeShowTestOrders(on: boolean): void {
   try {
     if (on) window.localStorage.setItem(SHOW_TEST_ORDERS_STORAGE_KEY, "true");
     else window.localStorage.removeItem(SHOW_TEST_ORDERS_STORAGE_KEY);
   } catch {
     /* Blocked storage: the switch still applies to this page. */
+  }
+  if (typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+    window.dispatchEvent(new CustomEvent<boolean>(SHOW_TEST_ORDERS_EVENT, { detail: on }));
   }
 }
 

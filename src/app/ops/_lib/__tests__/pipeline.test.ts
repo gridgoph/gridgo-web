@@ -65,7 +65,9 @@ describe("the order pipeline", () => {
 
   it("splits a book of orders across the stages without losing any", () => {
     const orders = [
-      order("initial_payment_review"),
+      order("initial_payment_review", {
+        payments: { downpayment: { status: "pending_confirmation" } },
+      } as Partial<Order>),
       order("needs_qa"),
       order("needs_qa"),
       order("production"),
@@ -79,6 +81,54 @@ describe("the order pipeline", () => {
     expect(ordersInStage(orders, "qa")).toHaveLength(2);
     expect(actionableCount(orders, "qa")).toBe(2);
     expect(actionableCount(orders, "done")).toBe(0);
+  });
+
+  it("lists and counts only orders with a payment to confirm under Payment", () => {
+    // Seeded/legacy QA orders may still carry a pending payment field, but
+    // they belong under Quality check, not Payment.
+    const qaWithPending = order("needs_qa", {
+      id: "ord_qa_pending",
+      payments: { initial: { status: "pending_confirmation", amountMinor: 50000 } },
+    } as unknown as Partial<Order>);
+    const awaiting = order("awaiting_initial_payment", {
+      id: "ord_awaiting",
+      payments: { initial: { status: "not_submitted", amountMinor: 10000 } },
+    } as unknown as Partial<Order>);
+    const clientCorrectionWithPending = order("client_correction", {
+      id: "ord_correction_pending",
+      payments: { initial: { status: "pending_confirmation", amountMinor: 135500 } },
+    } as unknown as Partial<Order>);
+    const balancePending = order("out_for_delivery", {
+      id: "ord_balance",
+      downpaymentPercent: 75,
+      payments: {
+        initial: { status: "confirmed", amountMinor: 30000 },
+        final_online: { status: "pending_confirmation", amountMinor: 10000 },
+      },
+    } as unknown as Partial<Order>);
+    const pinPending = order("ready_for_dispatch", {
+      id: "ord_pin",
+      deliveryPin: { change: { status: "pending_confirmation" } },
+    } as unknown as Partial<Order>);
+    const orders = [
+      qaWithPending,
+      awaiting,
+      clientCorrectionWithPending,
+      balancePending,
+      pinPending,
+    ];
+
+    expect(ordersInStage(orders, "payment").map((row) => row.id)).toEqual([
+      "ord_correction_pending",
+      "ord_balance",
+      "ord_pin",
+    ]);
+    expect(stageCounts(orders).payment).toBe(3);
+    expect(actionableCount(orders, "payment")).toBe(3);
+    expect(ordersInStage(orders, "qa").map((row) => row.id)).toEqual([
+      "ord_qa_pending",
+      "ord_correction_pending",
+    ]);
   });
 
   it("lists an Express receipt still waiting to be confirmed under Payment (gridgo-web#401)", () => {

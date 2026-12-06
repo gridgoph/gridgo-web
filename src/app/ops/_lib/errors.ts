@@ -14,6 +14,24 @@ const CODE_COPY: Record<string, string> = {
   balance_not_required: PLATFORM_CONSTRAINT_COPY.balance_not_required.guidance,
   payment_rejection_reason_required:
     "Say what was wrong with the payment. The client only gets your reason to work from.",
+  cancellation_reason_required:
+    "Say why this order is being cancelled. The client reads your reason.",
+  cancellation_reason_invalid:
+    "Write the reason as plain text of at most 2,000 characters.",
+  payment_decision_pending:
+    "A payment receipt is waiting for review. Decide that receipt first before cancelling.",
+  payment_confirmed_refund_required:
+    "A payment is already confirmed on this order. Cancel it through a refund request instead.",
+  payment_order_cancelled:
+    "This order is cancelled. This payment receipt cannot be decided here and must be reconciled by hand.",
+  basket_payment_unavailable:
+    "A group in this basket was cancelled, so this basket can no longer accept payment.",
+  group_shop_decision_pending:
+    "The host is reviewing a replacement shop for this group order. Wait for that decision first.",
+  cash_governed_handover_required:
+    "Cash on delivery orders follow the cash handover route and cannot be changed here.",
+  cash_route_required:
+    "Cash on delivery orders follow the cash handover route.",
   payment_already_confirmed:
     "This installment was already confirmed, and confirmed money cannot be reversed here. Reconcile it with the wallet by hand instead.",
   assignment_notification_required:

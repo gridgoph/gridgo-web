@@ -4873,10 +4873,16 @@ export async function confirmShopPayment(
  * on the server; follow `nextOffset` for the next page (at most 100 a page).
  */
 export async function listRiderPayouts(
-  query: { status?: RiderPayoutStatus; limit?: number; offset?: number } = {},
+  query: {
+    status?: RiderPayoutStatus;
+    limit?: number;
+    offset?: number;
+    includeReviewData?: boolean;
+  } = {},
 ): Promise<RiderPayoutList> {
+  const path = `/ops/rider-payouts${buildQuery({ status: query.status, limit: query.limit, offset: query.offset })}`;
   const body = await request<Partial<RiderPayoutList>>(
-    `/ops/rider-payouts${buildQuery({ status: query.status, limit: query.limit, offset: query.offset })}`,
+    query.includeReviewData ? withReviewData(path) : path,
   );
   return {
     payouts: body.payouts ?? [],

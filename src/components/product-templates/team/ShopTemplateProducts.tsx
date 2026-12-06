@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { ChevronRight, Pencil, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +25,8 @@ import {
   listStaffProductTemplates,
 } from "@/lib/api/product-templates";
 import type { Taxonomy } from "@/lib/api/types";
-import type { Listing } from "@/lib/listings";
+import { priceLine, type Listing } from "@/lib/listings";
+import { hasPriceTable } from "@/lib/listing-price-table";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import {
@@ -224,9 +225,11 @@ export function ShopTemplateProducts({
             {p.listing.name || "Untitled product"}
           </span>
           <span className="text-caption text-text-muted truncate">
-            {p.facts?.templateId
-              ? `Template: ${templateName(p.facts.templateId) ?? p.facts.templateId}`
-              : "Not on a template"}
+            {hasPriceTable(p.listing)
+              ? "Price table"
+              : p.facts?.templateId
+                ? `Template: ${templateName(p.facts.templateId) ?? p.facts.templateId}`
+                : "Not on a template"}
           </span>
         </span>
       ),
@@ -238,9 +241,11 @@ export function ShopTemplateProducts({
       sortValue: (p) => p.prices.length,
       cell: (p) => (
         <span className="text-body text-text-secondary tabular-nums">
-          {p.facts?.managed && p.prices.length
-            ? `${p.prices.length} option${p.prices.length === 1 ? "" : "s"}, ${fromPriceOfRows(p.prices, p.facts.unit) ?? ""}`
-            : "—"}
+          {hasPriceTable(p.listing) && p.prices.length
+            ? `${p.prices.length} option${p.prices.length === 1 ? "" : "s"}, ${priceLine(p.listing)}`
+            : p.facts?.managed && p.prices.length
+              ? `${p.prices.length} option${p.prices.length === 1 ? "" : "s"}, ${fromPriceOfRows(p.prices, p.facts.unit) ?? ""}`
+              : "—"}
         </span>
       ),
     },
@@ -305,7 +310,13 @@ export function ShopTemplateProducts({
           />
         }
         rowActions={(p) =>
-          p.facts?.managed && p.facts.templateId && !p.facts.mergedInto ? (
+          hasPriceTable(p.listing) ? (
+            <DataTableRowAction
+              label="Open listing"
+              icon={ChevronRight}
+              href={`/${tree}/supplier-products/${encodeURIComponent(p.listing.id)}`}
+            />
+          ) : p.facts?.managed && p.facts.templateId && !p.facts.mergedInto ? (
             <DataTableRowAction
               label="Revise prices"
               icon={Pencil}

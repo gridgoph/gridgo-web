@@ -12,7 +12,7 @@
  * the API refuses whatever it refused before, and the reason is shown.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
@@ -33,11 +33,13 @@ import {
   confirmPayment,
   getBasket,
   getOrder,
+  isApiError,
   rejectBasketPayment,
   rejectPayment,
 } from "@/lib/api/client";
-import type { Basket, Order } from "@/lib/api/types";
+import type { Basket, Order, Role } from "@/lib/api/types";
 import { clientLabel } from "@/lib/client-name";
+import { paymentDecisionErrorMessage } from "@/lib/order-cancel";
 
 type Props = {
   /** The queue's row; the sheet re-reads it before anything is decided. */
@@ -47,25 +49,62 @@ type Props = {
   onDecided: () => void;
   /** Which tree "Open the whole order" stays in. */
   tree?: "ops" | "admin";
+  /** Active portal role; defaults from `tree`. */
+  role?: Role;
 };
 
 const FAILED = "That did not go through. Refresh the order and try again.";
 
-export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }: Props) {
+export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops", role }: Props) {
   const [fresh, setFresh] = useState<Order | null>(null);
   const [basket, setBasket] = useState<Basket | null>(null);
   const [basketError, setBasketError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const rejectErrorRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const activeRole: Role = role ?? (tree === "admin" ? "super_admin" : "ops_admin");
 
   const orderId = order?.id ?? null;
+
+  const reloadFresh = useCallback(async (id: string) => {
+    try {
+      const next = await getOrder(id);
+      setFresh(next);
+      if (next.basketId) {
+        try {
+          setBasket(await getBasket(next.basketId));
+          setBasketError(null);
+        } catch {
+          setBasketError(
+            "That payment could not be loaded, so it cannot be confirmed from here. Refresh the order to try again.",
+          );
+        }
+      } else {
+        setBasket(null);
+        setBasketError(null);
+      }
+    } catch {
+      /* Keep the existing snapshot and error visible if reload fails. */
+    }
+  }, []);
+
+  const promoteRejectError = useCallback(() => {
+    if (!rejectErrorRef.current) return;
+    setActionError(rejectErrorRef.current);
+    rejectErrorRef.current = null;
+    setRejectError(null);
+  }, []);
+
   useEffect(() => {
     setFresh(null);
     setBasket(null);
     setBasketError(null);
     setLoadError(null);
     setActionError(null);
+    rejectErrorRef.current = null;
+    setRejectError(null);
     if (!orderId) return;
     let cancelled = false;
     void (async () => {
@@ -98,10 +137,16 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
     };
   }, [orderId]);
 
-  async function decide(done: string, action: () => Promise<unknown>) {
-    if (!fresh) return;
+  async function decide(
+    done: string,
+    action: () => Promise<unknown>,
+    mode: "confirm" | "reject" = "confirm",
+  ): Promise<boolean> {
+    if (!fresh) return false;
     setBusy(true);
     setActionError(null);
+    rejectErrorRef.current = null;
+    setRejectError(null);
     try {
       await action();
       toast.add({
@@ -111,8 +156,19 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
       });
       onDecided();
       onClose();
+      return true;
     } catch (err) {
-      setActionError(opsErrorMessage(err, FAILED));
+      const message = paymentDecisionErrorMessage(err, FAILED);
+      if (mode === "reject") {
+        rejectErrorRef.current = message;
+        setRejectError(message);
+      } else {
+        setActionError(message);
+      }
+      if (!isApiError(err) || err.code !== "payment_rejection_reason_required") {
+        void reloadFresh(fresh.id);
+      }
+      return false;
     } finally {
       setBusy(false);
     }
@@ -152,31 +208,49 @@ export function ConfirmPaymentSheet({ order, onClose, onDecided, tree = "ops" }:
               order={fresh}
               basket={basket}
               basketError={basketError}
-              tree="ops"
+              tree={tree}
+              role={activeRole}
               busy={busy}
+              rejectError={rejectError}
+              onRejectOpen={() => {
+                rejectErrorRef.current = null;
+                setRejectError(null);
+              }}
+              onRejectForceClosed={promoteRejectError}
               onConfirm={() =>
                 void decide("Payment confirmed", () =>
                   confirmBasketPayment(fresh.basketId as string),
                 )
               }
               onReject={(reason) =>
-                void decide("Payment sent back", () =>
-                  rejectBasketPayment(fresh.basketId as string, { reason }),
+                decide(
+                  "Payment sent back",
+                  () => rejectBasketPayment(fresh.basketId as string, { reason }),
+                  "reject",
                 )
               }
             />
           ) : (
             <PaymentDecision
               order={fresh}
+              role={activeRole}
               busy={busy}
+              rejectError={rejectError}
+              onRejectOpen={() => {
+                rejectErrorRef.current = null;
+                setRejectError(null);
+              }}
+              onRejectForceClosed={promoteRejectError}
               onConfirm={(installment) =>
                 void decide("Payment confirmed", () =>
                   confirmPayment(fresh.id, installment),
                 )
               }
               onReject={(installment, reason) =>
-                void decide("Payment sent back", () =>
-                  rejectPayment(fresh.id, installment, { reason }),
+                decide(
+                  "Payment sent back",
+                  () => rejectPayment(fresh.id, installment, { reason }),
+                  "reject",
                 )
               }
             />

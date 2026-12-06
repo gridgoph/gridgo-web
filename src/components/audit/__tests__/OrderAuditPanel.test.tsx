@@ -157,6 +157,36 @@ describe("OrderAuditPanel", () => {
     expect(api.downloadAuditCsv.mock.calls[0][1]).toMatchObject({ orderId: "ord_1" });
   });
 
+  it("shows the staff display name from resolved user names when an audit row lacks actorName", async () => {
+    const user = userEvent.setup();
+    api.listOrderAudit.mockResolvedValue({
+      audit: [{ ...shopChange, actorId: "user_ops_1", actorName: null, actorRole: "ops_admin" }],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+      legacy: false,
+    });
+    function WithStaffName() {
+      const [open, setOpen] = useState(false);
+      const state = useOrderAudit("ord_1", open);
+      const names = { user_ops_1: "Ada Cruz", user_shop_a: "Shop A", user_shop_b: "Shop B" };
+      return (
+        <div>
+          <p data-testid="summary">{orderAuditSummary(state, "admin", names)}</p>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open row
+          </button>
+          {open ? <OrderAuditPanel orderId="ord_1" tree="admin" state={state} names={names} /> : null}
+        </div>
+      );
+    }
+    render(<WithStaffName />);
+    await user.click(screen.getByRole("button", { name: "Open row" }));
+
+    expect(await screen.findByText(/Ada Cruz \(Operations\)/)).toBeInTheDocument();
+    expect(screen.getByTestId("summary")).toHaveTextContent("Latest: Changed the shop, Ada Cruz");
+  });
+
   it("says when the server has no per-order audit yet", async () => {
     const user = userEvent.setup();
     api.listOrderAudit.mockRejectedValue(new ApiError(404, { error: "not_found" }));
