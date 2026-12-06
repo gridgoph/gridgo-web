@@ -442,7 +442,8 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
                 </h2>
                 <p className="text-body text-text-secondary m-0 max-w-prose">
                   Nothing to confirm yet, so these are not counted under Payment. A
-                  receipt you rejected comes back here until the client sends a new one.
+                  receipt you reject is listed here again when the rejection puts the
+                  order back to waiting for payment.
                 </p>
               </div>
               <DataTable

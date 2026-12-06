@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import type { Order, PaymentInstallment } from "@/lib/api/types";
 import { paymentOf } from "@/lib/payments";
 
+/** A cancelled order's receipt that was never decided: Confirm or Reject would revive it. */
+export const CANCELLED_RECEIPT_UNDECIDED =
+  "This order is cancelled. Its receipt was never decided, so it cannot be confirmed or rejected here.";
+
 /**
  * An order's own payment, with Confirm and Reject beside the installment that
  * is waiting on a decision. The QR proof and the reference the client sent sit
@@ -69,8 +73,7 @@ export function PaymentDecision({
             // Confirm or Reject would bring a cancelled order back (the API
             // does not check the state), so a cancelled order offers neither.
             <p className="text-caption text-text-secondary m-0 mt-3">
-              This order is cancelled. Its receipt was never decided, so it cannot be
-              confirmed or rejected here.
+              {CANCELLED_RECEIPT_UNDECIDED}
             </p>
           ) : (
             <div className="mt-3 flex flex-col gap-2">

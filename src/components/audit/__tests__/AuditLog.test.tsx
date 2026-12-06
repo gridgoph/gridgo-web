@@ -239,6 +239,20 @@ describe("AuditLog", () => {
     expect(api.getUser).toHaveBeenCalledWith("user_ops_42");
   });
 
+  it("keeps the recorded id when the looked-up name is itself an address", async () => {
+    api.listAuditPage.mockResolvedValue(
+      page([{ ...override, actorId: "usr_fixture", actorName: null }]),
+    );
+    api.getUser.mockResolvedValue({ id: "usr_fixture", name: "staff@example.invalid", role: "ops_admin" });
+    render(<AuditLog />);
+
+    await waitFor(() => expect(api.getUser).toHaveBeenCalledWith("usr_fixture"));
+    // Let the lookup's answer land before reading the row.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((await screen.findAllByText("usr_fixture")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("staff@example.invalid")).not.toBeInTheDocument();
+  });
+
   it("asks for each name once, even when older entries load while the lookup is still out", async () => {
     const user = userEvent.setup();
     let answer: (value: unknown) => void = () => {};

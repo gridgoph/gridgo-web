@@ -6,7 +6,9 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BasketPayment } from "@/components/orders/BasketPayment";
 import { OrderWorkspace } from "@/components/orders/OrderWorkspace";
+import { basketOf, groupOrder } from "@/test/baskets";
 import { setTokenProvider } from "@/lib/api/client";
 import type { Order, OrderPayments, PaymentRecord } from "@/lib/api/types";
 
@@ -252,7 +254,7 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
     );
   });
 
-  it("promises no new window or shop notice for a checkout-paid Express order", async () => {
+  it("says only that the payment was not confirmed for a checkout-paid Express order", async () => {
     const user = userEvent.setup();
     currentOrder = makeOrder({
       orderType: "express",
@@ -266,9 +268,26 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
     await user.click(await screen.findByRole("button", { name: "Reject" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent(
-      "Rejecting does not cancel the order or send any money back. The client reads your reason and can send a new receipt.",
+      "Rejecting does not cancel the order or send any money back. The client is told the payment was not confirmed.",
     );
-    expect(dialog).not.toHaveTextContent(/window|shop/i);
+    expect(dialog).not.toHaveTextContent(/window|shop|new receipt/i);
+  });
+
+  it("says the same for a legacy after-acceptance Express order whose window may be closed", async () => {
+    const user = userEvent.setup();
+    currentOrder = makeOrder({
+      orderType: "express",
+      title: "Document printing",
+      totalMinor: 14900,
+      expressOrder: { paymentTiming: "after_acceptance", payBy: "2026-12-06T04:05:00Z" },
+      payments: { initial: pendingRecord(14900) } as unknown as OrderPayments,
+    });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("The client is told the payment was not confirmed.");
+    expect(dialog).not.toHaveTextContent(/window|shop|new receipt/i);
   });
 
   it("keeps the dialog open and shows the error if the API refuses the rejection", async () => {
@@ -290,16 +309,54 @@ describe("Rejecting a payment requires a reason and confirmation", () => {
 });
 
 describe("No cancel while a receipt waits on Operations", () => {
-  it("offers no Cancel in payment review and says to decide the receipt first", async () => {
+  const BASE =
+    "This order cannot be cancelled while its receipt waits. Decide the receipt first, and reject it if no money arrived.";
+
+  it("names Quality check's Cancel only when confirming sends the order there", async () => {
+    currentOrder = makeOrder({
+      fileCheck: {
+        status: "pending",
+        requestedAt: "2026-12-06T04:10:00Z",
+        reviewedAt: null,
+        reason: null,
+      } as Order["fileCheck"],
+    });
     render(<OrderWorkspace queueHref="/ops/orders" />);
 
     expect(await screen.findByRole("button", { name: "Confirm this payment" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Cancel this order/i })).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "To cancel this order, decide the receipt first: reject it if no money arrived, or confirm it and cancel from Quality check, where a refund can then be filed.",
+        `${BASE} If you confirm it, the order goes to Quality check, where it can be cancelled.`,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/refund/i)).not.toBeInTheDocument();
+  });
+
+  it("says only to decide the receipt when confirming skips Quality check (accept-first Express, files passed)", async () => {
+    currentOrder = makeOrder({
+      orderType: "express",
+      title: "Document printing",
+      totalMinor: 14900,
+      expressOrder: {
+        acceptFlow: 2,
+        paymentTiming: "after_acceptance",
+        payBy: "2026-12-06T04:15:00Z",
+        payment: { release: null },
+      },
+      fileCheck: {
+        status: "passed",
+        requestedAt: "2026-12-06T04:00:00Z",
+        reviewedAt: "2026-12-06T04:01:00Z",
+        reason: null,
+      } as Order["fileCheck"],
+      payments: { initial: pendingRecord(14900) } as unknown as OrderPayments,
+    });
+    render(<OrderWorkspace queueHref="/ops/orders" />);
+
+    expect(await screen.findByText(BASE)).toBeInTheDocument();
+    expect(screen.queryByText(/Quality check, where/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/refund/i)).not.toBeInTheDocument();
   });
 
   it("never offers Confirm or Reject for a receipt left pending on a cancelled order", async () => {
@@ -316,6 +373,26 @@ describe("No cancel while a receipt waits on Operations", () => {
     expect(screen.queryByRole("button", { name: "Confirm this payment" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
     expect(mutations).toEqual([]);
+  });
+});
+
+describe("A basket's shared receipt on a cancelled group", () => {
+  it("is never decided from the cancelled group's workspace, and stays decidable from a live group", () => {
+    const cancelled = groupOrder({ id: "ord_a", groupLabel: "Shop A", state: "cancelled" });
+    const live = groupOrder({ id: "ord_b", groupLabel: "Shop B", supplierId: "shop2" });
+    const basket = basketOf([cancelled, live]);
+    const props = { basket, basketError: null, tree: "ops" as const, busy: false, onConfirm: vi.fn(), onReject: vi.fn() };
+
+    const { unmount } = render(<BasketPayment order={cancelled} {...props} />);
+    expect(screen.getByText(/This order is cancelled\. Its receipt was never decided/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Confirm payment for all/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    unmount();
+
+    render(<BasketPayment order={live} {...props} />);
+    expect(screen.getByRole("button", { name: "Confirm payment for all 2 groups" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(screen.queryByText(/Its receipt was never decided/)).not.toBeInTheDocument();
   });
 });
 

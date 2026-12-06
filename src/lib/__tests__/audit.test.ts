@@ -204,6 +204,19 @@ describe("who, where and what", () => {
         { u2: "Ada Cruz" },
       ).name,
     ).toBe("Ada Cruz");
+    // Today's name is never shown when it is itself an address: the fallback stays.
+    expect(
+      presentAuditActor(
+        { actorId: "usr_fixture", actorName: null, actorRole: "ops_admin" },
+        { usr_fixture: "staff@example.invalid" },
+      ).name,
+    ).toBe("usr_fixture");
+    expect(
+      presentAuditActor(
+        { actorId: "usr_fixture", actorName: "Ada Reyes Old", actorRole: "ops_admin" },
+        { usr_fixture: "staff@example.invalid" },
+      ).name,
+    ).toBe("Ada Reyes Old");
     // A recorded name stays the snapshot: today's name never replaces it.
     expect(
       presentAuditActor(

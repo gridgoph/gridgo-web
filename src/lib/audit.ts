@@ -542,8 +542,9 @@ export function auditActorIdsToResolve(entries: readonly AuditActorFields[]): st
 /**
  * The person as recorded at the time. A recorded name is a snapshot and always
  * wins. Only when the row recorded no name, the raw id or an address does it
- * borrow today's name from `names` (looked up through `auditActorIdsToResolve`);
- * failing that it shows what was recorded.
+ * borrow today's name from `names` (looked up through `auditActorIdsToResolve`),
+ * and never one that is itself an address; failing that it shows what was
+ * recorded, else the id.
  */
 export function presentAuditActor(
   entry: AuditActorFields,
@@ -555,7 +556,9 @@ export function presentAuditActor(
   const system = entry.actorRole === "system" || (!entry.actorId && !entry.actorName);
   if (system) return { name: "System", role: "Automatic" };
   const recorded = entry.actorName?.trim() || null;
-  const today = entry.actorId ? names?.[entry.actorId]?.trim() || null : null;
+  const looked = entry.actorId ? names?.[entry.actorId]?.trim() || null : null;
+  // Today's name can itself be an address; never show one in its place.
+  const today = looked && !looked.includes("@") ? looked : null;
   const name =
     (recordedNameIsNotAName(entry) ? today : null) ||
     recorded ||

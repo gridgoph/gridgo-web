@@ -77,6 +77,15 @@ export function rejectPaymentCopy({
       confirmLabel: "Reject payment",
     };
   }
+  if (express === "other") {
+    // Checkout-timed or legacy after-acceptance Express: the pay window may
+    // already be closed, so promise no new receipt, window or shop notice.
+    return {
+      title,
+      description: `${NOTHING_MOVES} The client is told the payment was not confirmed.`,
+      confirmLabel: "Reject payment",
+    };
+  }
   return {
     title,
     description: `${NOTHING_MOVES} The client reads your reason and can send a new receipt.`,

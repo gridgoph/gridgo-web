@@ -156,6 +156,7 @@ import {
   fileCheckOf,
   fileCheckReviewSlot,
   fileCheckWaitLine,
+  fileCheckWaitsOnPayment,
   qaChecksFor,
   qaChecklistPayload,
   canDecideFileCheck,
@@ -1736,16 +1737,25 @@ type StepRowProps = {
 };
 
 /**
- * A client's receipt is waiting on Operations before Quality check. The order
- * cannot be cancelled safely here (the API leaves the receipt pending, and a
- * later decision revives the order), so the step says how to get there.
+ * A client's receipt is waiting on Operations. The Payment step offers no
+ * cancel: the API's cancel leaves the receipt pending, and a later decision
+ * revives the order. It names Quality check's Cancel only when confirming
+ * leads there (`fileCheckWaitsOnPayment`), and never promises a refund.
  */
 function receiptAwaitsDecision(order: Pick<Order, "state">): boolean {
   return order.state === "initial_payment_review" || order.state === "downpayment_review";
 }
 
-const CANCEL_AFTER_RECEIPT =
-  "To cancel this order, decide the receipt first: reject it if no money arrived, or confirm it and cancel from Quality check, where a refund can then be filed.";
+function receiptDecisionGuidance(
+  order: Pick<Order, "state" | "fileCheck" | "review">,
+): string | null {
+  if (!receiptAwaitsDecision(order)) return null;
+  const base =
+    "This order cannot be cancelled while its receipt waits. Decide the receipt first, and reject it if no money arrived.";
+  return fileCheckWaitsOnPayment(order)
+    ? `${base} If you confirm it, the order goes to Quality check, where it can be cancelled.`
+    : base;
+}
 
 function StepRow({
   step,
@@ -1837,11 +1847,9 @@ function StepRow({
               onReject={onRejectPayment}
             />
           )}
-          {receiptAwaitsDecision(order) ? (
-            // No cancel here: the API's cancel leaves the receipt pending, and a
-            // later Confirm or Reject would bring the cancelled order back.
+          {receiptDecisionGuidance(order) ? (
             <p className="text-caption text-text-muted m-0 max-w-prose">
-              {CANCEL_AFTER_RECEIPT}
+              {receiptDecisionGuidance(order)}
             </p>
           ) : null}
         </div>
