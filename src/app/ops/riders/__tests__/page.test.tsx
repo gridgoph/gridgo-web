@@ -89,10 +89,39 @@ function rider(
 }
 
 function leafletDouble() {
+  // Enough of Leaflet's camera for the grouped pins (RiderPinGroups): a view
+  // change settles at once and says so, as with reduced motion.
+  const handlers = new Map<string, Set<() => void>>();
+  const fire = (type: string) => handlers.get(type)?.forEach((handler) => handler());
+  let zoom = 12;
   const map = {
-    setView: vi.fn().mockReturnThis(),
+    setView: vi.fn((_latlng: [number, number], next: number) => {
+      const changed = next !== zoom;
+      zoom = next;
+      fire("movestart");
+      if (changed) fire("zoomend");
+      fire("moveend");
+      return map;
+    }),
     fitBounds: vi.fn(),
     remove: vi.fn(),
+    getZoom: () => zoom,
+    getMaxZoom: () => 19,
+    getSize: () => ({ x: 800, y: 560 }),
+    latLngToContainerPoint: ([lat, lng]: [number, number]) => {
+      const scale = 256 * 2 ** zoom;
+      return { x: ((lng + 180) / 360) * scale, y: (1 - lat / 90) * scale };
+    },
+    on: (type: string, handler: () => void) => {
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type)!.add(handler);
+      return map;
+    },
+    off: (type: string, handler: () => void) => {
+      handlers.get(type)?.delete(handler);
+      return map;
+    },
+    closePopup: vi.fn(),
   };
   const marker = () => ({
     addTo: vi.fn().mockReturnThis(),
@@ -100,8 +129,11 @@ function leafletDouble() {
     setPopupContent: vi.fn(),
     setLatLng: vi.fn(),
     setIcon: vi.fn(),
+    setZIndexOffset: vi.fn(),
     openPopup: vi.fn(),
     remove: vi.fn(),
+    on: vi.fn().mockReturnThis(),
+    getElement: vi.fn(() => undefined),
   });
   const polyline = () => ({
     addTo: vi.fn().mockReturnThis(),
@@ -316,7 +348,7 @@ it("pans to a rider and opens their pin from the roster", async () => {
   const second = L.marker.mock.results[1]!.value;
   fireEvent.click(screen.getByRole("button", { name: "Show rider_b on the map" }));
   await waitFor(() => expect(second.openPopup).toHaveBeenCalledTimes(1));
-  expect(map.setView).toHaveBeenLastCalledWith([7.3, 125.6], 15);
+  expect(map.setView).toHaveBeenLastCalledWith([7.3, 125.6], 15, { animate: true });
 });
 
 it("tones the map for the dark theme and redraws the route in its colours", async () => {

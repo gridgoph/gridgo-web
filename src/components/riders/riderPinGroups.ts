@@ -241,9 +241,9 @@ export class RiderPinGroups {
         input.marker.setZIndexOffset(RIDER_Z);
       }
     }
-    for (const [id, entry] of this.riders) {
+    // A rider who left: the caller has removed their marker with the rest of the trip.
+    for (const id of this.riders.keys()) {
       if (seen.has(id)) continue;
-      if (entry.onMap) entry.marker.remove();
       this.riders.delete(id);
       this.positionsChanged = true;
     }
@@ -610,6 +610,14 @@ export class RiderPinGroups {
       rows.appendChild(row);
     }
     content.appendChild(rows);
+    // Escape closes the list and gives focus back to the group pin.
+    content.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeList();
+      this.drawn.get(group.key)?.marker.getElement()?.focus();
+    });
     const popup = this.L.popup({
       className: "gg-rider-list-popup",
       offset: [0, -GROUP_SIZE.height / 2 - 2],

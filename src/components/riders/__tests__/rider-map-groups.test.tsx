@@ -246,7 +246,21 @@ describe("rider map: overlapping riders are one numbered pin", () => {
     const rows = list.element!.querySelectorAll("button");
     expect(rows).toHaveLength(20);
     expect(document.activeElement).toBe(rows[0]);
-    act(() => (rows[4] as HTMLButtonElement).click());
+    // Escape closes it, focus back on the group; the group opens it again.
+    act(() => {
+      fireEvent.keyDown(rows[0]!, { key: "Escape" });
+    });
+    expect(L.openPopup()).toBeNull();
+    expect(document.activeElement).toBe(groupWith(20)!.element);
+    act(() => {
+      fireEvent.keyDown(groupWith(20)!.element!, { key: "Enter" });
+    });
+    expect(L.openPopup()!.element).toHaveTextContent("20 riders here");
+    act(() =>
+      (
+        L.openPopup()!.element!.querySelectorAll("button")[4] as HTMLButtonElement
+      ).click(),
+    );
     expect(picked).toHaveBeenCalledWith("c4");
     // Its popup, on the group pin: the rider shares the spot, so no zoom separates them.
     const popup = L.openPopup()!;
