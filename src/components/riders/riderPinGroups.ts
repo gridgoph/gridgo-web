@@ -98,7 +98,13 @@ type OpenFan = {
 };
 
 /** A rider's ordinary pin, or its pin in a fan (`fanned`: px from its own point, with a leader back). */
-export function riderIcon(L: LeafletLike, pinHtml: string, fanned: Offset | null = null) {
+export function riderIcon(
+  L: LeafletLike,
+  pinHtml: string,
+  fanned: Offset | null = null,
+  /** A pickup or drop-off sits on the rider's point: stop the leader this far short of it, with no dot over it. */
+  clearOf = 0,
+) {
   const half = PIN_SIZE.width / 2;
   if (!fanned) {
     return L.divIcon({
@@ -111,11 +117,17 @@ export function riderIcon(L: LeafletLike, pinHtml: string, fanned: Offset | null
   }
   const [dx, dy] = fanned;
   // The leader runs from the pin's centre back to the rider's real point.
+  const length = Math.hypot(dx, dy) || 1;
+  const keep = Math.max(0, length - clearOf) / length;
+  const [ex, ey] = [-dx * keep, -dy * keep].map((value) => Math.round(value * 10) / 10);
   const leader =
     `<svg class="gg-rider-fan__leader" aria-hidden="true" width="1" height="1" style="left:${half}px;top:${half}px">` +
-    `<line class="gg-rider-fan__casing" x1="0" y1="0" x2="${-dx}" y2="${-dy}"/>` +
-    `<line class="gg-rider-fan__line" x1="0" y1="0" x2="${-dx}" y2="${-dy}"/>` +
-    `<circle class="gg-rider-fan__spot" cx="${-dx}" cy="${-dy}" r="3.5"/></svg>`;
+    `<line class="gg-rider-fan__casing" x1="0" y1="0" x2="${ex}" y2="${ey}"/>` +
+    `<line class="gg-rider-fan__line" x1="0" y1="0" x2="${ex}" y2="${ey}"/>` +
+    (clearOf
+      ? ""
+      : `<circle class="gg-rider-fan__spot" cx="${-dx}" cy="${-dy}" r="3.5"/>`) +
+    `</svg>`;
   return L.divIcon({
     className: "gg-pin-host gg-rider-fan",
     html: leader + pinHtml,
@@ -420,8 +432,13 @@ export class RiderPinGroups {
   /** Which markers are on the map, and which icon each wears. */
   private place(grouped: Set<string>) {
     const fanned = new Map<string, Offset>();
+    const clear = new Map<string, number>();
     if (this.fan) {
       const spot = this.map.latLngToContainerPoint(this.centre(this.fan.ids));
+      const stops = this.options.obstacles().map((stop) => ({
+        ...this.map.latLngToContainerPoint([stop.lat, stop.lng]),
+        half: Math.max(stop.width, stop.height) / 2,
+      }));
       this.fan.ids.forEach((id, index) => {
         const entry = this.riders.get(id)!;
         const own = this.map.latLngToContainerPoint([entry.lat, entry.lng]);
@@ -431,6 +448,12 @@ export class RiderPinGroups {
           Math.round(spot.x + dx - own.x),
           Math.round(spot.y + dy - own.y),
         ]);
+        // A pickup or drop-off at the rider's point stays uncovered: the leader stops at its edge.
+        const under = stops.find(
+          (stop) =>
+            Math.abs(stop.x - own.x) < stop.half && Math.abs(stop.y - own.y) < stop.half,
+        );
+        if (under) clear.set(id, Math.ceil(under.half));
       });
     }
     for (const group of this.drawn.values()) {
@@ -438,10 +461,13 @@ export class RiderPinGroups {
     }
     for (const entry of this.riders.values()) {
       const offset = fanned.get(entry.id) ?? null;
-      const iconSig = offset ? `${entry.pinHtml}@${offset.join(",")}` : entry.pinHtml;
+      const clearOf = clear.get(entry.id) ?? 0;
+      const iconSig = offset
+        ? `${entry.pinHtml}@${offset.join(",")}/${clearOf}`
+        : entry.pinHtml;
       if (entry.iconSig !== iconSig) {
         const wasFanned = entry.fanned != null;
-        entry.marker.setIcon(riderIcon(this.L, entry.pinHtml, offset));
+        entry.marker.setIcon(riderIcon(this.L, entry.pinHtml, offset, clearOf));
         if (wasFanned !== (offset != null))
           entry.marker.setZIndexOffset(offset ? FAN_Z : RIDER_Z);
         entry.iconSig = iconSig;

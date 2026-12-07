@@ -779,7 +779,8 @@ textarea:focus-visible,
   position: relative;
 }
 
-.gg-rider-fan__leader {
+/* Two classes: Leaflet's `.leaflet-map-pane svg` would otherwise lift the leader above the pin. */
+.gg-rider-fan .gg-rider-fan__leader {
   position: absolute;
   overflow: visible;
   pointer-events: none;

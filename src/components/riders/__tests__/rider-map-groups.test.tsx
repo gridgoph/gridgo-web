@@ -305,6 +305,30 @@ describe("rider map: overlapping riders are one numbered pin", () => {
     expect(L.openPopup()).toBeNull();
   });
 
+  it("a fan at a pickup leaves the pickup uncovered: the leaders stop at its edge, with no dot over it", async () => {
+    const waiting = MATINA.map((row, index) =>
+      index === 0 ? { ...row, pickup: { ...UM_MATINA, label: "Shop" } } : row,
+    );
+    const { map } = await mount([...waiting, ...LONE]);
+    look(map, UM_MATINA, 14);
+    act(() => groupWith(3)!.click());
+    const pickup = L.onMap().find((marker) =>
+      marker.icon.html.includes("gg-trip-pin--pickup"),
+    )!;
+    expect(pickup.latlng).toEqual([UM_MATINA.lat, UM_MATINA.lng]);
+    for (const id of ["m1", "m2", "m3"]) {
+      const html = riderMarker(id).icon.html;
+      expect(html).toContain("gg-rider-fan__leader");
+      expect(html).not.toContain("gg-rider-fan__spot");
+      const [x2, y2] = [...html.matchAll(/x2="([-\d.]+)" y2="([-\d.]+)"/g)][0]!
+        .slice(1)
+        .map(Number);
+      const [ax, ay] = riderMarker(id).icon.iconAnchor;
+      // The leader ends at least the pickup's half-size short of the rider's point.
+      expect(Math.hypot(ax - 20 - x2, ay - 20 - y2)).toBeGreaterThanOrEqual(11);
+    }
+  });
+
   it("folds the fan when a live update leaves no room for it, and on any zoom out", async () => {
     const step = degreesPerPixel(18);
     const { map, rerender } = await mount(FIXTURE);
