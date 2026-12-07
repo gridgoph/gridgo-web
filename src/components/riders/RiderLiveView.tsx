@@ -112,13 +112,20 @@ export function RiderLiveView({ orderHref, tree }: Props) {
         onShowOnMap={setFocusRiderId}
       />
 
-      <RiderMap riders={list} routes={routes} focusRiderId={focusRiderId} views={views} />
+      <RiderMap
+        riders={list}
+        routes={routes}
+        focusRiderId={focusRiderId}
+        views={views}
+        onFocusRider={setFocusRiderId}
+      />
 
       {list.length > 0 ? (
         <p className="text-caption text-text-muted m-0">
           Hollow dot: pickup. Solid dot: drop-off. Yellow line: road route. Grey dashed
           line: direct line, shown when the routing service is unavailable. A dashed pin
-          is a last known position more than {threshold} old.
+          is a last known position more than {threshold} old. A numbered pin is several
+          riders close together: select it to zoom in.
         </p>
       ) : null}
 
