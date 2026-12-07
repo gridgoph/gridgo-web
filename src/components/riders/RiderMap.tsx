@@ -2,6 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  RiderPinGroups,
+  riderIcon,
+  withoutAutoPan,
+  type Obstacle,
+  type RiderPinInput,
+} from "@/components/riders/riderPinGroups";
 import type { RiderRoutes } from "@/components/riders/useRiderRoutes";
 import type { MapPoint, RiderLocation } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
@@ -69,6 +76,8 @@ type Props = {
   focusRiderId: string | null;
   /** Freshness per rider id, from `presentRiderLocation`. */
   views: Record<string, RiderLocationView>;
+  /** A rider chosen on the map from a group's list: the same as "Show on map" in the list. */
+  onFocusRider?: (riderId: string) => void;
 };
 
 function placed(rider: RiderLocation): rider is Placed {
@@ -82,12 +91,13 @@ function placed(rider: RiderLocation): rider is Placed {
 
 type TripLayers = {
   rider: LeafletMarker;
-  iconKey: string;
   pickup: LeafletMarker | null;
   dropoff: LeafletMarker | null;
   casing: LeafletPolyline | null;
   line: LeafletPolyline | null;
   routeKey: string;
+  /** Where the pickup and drop-off are drawn, for keeping a fan off them. */
+  points: { pickup: MapPoint | null; dropoff: MapPoint | null };
 };
 
 /**
@@ -97,8 +107,19 @@ type TripLayers = {
  *
  * Layers are diffed by rider id so a location update never resets the camera
  * or closes an open popup; the viewport is fitted once, on first data.
+ *
+ * Riders whose pins would overlap at the current zoom are one numbered pin
+ * (`RiderPinGroups`): a click zooms in until they come apart, and riders at
+ * one spot fan out round it or, when the fan would not fit, are listed.
+ * Pickups, drop-offs and routes are never grouped.
  */
-export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
+export function RiderMap({
+  riders: all,
+  routes,
+  focusRiderId,
+  views,
+  onFocusRider,
+}: Props) {
   const riders = useMemo(() => all.filter(placed), [all]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [instance, setInstance] = useState<{ map: LeafletMap; L: LeafletLike } | null>(
@@ -107,6 +128,9 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
   const tripsRef = useRef(new Map<string, TripLayers>());
   const fittedRef = useRef(false);
   const focusedRef = useRef<string | null>(null);
+  const groupsRef = useRef<RiderPinGroups | null>(null);
+  const pickRef = useRef(onFocusRider);
+  pickRef.current = onFocusRider;
   const dark = useDarkTheme();
 
   useEffect(() => {
@@ -120,6 +144,16 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
       .then((L) => {
         if (cancelled || !hostRef.current) return;
         map = L.map(host).setView([DAVAO.lat, DAVAO.lng], 12);
+        groupsRef.current = new RiderPinGroups(L, map, {
+          obstacles: () => tripObstacles(tripsRef.current),
+          onPick: (riderId) => {
+            // Exactly what "Show on map" in the list does, without asking twice.
+            focusedRef.current = riderId;
+            groupsRef.current?.setFocus(riderId);
+            groupsRef.current?.showRider(riderId);
+            pickRef.current?.(riderId);
+          },
+        });
         setInstance({ map, L });
       })
       .catch(() => {
@@ -128,6 +162,8 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
 
     return () => {
       cancelled = true;
+      groupsRef.current?.destroy();
+      groupsRef.current = null;
       map?.remove();
       trips.clear();
       fittedRef.current = false;
@@ -154,20 +190,20 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
         trips.delete(id);
       }
     }
+    const pins: RiderPinInput[] = [];
     const points = riders.map((rider) => {
       const point: [number, number] = [rider.lat, rider.lng];
       const view = views[rider.riderId];
       const stale = view ? view.freshness !== "live" : false;
-      const iconKey = `${rider.vehicleType ?? "unknown"}|${stale}`;
+      const pinHtml = riderPinHtml(rider, stale);
       const html = popupHtml(rider, view, routes[rider.riderId]);
+      const summary = vehicleSummary(rider.vehicleType, rider.plateNumber);
       const existing = trips.get(rider.riderId);
+      let marker: LeafletMarker;
       if (existing) {
-        existing.rider.setLatLng(point);
-        existing.rider.setPopupContent(html);
-        if (existing.iconKey !== iconKey) {
-          existing.rider.setIcon(riderIcon(L, rider, stale));
-          existing.iconKey = iconKey;
-        }
+        marker = existing.rider;
+        setPopupQuietly(existing.rider, html);
+        existing.points = { pickup: rider.pickup, dropoff: rider.dropoff };
         existing.pickup = syncEndpoint(L, map, existing.pickup, rider.pickup, "pickup");
         existing.dropoff = syncEndpoint(
           L,
@@ -177,24 +213,38 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
           "dropoff",
         );
       } else {
-        const marker = L.marker(point, {
-          icon: riderIcon(L, rider, stale),
+        // Off the map until `RiderPinGroups` places it: alone, or inside a group.
+        marker = L.marker(point, {
+          icon: riderIcon(L, pinHtml),
           zIndexOffset: 1000,
-          alt: `${rider.name}, ${vehicleSummary(rider.vehicleType, rider.plateNumber)}`,
-        }).addTo(map);
+          alt: `${rider.name}, ${summary}`,
+        });
         marker.bindPopup(html);
+        shown.set(marker, { html });
         trips.set(rider.riderId, {
           rider: marker,
-          iconKey,
           pickup: syncEndpoint(L, map, null, rider.pickup, "pickup"),
           dropoff: syncEndpoint(L, map, null, rider.dropoff, "dropoff"),
           casing: null,
           line: null,
           routeKey: "",
+          points: { pickup: rider.pickup, dropoff: rider.dropoff },
         });
       }
+      pins.push({
+        id: rider.riderId,
+        lat: rider.lat,
+        lng: rider.lng,
+        name: rider.name,
+        summary,
+        stale,
+        pinHtml,
+        popupHtml: html,
+        marker,
+      });
       return point;
     });
+    groupsRef.current?.sync(pins);
     if (!fittedRef.current && points.length) {
       if (points.length === 1) map.setView(points[0], 14);
       else map.fitBounds(points, { padding: [32, 32] });
@@ -229,15 +279,18 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
     }
   }, [instance, routes, riders, dark]);
 
-  // Focus: pan to a rider once per request, when their pin exists.
+  // The focused rider's group, if they are in one, is drawn focused.
+  useEffect(() => {
+    if (!instance) return;
+    groupsRef.current?.setFocus(focusRiderId);
+  }, [instance, focusRiderId]);
+
+  // Focus: zoom to a rider once per request, when their pin exists, and open
+  // their popup (on their group's pin while they share a spot with others).
   useEffect(() => {
     if (!instance || !focusRiderId || focusedRef.current === focusRiderId) return;
-    const trip = tripsRef.current.get(focusRiderId);
-    const rider = riders.find((candidate) => candidate.riderId === focusRiderId);
-    if (!trip || !rider) return;
-    instance.map.setView([rider.lat, rider.lng], 15);
-    trip.rider.openPopup();
-    focusedRef.current = focusRiderId;
+    if (!tripsRef.current.has(focusRiderId)) return;
+    if (groupsRef.current?.showRider(focusRiderId)) focusedRef.current = focusRiderId;
   }, [instance, focusRiderId, riders]);
 
   return (
@@ -246,7 +299,10 @@ export function RiderMap({ riders: all, routes, focusRiderId, views }: Props) {
       <div
         ref={hostRef}
         className="gg-card h-[min(70vh,560px)] w-full overflow-hidden p-0"
-        role="img"
+        // A region, not an image: its pins, groups and lists are controls. Focus
+        // lands here when the control it was on goes away.
+        role="region"
+        tabIndex={-1}
         aria-label="Map of riders currently sharing location, with each trip's pickup, drop-off and road route"
       />
     </div>
@@ -261,18 +317,29 @@ function removeTrip(trip: TripLayers) {
   trip.line?.remove();
 }
 
-function riderIcon(L: LeafletLike, rider: RiderLocation, stale: boolean) {
-  return L.divIcon({
-    className: "gg-pin-host",
-    html: `<div class="gg-rider-pin${stale ? " gg-rider-pin--stale" : ""}">${vehicleGlyphSvg(rider.vehicleType, 22)}</div>`,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
-    popupAnchor: [0, -22],
-  });
+function riderPinHtml(rider: RiderLocation, stale: boolean): string {
+  return `<div class="gg-rider-pin${stale ? " gg-rider-pin--stale" : ""}">${vehicleGlyphSvg(rider.vehicleType, 22)}</div>`;
+}
+
+const ENDPOINT_SIZE = { pickup: 14, dropoff: 18 } as const;
+
+/** Every pickup and drop-off drawn now, so a fan never covers one. */
+function tripObstacles(trips: Map<string, TripLayers>): Obstacle[] {
+  const stops: Obstacle[] = [];
+  for (const trip of trips.values()) {
+    for (const kind of ["pickup", "dropoff"] as const) {
+      const at = trip.points[kind];
+      if (!trip[kind] || !at) continue;
+      // Their own size and a little room, so a fanned pin never even touches one.
+      const size = ENDPOINT_SIZE[kind] + 8;
+      stops.push({ lat: at.lat, lng: at.lng, width: size, height: size });
+    }
+  }
+  return stops;
 }
 
 function endpointIcon(L: LeafletLike, kind: "pickup" | "dropoff") {
-  const size = kind === "pickup" ? 14 : 18;
+  const size = ENDPOINT_SIZE[kind];
   return L.divIcon({
     className: "gg-pin-host",
     html: `<div class="gg-trip-pin gg-trip-pin--${kind}"></div>`,
@@ -297,8 +364,11 @@ function syncEndpoint(
   const title = kind === "pickup" ? "Pickup" : "Drop-off";
   const html = `<strong>${title}</strong><br/>${escapeHtml(point.label || "")}`;
   if (marker) {
-    marker.setLatLng(latlng);
-    marker.setPopupContent(html);
+    const was = shown.get(marker);
+    if (!was?.latlng || was.latlng[0] !== latlng[0] || was.latlng[1] !== latlng[1])
+      withoutAutoPan(marker.getPopup?.(), () => marker.setLatLng(latlng));
+    setPopupQuietly(marker, html);
+    shown.set(marker, { latlng, html });
     return marker;
   }
   const created = L.marker(latlng, {
@@ -306,7 +376,23 @@ function syncEndpoint(
     alt: `${title}: ${point.label || "location"}`,
   }).addTo(map);
   created.bindPopup(html);
+  shown.set(created, { latlng, html });
   return created;
+}
+
+/** What each marker last showed: a live refresh touches a marker only when that changed. */
+const shown = new WeakMap<LeafletMarker, { latlng?: [number, number]; html: string }>();
+
+/**
+ * A popup's content, changed only when it differs, and never with Leaflet's
+ * auto-pan: a live refresh must not move the camera to an open popup (review
+ * of gridgo-web#410).
+ */
+function setPopupQuietly(marker: LeafletMarker, html: string) {
+  const was = shown.get(marker);
+  if (was?.html === html) return;
+  withoutAutoPan(marker.getPopup?.(), () => marker.setPopupContent(html));
+  shown.set(marker, { ...was, html });
 }
 
 function popupHtml(
@@ -390,4 +476,3 @@ export function PinMap({
     </div>
   );
 }
-

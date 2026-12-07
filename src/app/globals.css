@@ -718,6 +718,147 @@ textarea:focus-visible,
   border-color: var(--color-surface);
 }
 
+/* Several riders whose pins would overlap at this zoom: one numbered pin in the
+   rider pin's own ink, with a second disc's edge behind it so it never reads as
+   one rider. The numeral is surface on ink (or ink on surface when every
+   position is old): far above 4.5:1 in both themes. */
+.gg-rider-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  /* The front disc and the disc behind it both sit inside the 40px disc of the
+     rider pin it stands on (each 30px, 4.2px off centre), so a group never covers
+     more than that rider did. */
+  width: 30px;
+  height: 30px;
+  margin: 8px 0 0 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text-primary);
+  color: var(--color-surface);
+  border: 3px solid var(--color-surface);
+  box-shadow: 0 1px 4px var(--color-scrim);
+  font-family: var(--font-bold);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.gg-rider-group--3 {
+  font-size: 11px;
+}
+
+.gg-rider-group--4 {
+  font-size: 9px;
+}
+
+.gg-rider-group::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  transform: translate(6px, -6px);
+  border-radius: var(--radius-pill);
+  background: var(--color-text-primary);
+  border: 3px solid var(--color-surface);
+}
+
+/* Every member's position is old: hollow and dashed, as a stale rider pin. */
+.gg-rider-group--stale {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  border-color: var(--color-warning);
+  border-style: dashed;
+}
+
+.gg-rider-group--stale::before {
+  background: var(--color-surface);
+  border-color: var(--color-warning);
+  border-style: dashed;
+}
+
+/* Holds the rider chosen with "Show on map": an ink ring drawn inside the disc,
+   so the ring never reaches past the group's footprint. */
+.gg-rider-group--focused {
+  border: 3px solid var(--color-text-primary);
+  box-shadow:
+    inset 0 0 0 2px var(--color-surface),
+    0 1px 6px var(--color-scrim);
+}
+
+/* A spot's riders fanned out: each pin keeps its look, with a leader back to
+   where the rider really is. */
+.gg-rider-fan .gg-rider-pin {
+  position: relative;
+}
+
+/* Two classes: Leaflet's `.leaflet-map-pane svg` would otherwise lift the leader above the pin. */
+.gg-rider-fan .gg-rider-fan__leader {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.gg-rider-fan__casing {
+  stroke: var(--color-surface);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.gg-rider-fan__line {
+  stroke: var(--color-text-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.gg-rider-fan__spot {
+  fill: var(--color-text-primary);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+/* A spot's riders listed, when a fan would not fit: each row opens the rider. */
+.gg-rider-list__title {
+  margin: 0 0 4px;
+  font-family: var(--font-bold);
+}
+
+.gg-rider-list__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gg-rider-list__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gg-rider-list__row:hover {
+  background: var(--color-surface-variant);
+}
+
+.gg-rider-list__name {
+  font-family: var(--font-medium);
+}
+
+.gg-rider-list__summary {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
 /* The order's delivery-pin map (and its legend, which draws the same marks).
    The pin the rider follows is the one solid mark; the checkout pin it moved
    from is a hollow ring, and a proposal not saved yet is a dashed ring. */

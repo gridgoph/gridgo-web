@@ -95,10 +95,28 @@ export function useDarkTheme(): boolean {
   return dark;
 }
 
+export type LeafletPoint = { x: number; y: number };
+
+/** Map events the portal listens to; the handler gets Leaflet's event object. */
+export type LeafletHandler = (event: { popup?: LeafletPopup }) => void;
+
 export type LeafletMap = {
-  setView: (latlng: [number, number], zoom: number) => LeafletMap;
+  setView: (
+    latlng: [number, number],
+    zoom: number,
+    opts?: { animate?: boolean },
+  ) => LeafletMap;
   fitBounds: (points: [number, number][], opts: { padding: [number, number] }) => void;
   remove: () => void;
+  getZoom: () => number;
+  getMaxZoom: () => number;
+  getSize: () => LeafletPoint;
+  latLngToContainerPoint: (latlng: [number, number]) => LeafletPoint;
+  on: (type: string, handler: LeafletHandler) => LeafletMap;
+  off: (type: string, handler: LeafletHandler) => LeafletMap;
+  closePopup: (popup?: LeafletPopup) => LeafletMap;
+  /** The element the map was made on. */
+  getContainer?: () => HTMLElement;
 };
 
 export type LeafletIcon = object;
@@ -109,7 +127,22 @@ export type LeafletMarker = {
   setPopupContent: (html: string) => void;
   setLatLng: (latlng: [number, number]) => void;
   setIcon: (icon: LeafletIcon) => void;
+  setZIndexOffset: (offset: number) => void;
   openPopup: () => void;
+  remove: () => void;
+  on: (type: string, handler: () => void) => LeafletMarker;
+  /** The marker's element while it is on the map. */
+  getElement: () => HTMLElement | undefined;
+  /** The popup bound to it, if any. */
+  getPopup?: () => LeafletPopup | undefined;
+};
+
+export type LeafletPopup = {
+  /** Leaflet reads `autoPan` each time the popup opens, moves or changes. */
+  options?: { autoPan?: boolean };
+  setLatLng: (latlng: [number, number]) => LeafletPopup;
+  setContent: (content: string | HTMLElement) => LeafletPopup;
+  openOn: (map: LeafletMap) => LeafletPopup;
   remove: () => void;
 };
 
@@ -131,7 +164,14 @@ export type LeafletLike = {
   ) => LeafletTileLayer;
   marker: (
     latlng: [number, number],
-    opts: { icon: LeafletIcon; zIndexOffset?: number; alt?: string },
+    opts: {
+      icon: LeafletIcon;
+      zIndexOffset?: number;
+      alt?: string;
+      title?: string;
+      keyboard?: boolean;
+      interactive?: boolean;
+    },
   ) => LeafletMarker;
   divIcon: (opts: {
     className: string;
@@ -140,6 +180,13 @@ export type LeafletLike = {
     iconAnchor: [number, number];
     popupAnchor: [number, number];
   }) => LeafletIcon;
+  popup: (opts?: {
+    className?: string;
+    offset?: [number, number];
+    maxHeight?: number;
+    minWidth?: number;
+    autoPan?: boolean;
+  }) => LeafletPopup;
   polyline: (
     latlngs: [number, number][],
     opts: {
