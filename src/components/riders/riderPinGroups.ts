@@ -324,7 +324,8 @@ export class RiderPinGroups {
           this.open!.seen.get(id) !== snapshot(this.riders.get(id)!),
       )
     )
-      this.closeOpen();
+      // Focus moves only after the redraw below has replaced the old group.
+      this.closeOpen(false);
     this.redraw();
   }
 
@@ -786,12 +787,12 @@ export class RiderPinGroups {
     this.open = null;
     const inside = this.focusInside(open);
     if (open.popup) this.map.closePopup(open.popup);
-    if (!inside) return;
+    // The pins always go back; only where focus goes depends on it having been inside.
     if (redraw) {
       this.place();
-      this.focusTarget(open.ids);
-    } else {
-      // The redraw that follows puts the pins back first.
+      if (inside) this.focusTarget(open.ids);
+    } else if (inside) {
+      // The redraw that follows puts the pins back and replaces the old group first.
       this.refocus = open.ids;
     }
   }
@@ -884,10 +885,8 @@ export class RiderPinGroups {
     }
     for (const group of this.drawn.values()) {
       if (group.marker.getElement()?.contains(target)) {
-        this.lastFocus = {
-          element: target,
-          ids: [this.anchorOf(group.ids).id, ...group.ids],
-        };
+        // Ids only: a rider in it may already have left (the group is replaced on the next redraw).
+        this.lastFocus = { element: target, ids: group.ids.slice().sort() };
         return;
       }
     }

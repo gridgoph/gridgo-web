@@ -660,6 +660,94 @@ describe("rider map groups: decided from where riders are now", () => {
     expect(document.activeElement).toBe(groupWith(20)!.element);
   });
 
+  // Confirmation review of gridgo-web#410.
+  it("an unchanged feed refresh never pans to an open pickup, drop-off or rider popup", async () => {
+    for (const motion of [false, true]) {
+      cleanup();
+      L = new FakeLeaflet();
+      world.L = L;
+      reduced = motion;
+      const trip = FIXTURE.map((row) =>
+        row.riderId === "north"
+          ? {
+              ...row,
+              pickup: { lat: 7.1005, lng: 125.6205, label: "Shop" },
+              dropoff: { lat: 7.101, lng: 125.621, label: "Client" },
+            }
+          : row,
+      );
+      const { map, rerender } = await mount(trip);
+      look(map, { lat: 7.1, lng: 125.62 }, 17);
+      const stops = L.onMap().filter((marker) =>
+        marker.icon.html.includes("gg-trip-pin"),
+      );
+      expect(stops).toHaveLength(2);
+      for (const opened of [...stops, riderMarker("north")]) {
+        act(() => opened.openPopup());
+        // The same feed again, as new objects: nothing to change, so nothing pans.
+        rerender(<RiderMap {...props(trip.map((row) => ({ ...row })))} />);
+        expect(opened.popupOpen).toBe(true);
+        expect(map.autoPans).toBe(0);
+      }
+      // A label that did change updates the open popup, still without a pan.
+      const dropoff = stops.find((marker) => marker.icon.html.includes("dropoff"))!;
+      act(() => dropoff.openPopup());
+      const renamed = trip.map((row) =>
+        row.riderId === "north"
+          ? { ...row, dropoff: { ...row.dropoff!, label: "Client B" } }
+          : row,
+      );
+      rerender(<RiderMap {...props(renamed)} />);
+      expect(dropoff.popupHtml).toContain("Client B");
+      expect(map.autoPans).toBe(0);
+    }
+  });
+
+  it("the lowest-id rider leaving while a list row has focus throws nothing and keeps focus on the map", async () => {
+    const crowd = Array.from({ length: 20 }, (_, index) => rider(`c${index}`, UM_BOLTON));
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener("error", onError);
+    const { map, rerender } = await mount([...crowd, ...LONE]);
+    look(map, UM_BOLTON, 14);
+    act(() => groupWith(20)!.click());
+    const row = L.openPopup()!.element!.querySelectorAll(
+      "button",
+    )[3] as HTMLButtonElement;
+    act(() => row.focus());
+    expect(() =>
+      rerender(<RiderMap {...props([...crowd.slice(1), ...LONE])} />),
+    ).not.toThrow();
+    window.removeEventListener("error", onError);
+    expect(errors).toEqual([]);
+    expect(L.openPopup()).toBeNull();
+    expect(document.activeElement).toBe(groupWith(19)!.element);
+  });
+
+  it("closing a fan puts the pins back even when focus is elsewhere: a click on the map, or a pan", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Outside";
+    document.body.appendChild(outside);
+    const { map } = await mount(FIXTURE);
+    look(map, { lat: 7.08, lng: 125.61 }, 14);
+    act(() => groupWith(3)!.click());
+    expect(fanned()).toHaveLength(3);
+    act(() => outside.focus());
+    act(() => map.clickBlank());
+    expect(fanned()).toEqual([]);
+    expect(groupWith(3)!.map).toBe(map);
+    for (const id of ["m1", "m2", "m3"]) expect(riderMarker(id).map).toBeNull();
+    // Again, folded by a pan that leaves it partly outside the map.
+    act(() => groupWith(3)!.click());
+    expect(fanned()).toHaveLength(3);
+    act(() => outside.focus());
+    act(() => map.panBy(-(L.width / 2 - 30), 0));
+    expect(fanned()).toEqual([]);
+    expect(groupWith(3)!.map).toBe(map);
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
   it("shows the exact count, past 99", async () => {
     const crowd = Array.from({ length: 100 }, (_, index) =>
       rider(`k${index}`, UM_BOLTON),

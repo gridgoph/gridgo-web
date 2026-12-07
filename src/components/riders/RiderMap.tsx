@@ -202,10 +202,7 @@ export function RiderMap({
       let marker: LeafletMarker;
       if (existing) {
         marker = existing.rider;
-        // A refresh keeps an open popup current without panning the map to it.
-        withoutAutoPan(existing.rider.getPopup?.(), () =>
-          existing.rider.setPopupContent(html),
-        );
+        setPopupQuietly(existing.rider, html);
         existing.points = { pickup: rider.pickup, dropoff: rider.dropoff };
         existing.pickup = syncEndpoint(L, map, existing.pickup, rider.pickup, "pickup");
         existing.dropoff = syncEndpoint(
@@ -223,6 +220,7 @@ export function RiderMap({
           alt: `${rider.name}, ${summary}`,
         });
         marker.bindPopup(html);
+        shown.set(marker, { html });
         trips.set(rider.riderId, {
           rider: marker,
           pickup: syncEndpoint(L, map, null, rider.pickup, "pickup"),
@@ -366,8 +364,11 @@ function syncEndpoint(
   const title = kind === "pickup" ? "Pickup" : "Drop-off";
   const html = `<strong>${title}</strong><br/>${escapeHtml(point.label || "")}`;
   if (marker) {
-    marker.setLatLng(latlng);
-    marker.setPopupContent(html);
+    const was = shown.get(marker);
+    if (!was?.latlng || was.latlng[0] !== latlng[0] || was.latlng[1] !== latlng[1])
+      withoutAutoPan(marker.getPopup?.(), () => marker.setLatLng(latlng));
+    setPopupQuietly(marker, html);
+    shown.set(marker, { latlng, html });
     return marker;
   }
   const created = L.marker(latlng, {
@@ -375,7 +376,23 @@ function syncEndpoint(
     alt: `${title}: ${point.label || "location"}`,
   }).addTo(map);
   created.bindPopup(html);
+  shown.set(created, { latlng, html });
   return created;
+}
+
+/** What each marker last showed: a live refresh touches a marker only when that changed. */
+const shown = new WeakMap<LeafletMarker, { latlng?: [number, number]; html: string }>();
+
+/**
+ * A popup's content, changed only when it differs, and never with Leaflet's
+ * auto-pan: a live refresh must not move the camera to an open popup (review
+ * of gridgo-web#410).
+ */
+function setPopupQuietly(marker: LeafletMarker, html: string) {
+  const was = shown.get(marker);
+  if (was?.html === html) return;
+  withoutAutoPan(marker.getPopup?.(), () => marker.setPopupContent(html));
+  shown.set(marker, { ...was, html });
 }
 
 function popupHtml(

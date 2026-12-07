@@ -728,11 +728,12 @@ textarea:focus-visible,
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  /* The front disc and the disc behind it share the 40px a rider pin takes, so a
-     group covers exactly what the rider it stands on covers. */
-  width: 34px;
-  height: 34px;
-  margin: 6px 6px 0 0;
+  /* The front disc and the disc behind it both sit inside the 40px disc of the
+     rider pin it stands on (each 30px, 4.2px off centre), so a group never covers
+     more than that rider did. */
+  width: 30px;
+  height: 30px;
+  margin: 8px 0 0 2px;
   border-radius: var(--radius-pill);
   background: var(--color-text-primary);
   color: var(--color-surface);
@@ -744,11 +745,11 @@ textarea:focus-visible,
 }
 
 .gg-rider-group--3 {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .gg-rider-group--4 {
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .gg-rider-group::before {
