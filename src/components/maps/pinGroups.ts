@@ -10,9 +10,9 @@
  *
  * Deliberate differences from the client's module:
  * - Pins are the rider map's round 40px vehicle pins, not price chips, so a
- *   pin's size is fixed (`PIN_SIZE`) and a group is a 44px numbered pin
- *   (`GROUP_SIZE`); there is no label, price, open state, text scale or
- *   chip-width estimate. A rider pin carries no price, so the group shows the
+ *   pin's size is fixed (`PIN_SIZE`) and a group is a numbered pin of the
+ *   same size, focus ring included (`GROUP_SIZE`); there is no label, price,
+ *   open state, text scale or chip-width estimate. A rider pin carries no price, so the group shows the
  *   count only (the requester was told). `groupFace` says what a group of
  *   riders says instead: the count, whether every member's position is old,
  *   and whether it holds the focused rider.
@@ -21,6 +21,13 @@
  *   out of groups zoom can split (the client's): no two drawn pins ever
  *   overlap, focused or not, and the map's focus zooms to where it stands
  *   alone. Grouping therefore depends on positions only.
+ * - A group stands on one of its members (`anchor`: the lowest id), not at
+ *   their midpoint, and clusters merge by that point. Its pin therefore
+ *   covers exactly what that rider's own pin covers: a group never hides a
+ *   pickup or drop-off its riders were not already hiding (review of
+ *   gridgo-web#410, finding 1).
+ * - No `pinGroupsFor` cache: the map works the groups out again from the
+ *   riders' current positions whenever it acts on them.
  * - `PinGroup` carries membership and geometry only; its face (`groupFace`)
  *   is worked out when it is drawn, because freshness and focus change
  *   between position updates.
@@ -58,7 +65,9 @@ export type PinGroup = {
   key: string;
   /** Indices into the pins array. */
   members: number[];
-  /** Where the numbered pin stands: the members' centre. */
+  /** The member the numbered pin stands on: the one with the lowest id. */
+  anchor: number;
+  /** Where the numbered pin stands: the anchor's own point. */
   lat: number;
   lng: number;
   /** The first deeper zoom at which this group splits; null when it never does (one spot). */
@@ -67,7 +76,7 @@ export type PinGroup = {
   width: number;
   height: number;
   /**
-   * How far its members stand from its centre at this zoom, px, when it was
+   * How far its members stand from its anchor at this zoom, px, when it was
    * worked out: a big group far out reaches further than touching.
    */
   reach: [number, number];
@@ -114,8 +123,8 @@ export const FAN_ZOOM = 18;
 const GAP = 4;
 /** A rider pin (`.gg-rider-pin`): a 40px disc. */
 export const PIN_SIZE = { width: 40, height: 40 } as const;
-/** A group pin (`.gg-rider-group`): the disc with the stacked edge behind it. */
-export const GROUP_SIZE = { width: 44, height: 44 } as const;
+/** A group pin (`.gg-rider-group`): a rider pin's disc; its focus ring is drawn inside it. */
+export const GROUP_SIZE = { width: 40, height: 40 } as const;
 /** The smallest click target. */
 export const TOUCH = 44;
 /** A ring wider than this is no longer small: list the riders instead. */
@@ -193,6 +202,8 @@ export function groupFace(
 
 type Cluster = {
   members: number[];
+  /** The member it stands on: the lowest id. */
+  anchor: number;
   lat: number;
   lng: number;
   width: number;
@@ -205,8 +216,15 @@ function groupBox(members: number[]): { width: number; height: number } {
   return members.length === 1 ? pinSize() : { ...GROUP_SIZE };
 }
 
+/** The member with the lowest id: where a group's pin stands. */
+function anchorOf(pins: GroupablePin[], members: number[]): number {
+  return members.reduce((best, index) =>
+    pins[index]!.id < pins[best]!.id ? index : best,
+  );
+}
+
 /** Merge every pair of clusters whose pins overlap at this zoom, until none do. */
-function mergeAt(clusters: Cluster[], zoom: number): Cluster[] {
+function mergeAt(pins: GroupablePin[], clusters: Cluster[], zoom: number): Cluster[] {
   let live = clusters;
   for (const cluster of live)
     Object.assign(cluster, projectPoint(cluster.lat, cluster.lng, zoom));
@@ -222,9 +240,12 @@ function mergeAt(clusters: Cluster[], zoom: number): Cluster[] {
         const b = live[j];
         if (b.x - a.x >= (a.width + widest) / 2 + GAP) break;
         if (gone.has(b) || !boxesOverlap(a, b)) continue;
-        const count = a.members.length + b.members.length;
-        a.lat = (a.lat * a.members.length + b.lat * b.members.length) / count;
-        a.lng = (a.lng * a.members.length + b.lng * b.members.length) / count;
+        // The merged pin stands on the lower-id anchor of the two.
+        if (pins[b.anchor]!.id < pins[a.anchor]!.id) {
+          a.anchor = b.anchor;
+          a.lat = b.lat;
+          a.lng = b.lng;
+        }
         a.members = a.members.concat(b.members);
         Object.assign(a, groupBox(a.members), projectPoint(a.lat, a.lng, zoom));
         gone.add(b);
@@ -299,6 +320,7 @@ export function pinGroupsByZoom(
     if (!placed(pin)) return;
     clusters.push({
       members: [index],
+      anchor: index,
       lat: pin.lat,
       lng: pin.lng,
       x: 0,
@@ -309,7 +331,7 @@ export function pinGroupsByZoom(
   let deeper = new Map<string, PinGroup>();
   let lowZoom = maxZoom;
   for (let zoom = maxZoom; zoom >= 0; zoom -= 1) {
-    clusters = mergeAt(clusters, zoom);
+    clusters = mergeAt(pins, clusters, zoom);
     const here = new Map<string, PinGroup>();
     const drawn: PinGroup[] = [];
     for (const cluster of clusters) {
@@ -326,6 +348,7 @@ export function pinGroupsByZoom(
       const group: PinGroup = {
         key,
         members,
+        anchor: cluster.anchor,
         lat: cluster.lat,
         lng: cluster.lng,
         ...groupBox(members),
@@ -402,7 +425,7 @@ export function fanFits(
 /**
  * Whether the groups drawn at a zoom still hold for new positions, so a live
  * update can keep them as they are: no two drawn pins touch, and every member
- * of a group is still within reach of the group's centre (touching it, or as
+ * of a group is still within reach of the group's anchor (touching it, or as
  * far as the group reached when it was worked out, plus `HOLD_SLACK` so a
  * rider at the edge does not flicker in and out). One projection per pin and
  * one sweep: no grouping is redone. False means work the groups out again.
@@ -422,27 +445,20 @@ export function partitionHolds(
   const touch = (PIN_SIZE.width + GROUP_SIZE.width) / 2 + GAP;
   for (const group of drawn) {
     if (group.members.length < 2) return false;
-    let lat = 0;
-    let lng = 0;
     for (const index of group.members) {
-      const pin = pins[index];
-      if (!placed(pin) || grouped.has(index)) return false;
+      if (!placed(pins[index]) || grouped.has(index)) return false;
       grouped.add(index);
-      lat += pin.lat;
-      lng += pin.lng;
     }
-    const centre = {
-      ...projectPoint(lat / group.members.length, lng / group.members.length, zoom),
-      ...groupBox(group.members),
-    };
+    // The pin stands on the lowest-id member, where it is now.
+    const anchor = { ...at[anchorOf(pins, group.members)]!, ...groupBox(group.members) };
     const reachX = Math.max(touch, group.reach[0]) + HOLD_SLACK;
     const reachY = Math.max(touch, group.reach[1]) + HOLD_SLACK;
     for (const index of group.members) {
       const point = at[index]!;
-      if (Math.abs(point.x - centre.x) > reachX || Math.abs(point.y - centre.y) > reachY)
+      if (Math.abs(point.x - anchor.x) > reachX || Math.abs(point.y - anchor.y) > reachY)
         return false;
     }
-    boxes.push(centre);
+    boxes.push(anchor);
   }
   at.forEach((point, index) => {
     if (point && !grouped.has(index)) boxes.push({ ...point, ...PIN_SIZE });
@@ -457,22 +473,4 @@ export function partitionHolds(
     }
   }
   return true;
-}
-
-let cached: { key: string; groups: PinGroups } | null = null;
-
-/**
- * `pinGroupsByZoom`, kept while the pins stand in the same places: a screen
- * that rebuilds its pin list on every render does not regroup on every render.
- */
-export function pinGroupsFor(
-  pins: GroupablePin[],
-  options: PinGroupOptions = {},
-): PinGroups {
-  const key = JSON.stringify([
-    options.maxZoom ?? null,
-    pins.map((pin) => [pin.id, pin.lat, pin.lng]),
-  ]);
-  if (cached?.key !== key) cached = { key, groups: pinGroupsByZoom(pins, options) };
-  return cached.groups;
 }

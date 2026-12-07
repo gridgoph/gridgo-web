@@ -115,6 +115,8 @@ export type LeafletMap = {
   on: (type: string, handler: LeafletHandler) => LeafletMap;
   off: (type: string, handler: LeafletHandler) => LeafletMap;
   closePopup: (popup?: LeafletPopup) => LeafletMap;
+  /** The element the map was made on. */
+  getContainer?: () => HTMLElement;
 };
 
 export type LeafletIcon = object;
@@ -131,9 +133,13 @@ export type LeafletMarker = {
   on: (type: string, handler: () => void) => LeafletMarker;
   /** The marker's element while it is on the map. */
   getElement: () => HTMLElement | undefined;
+  /** The popup bound to it, if any. */
+  getPopup?: () => LeafletPopup | undefined;
 };
 
 export type LeafletPopup = {
+  /** Leaflet reads `autoPan` each time the popup opens, moves or changes. */
+  options?: { autoPan?: boolean };
   setLatLng: (latlng: [number, number]) => LeafletPopup;
   setContent: (content: string | HTMLElement) => LeafletPopup;
   openOn: (map: LeafletMap) => LeafletPopup;

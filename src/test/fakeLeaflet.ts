@@ -5,7 +5,10 @@ import { projectPoint } from "@/components/maps/pinGroups";
  * jsdom tests: Web Mercator positions (the same numbers Leaflet uses), the
  * map's move/zoom event order, markers that build a DOM element while they
  * are on the map (a divIcon's element is reused on `setIcon`, as Leaflet
- * does), popups, and a log of every marker call. With `animate`, a `setView`
+ * does), popups, and a log of every marker call. A change to an open popup,
+ * or to a marker whose popup is open, counts an auto-pan request
+ * (`map.autoPans`) unless that popup's `autoPan` is off at that moment, as
+ * Leaflet's `_adjustPan` does. With `animate`, a `setView`
  * that may animate stays in motion until `finishMove()`, like a real zoom
  * animation; otherwise it settles at once (reduced motion).
  */
@@ -45,6 +48,8 @@ export class FakeMarker extends Events {
   element: HTMLElement | null = null;
   popupHtml: string | null = null;
   popupOpen = false;
+  /** The bound popup's options: Leaflet's `autoPan` defaults to on. */
+  private readonly bound = { options: { autoPan: true } };
   calls: MarkerCall[] = [];
   constructor(
     public latlng: [number, number],
@@ -93,6 +98,8 @@ export class FakeMarker extends Events {
   setLatLng(latlng: [number, number]) {
     this.calls.push("setLatLng");
     this.latlng = latlng;
+    // An open popup follows its marker, and Leaflet pans to keep it in view.
+    if (this.popupOpen && this.bound.options.autoPan) this.map!.autoPans += 1;
   }
   setZIndexOffset(offset: number) {
     this.options.zIndexOffset = offset;
@@ -102,6 +109,10 @@ export class FakeMarker extends Events {
   }
   setPopupContent(html: string) {
     this.popupHtml = html;
+    if (this.popupOpen && this.bound.options.autoPan) this.map!.autoPans += 1;
+  }
+  getPopup() {
+    return this.popupHtml == null ? undefined : this.bound;
   }
   openPopup() {
     if (!this.map) return;
@@ -125,19 +136,29 @@ export class FakeMarker extends Events {
 
 export class FakePopup {
   latlng: [number, number] | null = null;
+  options: Record<string, unknown> & { autoPan?: boolean };
   content: string | HTMLElement | null = null;
   map: FakeMap | null = null;
   element: HTMLElement | null = null;
   constructor(
-    public options: Record<string, unknown>,
+    options: Record<string, unknown>,
     private readonly world: FakeLeaflet,
-  ) {}
+  ) {
+    this.options = { autoPan: true, ...options };
+  }
   setLatLng(latlng: [number, number]) {
     this.latlng = latlng;
+    if (this.map && this.options.autoPan) this.map.autoPans += 1;
     return this;
   }
   setContent(content: string | HTMLElement) {
     this.content = content;
+    if (this.map) {
+      if (this.options.autoPan) this.map.autoPans += 1;
+      this.element!.replaceChildren();
+      if (typeof content === "string") this.element!.innerHTML = content;
+      else this.element!.appendChild(content);
+    }
     return this;
   }
   openOn(map: FakeMap) {
@@ -168,6 +189,8 @@ export class FakeMap extends Events {
   /** A move in progress (animated): where it ends. */
   moving: { center: [number, number]; zoom: number } | null = null;
   setViewCalls: { latlng: [number, number]; zoom: number; animate: boolean }[] = [];
+  /** Pans Leaflet would make to keep a popup in view. */
+  autoPans = 0;
   removed = false;
   constructor(
     public container: HTMLElement,
@@ -221,6 +244,9 @@ export class FakeMap extends Events {
   }
   remove() {
     this.removed = true;
+  }
+  getContainer() {
+    return this.container;
   }
   getZoom() {
     return this.zoom;

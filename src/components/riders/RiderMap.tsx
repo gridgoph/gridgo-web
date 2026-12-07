@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RiderPinGroups,
   riderIcon,
+  withoutAutoPan,
   type Obstacle,
   type RiderPinInput,
 } from "@/components/riders/riderPinGroups";
@@ -201,7 +202,10 @@ export function RiderMap({
       let marker: LeafletMarker;
       if (existing) {
         marker = existing.rider;
-        existing.rider.setPopupContent(html);
+        // A refresh keeps an open popup current without panning the map to it.
+        withoutAutoPan(existing.rider.getPopup?.(), () =>
+          existing.rider.setPopupContent(html),
+        );
         existing.points = { pickup: rider.pickup, dropoff: rider.dropoff };
         existing.pickup = syncEndpoint(L, map, existing.pickup, rider.pickup, "pickup");
         existing.dropoff = syncEndpoint(
@@ -297,7 +301,10 @@ export function RiderMap({
       <div
         ref={hostRef}
         className="gg-card h-[min(70vh,560px)] w-full overflow-hidden p-0"
-        role="img"
+        // A region, not an image: its pins, groups and lists are controls. Focus
+        // lands here when the control it was on goes away.
+        role="region"
+        tabIndex={-1}
         aria-label="Map of riders currently sharing location, with each trip's pickup, drop-off and road route"
       />
     </div>

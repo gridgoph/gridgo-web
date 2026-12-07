@@ -467,3 +467,232 @@ describe("rider map: overlapping riders are one numbered pin", () => {
     expect(groupWith(4)).toBeDefined();
   });
 });
+
+// Review of gridgo-web#410 (each case is the reviewer's reproduction).
+describe("rider map groups: decided from where riders are now", () => {
+  const fanned = () =>
+    L.riders().filter((marker) => marker.icon.className.includes("gg-rider-fan"));
+
+  it("never hides a stop its riders were not hiding: the group stands on one of them", async () => {
+    const step = degreesPerPixel(18);
+    const stop = UM_MATINA;
+    const pair = [
+      // (-21, -21) and (+21, +21) px from the drop-off at zoom 18.
+      rider("a", { lat: stop.lat + 21 * step.lat, lng: stop.lng - 21 * step.lng }),
+      rider(
+        "b",
+        { lat: stop.lat - 21 * step.lat, lng: stop.lng + 21 * step.lng },
+        { dropoff: { ...stop, label: "Client" } },
+      ),
+    ];
+    const { map } = await mount([...pair, ...LONE]);
+    look(map, stop, 18);
+    const group = groupWith(2)!;
+    expect(group.latlng).toEqual([pair[0]!.lat, pair[0]!.lng]);
+    const dropoff = L.onMap().find((marker) =>
+      marker.icon.html.includes("gg-trip-pin--dropoff"),
+    )!;
+    const [w] = group.icon.iconSize;
+    const centre = group.drawnCentre();
+    const at = dropoff.drawnCentre();
+    // The group's disc (half its 40px) and the 18px drop-off do not touch: it stays visible.
+    expect(Math.hypot(centre.x - at.x, centre.y - at.y)).toBeGreaterThan(w / 2 + 9);
+  });
+
+  it("a click decides from the riders' current positions, not the groups kept for drawing", async () => {
+    const step = degreesPerPixel(18);
+    const at = (dx: number) => ({
+      lat: UM_MATINA.lat,
+      lng: UM_MATINA.lng + dx * step.lng,
+    });
+    const { map, rerender } = await mount([
+      rider("p1", at(0)),
+      rider("p2", at(24)),
+      ...LONE,
+    ]);
+    look(map, at(12), 18);
+    expect(groupWith(2)).toBeDefined();
+    // They close to 4px apart: the drawn group holds, but zoom 19 would no longer separate them.
+    rerender(<RiderMap {...props([rider("p1", at(0)), rider("p2", at(4)), ...LONE])} />);
+    act(() => groupWith(2)!.click());
+    expect(map.zoom).toBe(18);
+    expect(fanned()).toHaveLength(2);
+  });
+
+  it("an open fan folds as soon as one of its riders moves, and on a zoom back out", async () => {
+    const step = degreesPerPixel(18);
+    const pair = [rider("p1", UM_MATINA), rider("p2", UM_MATINA)];
+    const { map, rerender } = await mount([...pair, ...LONE]);
+    look(map, UM_MATINA, 14);
+    act(() => groupWith(2)!.click());
+    expect(fanned()).toHaveLength(2);
+    // p2 drives 80px east: nothing stays displaced, both pins stand where their riders are.
+    const away = { lat: UM_MATINA.lat, lng: UM_MATINA.lng + 80 * step.lng };
+    rerender(<RiderMap {...props([pair[0]!, rider("p2", away), ...LONE])} />);
+    expect(fanned()).toEqual([]);
+    for (const id of ["p1", "p2"]) {
+      expect(riderMarker(id).map).toBe(map);
+      expect(riderMarker(id).icon.iconAnchor).toEqual([20, 20]);
+    }
+    // 18 -> 19 -> 18: the zoom back out folds a fan that opened at 18.
+    rerender(<RiderMap {...props([...pair, ...LONE])} />);
+    act(() => groupWith(2)!.click());
+    expect(fanned()).toHaveLength(2);
+    look(map, UM_MATINA, 19);
+    expect(fanned()).toHaveLength(2);
+    look(map, UM_MATINA, 18);
+    expect(fanned()).toEqual([]);
+    expect(groupWith(2)!.map).toBe(map);
+  });
+
+  it("an open list closes when one of its riders goes stale or leaves", async () => {
+    const crowd = Array.from({ length: 20 }, (_, index) => rider(`c${index}`, UM_BOLTON));
+    const { map, rerender } = await mount([...crowd, ...LONE]);
+    look(map, UM_BOLTON, 14);
+    act(() => groupWith(20)!.click());
+    expect(L.openPopup()!.element).toHaveTextContent("20 riders here");
+    const views = viewsFor([...crowd, ...LONE]);
+    views.c3 = { ...LIVE, freshness: "stale" } as RiderLocationView;
+    rerender(<RiderMap {...props([...crowd, ...LONE], { views })} />);
+    expect(L.openPopup()).toBeNull();
+    expect(map.zoom).toBe(18);
+  });
+
+  it("a live refresh never pans the map to an open popup, with or without reduced motion", async () => {
+    for (const motion of [false, true]) {
+      cleanup();
+      L = new FakeLeaflet();
+      world.L = L;
+      reduced = motion;
+      const { map, rerender } = await mount(FIXTURE);
+      look(map, { lat: 7.09, lng: 125.6005 }, 17);
+      act(() => riderMarker("s1").openPopup());
+      const step = degreesPerPixel(17);
+      const moved = FIXTURE.map((row) =>
+        row.riderId === "s1" ? { ...row, lat: row.lat! + 3 * step.lat } : row,
+      );
+      rerender(<RiderMap {...props(moved)} />);
+      rerender(<RiderMap {...props(moved, { views: { ...viewsFor(moved) } })} />);
+      expect(riderMarker("s1").popupOpen).toBe(true);
+      expect(map.autoPans).toBe(0);
+    }
+  });
+
+  it("a popup shown on a group closes when its rider leaves, and follows them while they stay", async () => {
+    const { map, rerender } = await mount(FIXTURE);
+    rerender(<RiderMap {...props(FIXTURE, { focusRiderId: "m2" })} />);
+    expect(L.openPopup()!.element).toHaveTextContent("Rider m2");
+    // Still there, a refresh keeps it open and current without panning.
+    rerender(<RiderMap {...props([...FIXTURE], { focusRiderId: "m2" })} />);
+    expect(L.openPopup()!.element).toHaveTextContent("Rider m2");
+    expect(map.autoPans).toBe(0);
+    const without = FIXTURE.filter((row) => row.riderId !== "m2");
+    rerender(<RiderMap {...props(without, { focusRiderId: "m2" })} />);
+    expect(L.openPopup()).toBeNull();
+  });
+
+  it("the map is a named region that takes focus when nothing else can", async () => {
+    const { getByRole } = await mount(FIXTURE);
+    const region = getByRole("region", {
+      name: /Map of riders currently sharing location/,
+    });
+    expect(region).toBe(L.maps[0]!.container);
+    expect(region.tabIndex).toBeLessThanOrEqual(0);
+  });
+
+  it("keeps keyboard focus on the map when a focused group splits", async () => {
+    const { map } = await mount(FIXTURE);
+    look(map, { lat: 7.08, lng: 125.61 }, 14);
+    const pair = groupWith(2)!;
+    act(() => pair.element!.focus());
+    act(() => {
+      fireEvent.keyDown(pair.element!, { key: "Enter" });
+    });
+    expect(map.zoom).toBeGreaterThan(14);
+    expect(pair.map).toBeNull();
+    expect(document.activeElement).toBe(riderMarker("s1").element);
+  });
+
+  it("keeps keyboard focus on the map when a focused fanned rider leaves", async () => {
+    const { map, rerender } = await mount(FIXTURE);
+    look(map, { lat: 7.08, lng: 125.61 }, 14);
+    act(() => groupWith(3)!.click());
+    expect(document.activeElement).toBe(riderMarker("m1").element);
+    const without = FIXTURE.filter((row) => row.riderId !== "m1");
+    rerender(<RiderMap {...props(without)} />);
+    expect(fanned()).toEqual([]);
+    expect(document.activeElement).toBe(groupWith(2)!.element);
+    expect(map.zoom).toBe(18);
+  });
+
+  it("keeps keyboard focus on the map when a listed rider leaves, and when a row is chosen", async () => {
+    const crowd = Array.from({ length: 20 }, (_, index) => rider(`c${index}`, UM_BOLTON));
+    const { map, rerender } = await mount([...crowd, ...LONE]);
+    look(map, UM_BOLTON, 14);
+    act(() => groupWith(20)!.click());
+    expect(document.activeElement?.textContent).toContain("Rider c0");
+    const fewer = [...crowd.filter((row) => row.riderId !== "c5"), ...LONE];
+    rerender(<RiderMap {...props(fewer)} />);
+    expect(L.openPopup()).toBeNull();
+    expect(document.activeElement).toBe(groupWith(19)!.element);
+    // A row chosen: the rider's popup opens on the group, and focus stays on the group pin.
+    act(() => groupWith(19)!.click());
+    const row = L.openPopup()!.element!.querySelectorAll(
+      "button",
+    )[2] as HTMLButtonElement;
+    act(() => row.focus());
+    act(() => row.click());
+    expect(L.openPopup()!.element).toHaveTextContent("Rider c2");
+    expect(document.activeElement).toBe(groupWith(19)!.element);
+    expect(map.zoom).toBe(18);
+  });
+
+  it("keeps keyboard focus on the map when the list is closed with its own close button", async () => {
+    const crowd = Array.from({ length: 20 }, (_, index) => rider(`c${index}`, UM_BOLTON));
+    const { map } = await mount([...crowd, ...LONE]);
+    look(map, UM_BOLTON, 14);
+    act(() => groupWith(20)!.click());
+    // Leaflet's close button: the popup goes, and the focused row with it.
+    await act(async () => {
+      L.openPopup()!.remove();
+      await Promise.resolve();
+    });
+    expect(document.activeElement).toBe(groupWith(20)!.element);
+  });
+
+  it("shows the exact count, past 99", async () => {
+    const crowd = Array.from({ length: 100 }, (_, index) =>
+      rider(`k${index}`, UM_BOLTON),
+    );
+    const { map } = await mount([...crowd, ...LONE]);
+    look(map, UM_BOLTON, 14);
+    const group = groupWith(100)!;
+    expect(group.icon.html).toContain("gg-rider-group--3");
+    expect(group.icon.html).not.toContain("99+");
+  });
+
+  it("a focused group's ring is inside its footprint, so a rider just clear of it is not covered", async () => {
+    const step = degreesPerPixel(18);
+    const pair = [rider("p1", UM_MATINA), rider("p2", UM_MATINA)];
+    const left = (px: number) =>
+      rider("z", { lat: UM_MATINA.lat, lng: UM_MATINA.lng - px * step.lng });
+    const { map, rerender } = await mount([...pair, left(48), ...LONE], {
+      focusRiderId: "p1",
+    });
+    look(map, UM_MATINA, 18);
+    rerender(
+      <RiderMap {...props([...pair, left(42.5), ...LONE], { focusRiderId: "p1" })} />,
+    );
+    const group = groupWith(2)!;
+    expect(group.icon.html).toContain("gg-rider-group--focused");
+    expect(group.icon.iconSize).toEqual([40, 40]);
+    const drawn = L.onMap().filter((marker) => !marker.icon.html.includes("gg-trip-pin"));
+    for (const a of drawn)
+      for (const b of drawn) {
+        if (a === b) continue;
+        const [p, q] = [a.drawnCentre(), b.drawnCentre()];
+        const reach = (a.icon.iconSize[0] + b.icon.iconSize[0]) / 2;
+        expect(Math.abs(p.x - q.x) >= reach || Math.abs(p.y - q.y) >= reach).toBe(true);
+      }
+  });
+});

@@ -11,7 +11,6 @@ import {
   groupTap,
   partitionHolds,
   pinGroupsByZoom,
-  pinGroupsFor,
   pinSize,
   projectPoint,
   targetSize,
@@ -119,18 +118,25 @@ describe("pin groups", () => {
     });
   });
 
-  it("does not regroup when a screen hands over the same positions again", () => {
-    const first = pinGroupsFor(MAP_FIXTURE);
-    expect(pinGroupsFor(MAP_FIXTURE.map((row) => ({ ...row, stale: !row.stale })))).toBe(
-      first,
+  // Review of gridgo-web#410, finding 1: a group drawn at its riders' midpoint
+  // covered a drop-off neither rider's own pin covered.
+  it("stands a group on its lowest-id rider, so it covers only what that rider's pin covers", () => {
+    const stop = UM_MATINA;
+    const step = degreesPerPixel(18);
+    const pins = [
+      pin("b", { lat: stop.lat + 21 * step.lat, lng: stop.lng - 21 * step.lng }),
+      pin("a", { lat: stop.lat - 21 * step.lat, lng: stop.lng + 21 * step.lng }),
+    ];
+    const [group] = groupsAtZoom(pinGroupsByZoom(pins), 18);
+    expect(group!.members).toEqual([0, 1]);
+    expect(pins[group!.anchor]!.id).toBe("a");
+    expect([group!.lat, group!.lng]).toEqual([pins[1]!.lat, pins[1]!.lng]);
+    // The drop-off (18px, a 9px radius) stays clear of the group pin's 20px disc.
+    const drawn = projectPoint(group!.lat, group!.lng, 18);
+    const centre = projectPoint(stop.lat, stop.lng, 18);
+    expect(Math.hypot(drawn.x - centre.x, drawn.y - centre.y)).toBeGreaterThan(
+      GROUP_SIZE.width / 2 + 9,
     );
-    expect(
-      pinGroupsFor(
-        MAP_FIXTURE.map((row) =>
-          row.id === "lone_east" ? { ...row, lat: row.lat + 0.001 } : row,
-        ),
-      ),
-    ).not.toBe(first);
   });
 
   // Dashboard rule (and the rider app's, gridgo-rider#257): the focused rider is

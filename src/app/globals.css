@@ -728,9 +728,11 @@ textarea:focus-visible,
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 38px;
-  height: 38px;
-  margin: 5px 5px 0 1px;
+  /* The front disc and the disc behind it share the 40px a rider pin takes, so a
+     group covers exactly what the rider it stands on covers. */
+  width: 34px;
+  height: 34px;
+  margin: 6px 6px 0 0;
   border-radius: var(--radius-pill);
   background: var(--color-text-primary);
   color: var(--color-surface);
@@ -741,12 +743,20 @@ textarea:focus-visible,
   line-height: 1;
 }
 
+.gg-rider-group--3 {
+  font-size: 12px;
+}
+
+.gg-rider-group--4 {
+  font-size: 10px;
+}
+
 .gg-rider-group::before {
   content: "";
   position: absolute;
   inset: -3px;
   z-index: -1;
-  transform: translate(4px, -4px);
+  transform: translate(6px, -6px);
   border-radius: var(--radius-pill);
   background: var(--color-text-primary);
   border: 3px solid var(--color-surface);
@@ -766,10 +776,12 @@ textarea:focus-visible,
   border-style: dashed;
 }
 
-/* Holds the rider chosen with "Show on map": an ink ring outside the pin. */
+/* Holds the rider chosen with "Show on map": an ink ring drawn inside the disc,
+   so the ring never reaches past the group's footprint. */
 .gg-rider-group--focused {
+  border: 3px solid var(--color-text-primary);
   box-shadow:
-    0 0 0 3px var(--color-text-primary),
+    inset 0 0 0 2px var(--color-surface),
     0 1px 6px var(--color-scrim);
 }
 
