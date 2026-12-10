@@ -6,7 +6,9 @@
  * higher price; the client agrees, disagrees or lets the clock run out. A
  * shop can also lower the price, which applies at once with no client answer
  * (gridgo-api#570): each lower price is its own `result: "lowered"` row,
- * `source: "shop_lowered"`, whose listed price is the one it replaced. This
+ * `source: "shop_lowered"`, whose listed price is the one it replaced. An Ask
+ * price request (gridgo-api#530) has no listed price (`null`): the shop had
+ * none and set one for this job, or said Not now (`result: "declined"`). This
  * page only reads the outcome: `GET /ops/express/price-changes`, newest
  * first, in pages (`limit` ≤ 100, `nextOffset`). The API has no search or
  * filter, so the page reads every page (up to `PRICE_CHANGES_MAX_ROWS`) and
@@ -16,7 +18,7 @@
 
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 
-export type PriceChangeResult = "agreed" | "disagreed" | "timed_out" | "lowered";
+export type PriceChangeResult = "agreed" | "disagreed" | "timed_out" | "lowered" | "declined";
 
 export type PriceChangeReason =
   | "heavy_ink_or_photos"
@@ -40,7 +42,8 @@ export type ExpressPriceChange = {
   shopName: string;
   source: string;
   product: ExpressProduct | null;
-  listedPrintingMinor: number;
+  /** Null on an Ask price request: the shop had no price listed. */
+  listedPrintingMinor: number | null;
   /** Null when the clock ran out before the shop sent a price. */
   newPrintingMinor: number | null;
   reason: string | null;
@@ -66,9 +69,11 @@ const RESULTS: Record<PriceChangeResult, { label: string; tone: StatusTone; icon
   timed_out: { label: "Timed out", tone: "neutral", icon: "clock" },
   // Applied at once: the client was not asked.
   lowered: { label: "Shop lowered", tone: "info", icon: "trending-down" },
+  // Ask price only: the shop chose Not now instead of setting a price.
+  declined: { label: "Shop declined", tone: "neutral", icon: "ban" },
 };
 
-export const RESULT_ORDER: PriceChangeResult[] = ["agreed", "disagreed", "timed_out", "lowered"];
+export const RESULT_ORDER: PriceChangeResult[] = ["agreed", "disagreed", "timed_out", "lowered", "declined"];
 
 export function resultChip(result: PriceChangeResult) {
   return RESULTS[result];
@@ -89,10 +94,16 @@ export function reasonLabel(reason: string | null): string | null {
 
 /**
  * How far the shop's price moved from the listed one (negative when it was
- * lowered), or null when none was sent.
+ * lowered), or null when none was sent or nothing was listed (Ask price).
  */
 export function increaseMinor(row: ExpressPriceChange): number | null {
-  return row.newPrintingMinor == null ? null : row.newPrintingMinor - row.listedPrintingMinor;
+  if (row.newPrintingMinor == null || row.listedPrintingMinor == null) return null;
+  return row.newPrintingMinor - row.listedPrintingMinor;
+}
+
+/** An Ask price request: the shop had no listed price for the product. */
+export function isAskPrice(row: ExpressPriceChange): boolean {
+  return row.listedPrintingMinor == null;
 }
 
 /**
@@ -124,7 +135,13 @@ function sentence(text: string): string {
 }
 
 function isResult(value: unknown): value is PriceChangeResult {
-  return value === "agreed" || value === "disagreed" || value === "timed_out" || value === "lowered";
+  return (
+    value === "agreed" ||
+    value === "disagreed" ||
+    value === "timed_out" ||
+    value === "lowered" ||
+    value === "declined"
+  );
 }
 
 function str(value: unknown): string | null {
@@ -156,7 +173,9 @@ export function readPriceChange(value: unknown): ExpressPriceChange | null {
   const at = str(raw.at);
   const orderId = str(raw.orderId);
   const listed = int(raw.listedPrintingMinor);
-  if (!at || !orderId || listed == null || !isResult(raw.result)) return null;
+  // Only an Ask price request may arrive without a listed price.
+  if (!at || !orderId || !isResult(raw.result)) return null;
+  if (listed == null && (raw.listedPrintingMinor !== null || raw.source !== "ask_price")) return null;
   const chat = raw.chat && typeof raw.chat === "object" ? (raw.chat as Record<string, unknown>) : null;
   return {
     at,
