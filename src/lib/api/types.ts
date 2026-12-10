@@ -2413,6 +2413,14 @@ export type ShopMapVisibilityRow = {
   supplierId: string;
   shopName: string | null;
   mapVisibility: ShopMapVisibility;
+  /**
+   * Ask price (gridgo-api#530): no live Express price for the API's default
+   * product (Documents). Absent on an API before it. Read through
+   * `readShopExpressPricing`.
+   */
+  noPricesYet?: boolean;
+  /** The same flag for every Express product. */
+  expressPricing?: { product: { type?: string; code: string; unit?: string }; noPricesYet: boolean }[];
 };
 
 export type ShopHours = {

@@ -1,6 +1,7 @@
 "use client";
 import {
   Award,
+  FileDiff,
   LayoutGrid,
   ListTodo,
   Sun,
@@ -275,6 +276,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   "product-setup": LayoutTemplate,
   "colour-price-checks": SwatchBook,
   "price-changes": Tags,
+  "file-replacements": FileDiff,
   "featured-prints": GalleryHorizontal,
   vouchers: TicketPercent,
   promotions: Gift,

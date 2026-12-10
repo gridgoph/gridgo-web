@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   chatHref,
   increaseMinor,
+  isAskPrice,
   mergePriceChanges,
   productLine,
   readAllPriceChanges,
@@ -30,7 +31,7 @@ const base = {
 describe("express price changes", () => {
   it("reads the API page and drops rows without a known result", () => {
     const page = readPriceChangesPage({
-      priceChanges: [base, { ...base, orderId: "x", result: "declined" }, null],
+      priceChanges: [base, { ...base, orderId: "x", result: "cancelled" }, null],
       nextOffset: 50,
     });
     expect(page.priceChanges).toHaveLength(1);
@@ -38,10 +39,45 @@ describe("express price changes", () => {
     expect(readPriceChangesPage({}).priceChanges).toEqual([]);
   });
 
-  it("names the three results with an icon and a label, never colour alone", () => {
+  it("names each result with an icon and a label, never colour alone", () => {
     expect(resultChip("agreed")).toMatchObject({ label: "Agreed", icon: "circle-check" });
     expect(resultChip("disagreed")).toMatchObject({ label: "Disagreed", icon: "circle-x" });
     expect(resultChip("timed_out")).toMatchObject({ label: "Timed out", icon: "clock" });
+    expect(resultChip("lowered")).toMatchObject({ label: "Shop lowered", icon: "trending-down" });
+  });
+
+  it("keeps a shop's lower price (gridgo-api#570), with the price it replaced as listed", () => {
+    const lowered = {
+      ...base,
+      source: "shop_lowered",
+      listedPrintingMinor: 3600,
+      newPrintingMinor: 2400,
+      reason: null,
+      note: "Sorry, I priced it too high",
+      result: "lowered",
+    };
+    const [row] = readPriceChangesPage({ priceChanges: [lowered] }).priceChanges;
+    expect(row).toMatchObject({ result: "lowered", source: "shop_lowered", listedPrintingMinor: 3600, newPrintingMinor: 2400 });
+    expect(increaseMinor(row)).toBe(-1200);
+  });
+
+  it("keeps an Ask price row with no listed price (gridgo-api#530), and only that one", () => {
+    const ask = { ...base, source: "ask_price", listedPrintingMinor: null, newPrintingMinor: 2400, reason: null };
+    const page = readPriceChangesPage({
+      priceChanges: [
+        ask,
+        { ...ask, orderId: "not-now", result: "declined", newPrintingMinor: null },
+        // A row that is not Ask price must still carry its listed price.
+        { ...base, orderId: "broken", listedPrintingMinor: null },
+        { ...ask, orderId: "missing", listedPrintingMinor: undefined },
+      ],
+    });
+    expect(page.priceChanges.map((row) => row.orderId)).toEqual(["order-1", "not-now"]);
+    const [agreed, declined] = page.priceChanges;
+    expect(isAskPrice(agreed)).toBe(true);
+    expect(increaseMinor(agreed)).toBeNull();
+    expect(declined.result).toBe("declined");
+    expect(resultChip("declined")).toMatchObject({ label: "Shop declined", icon: "ban" });
   });
 
   it("says the shop's reason in its sheet's words", () => {

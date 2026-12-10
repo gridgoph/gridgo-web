@@ -3286,6 +3286,19 @@ export async function listExpressPriceChanges(options: {
   return request<unknown>(options.includeReviewData ? withReviewData(path) : path);
 }
 
+/**
+ * The Express "File replaced" log (gridgo-api#532), newest first, for
+ * Operations and Super Admin. Read through `readFileReplacementsPage`.
+ */
+export async function listExpressFileReplacements(options: {
+  limit: number;
+  offset: number;
+  includeReviewData?: boolean;
+}): Promise<unknown> {
+  const path = `/ops/express/file-replacements?limit=${options.limit}&offset=${options.offset}`;
+  return request<unknown>(options.includeReviewData ? withReviewData(path) : path);
+}
+
 export async function getStaffCatalogItem(itemId: string): Promise<unknown> {
   return request<unknown>(`/ops/catalog-items/${encodeURIComponent(itemId)}`);
 }
