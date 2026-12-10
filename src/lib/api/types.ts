@@ -3857,13 +3857,23 @@ export type SupplierPerformance = {
   events: PerformanceEvent[];
 };
 
-// ---- Audit ----
-
 /**
- * One permanent audit entry (`gridgo-api/docs/AUDIT_API.md`). The name, role,
- * app and device are snapshots taken when the action happened; old rows and
- * an older API leave them null or absent, and the portal never fills them in.
+ * Operations review metadata on an Express initial-payment receipt
+ * (`gridgo-api/docs/EXPRESS_API.md`, `expressOrder.payment.review`).
  */
+export type ExpressPaymentReview = {
+  requestedAt?: string | null;
+  dueAt?: string | null;
+  overdueAt?: string | null;
+  confirmedAt?: string | null;
+  /** Known server reasons: `lowered_price_unconfirmed`, `amount_mismatch`. */
+  reason?: string | null;
+  /** Amount the client's app reported showing/paying, in minor units; null when not sent. */
+  expectedAmountMinor?: number | null;
+  /** Order's current payable total when the receipt entered review, in minor units. */
+  payableAmountMinor?: number | null;
+};
+
 /**
  * The few `expressOrder` facts the dashboard branches on; every other field is
  * read defensively through `src/lib/express-shop.ts`. Payment facts are sent to
@@ -3879,10 +3889,19 @@ export type ExpressOrderFacts = {
   payment?: {
     /** Set once a receipt let the shop start printing before Operations checked it. */
     release?: Record<string, unknown> | null;
+    /** Set while (or after) Operations checks an Express initial-payment receipt by hand. */
+    review?: ExpressPaymentReview | null;
   } | null;
   [field: string]: unknown;
 };
 
+// ---- Audit ----
+
+/**
+ * One permanent audit entry (`gridgo-api/docs/AUDIT_API.md`). The name, role,
+ * app and device are snapshots taken when the action happened; old rows and
+ * an older API leave them null or absent, and the portal never fills them in.
+ */
 export type AuditEntry = {
   id: string;
   at: string;
