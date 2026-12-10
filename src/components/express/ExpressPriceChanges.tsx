@@ -5,7 +5,8 @@
  * Operations and Super Admin. Every Express price discussion that ended:
  * when, which order and shop, the listed and new printing price, the shop's
  * reason and note, and whether the client agreed, disagreed or let the time
- * run out, with the order's chat one tap away. Read-only: GRIDGO observes
+ * run out, or the shop lowered the price (applied at once, gridgo-api#570),
+ * with the order's chat one tap away. Read-only: GRIDGO observes
  * and sets no limits, warnings or pauses. Rules live in
  * `src/lib/express-price-changes.ts`.
  */
@@ -229,7 +230,8 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-body text-text-secondary m-0 max-w-prose">
           When a shop asks a higher price on an Express job, the client agrees or not
-          in chat. Each result lands here.
+          in chat. A lower price applies at once, without asking the client. Each
+          change lands here.
         </p>
         {switchControl}
       </div>
@@ -255,7 +257,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         empty={
           <EmptyState
             title="No price changes yet"
-            body="When a shop discusses an Express price and the client agrees, disagrees or runs out of time, it shows here."
+            body="When a shop discusses an Express price and the client agrees, disagrees or runs out of time, or the shop lowers the price, it shows here."
           />
         }
       />
@@ -305,7 +307,9 @@ function NewPrice({ row }: { row: ExpressPriceChange }) {
       <span className="text-body text-text-primary tabular-nums" style={medium}>
         {formatPhp(row.newPrintingMinor)}
       </span>
-      <span className="text-caption text-text-muted tabular-nums">+{formatPhp(increase)}</span>
+      <span className="text-caption text-text-muted tabular-nums">
+        {increase < 0 ? `−${formatPhp(-increase)}` : `+${formatPhp(increase)}`}
+      </span>
     </span>
   );
 }

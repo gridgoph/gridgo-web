@@ -38,10 +38,26 @@ describe("express price changes", () => {
     expect(readPriceChangesPage({}).priceChanges).toEqual([]);
   });
 
-  it("names the three results with an icon and a label, never colour alone", () => {
+  it("names each result with an icon and a label, never colour alone", () => {
     expect(resultChip("agreed")).toMatchObject({ label: "Agreed", icon: "circle-check" });
     expect(resultChip("disagreed")).toMatchObject({ label: "Disagreed", icon: "circle-x" });
     expect(resultChip("timed_out")).toMatchObject({ label: "Timed out", icon: "clock" });
+    expect(resultChip("lowered")).toMatchObject({ label: "Shop lowered", icon: "trending-down" });
+  });
+
+  it("keeps a shop's lower price (gridgo-api#570), with the price it replaced as listed", () => {
+    const lowered = {
+      ...base,
+      source: "shop_lowered",
+      listedPrintingMinor: 3600,
+      newPrintingMinor: 2400,
+      reason: null,
+      note: "Sorry, I priced it too high",
+      result: "lowered",
+    };
+    const [row] = readPriceChangesPage({ priceChanges: [lowered] }).priceChanges;
+    expect(row).toMatchObject({ result: "lowered", source: "shop_lowered", listedPrintingMinor: 3600, newPrintingMinor: 2400 });
+    expect(increaseMinor(row)).toBe(-1200);
   });
 
   it("says the shop's reason in its sheet's words", () => {
