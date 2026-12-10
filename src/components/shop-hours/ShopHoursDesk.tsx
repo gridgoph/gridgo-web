@@ -5,7 +5,9 @@
  * `GET /ops/shops/hours`): open now or not, the weekly hours, today's
  * extension and the closures ahead. Temporarily closed shops come first,
  * because they take no new jobs. One implementation for Operations and
- * Super Admin; links stay in the tree.
+ * Super Admin; links stay in the tree. A shop with no Express prices yet is
+ * tagged "No prices yet" and can be filtered on (gridgo-api#530), from the
+ * same map-visibility read; observe only.
  */
 
 import Link from "next/link";
@@ -53,6 +55,14 @@ import {
   visibilitySummary,
   type VisibilityLevel,
 } from "@/lib/shop-map-visibility";
+import {
+  NO_PRICES_YET,
+  PRICING_FILTER,
+  pricingSortValue,
+  readShopExpressPricing,
+  unpricedLine,
+  type ShopExpressPricing,
+} from "@/lib/shop-express-pricing";
 
 const LEVEL_CHIP: Record<VisibilityLevel, { tone: "success" | "warning" | "error"; icon: "circle-check" | "triangle-alert" | "ban" }> = {
   0: { tone: "success", icon: "circle-check" },
@@ -65,6 +75,9 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
   // Who sees each shop on the map (gridgo-web#381). Null until read, or when
   // this API has no visibility routes: the column then stays out.
   const [visibility, setVisibility] = useState<Map<string, ShopMapVisibility> | null>(null);
+  // "No prices yet" from the same read. Null when this API does not send it:
+  // the column and its filter then stay out.
+  const [pricing, setPricing] = useState<Map<string, ShopExpressPricing> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -83,6 +96,12 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
         setVisibility(
           map ? new Map(map.map((shop) => [shop.supplierId, shop.mapVisibility])) : null,
         );
+        const priced = new Map<string, ShopExpressPricing>();
+        for (const shop of map ?? []) {
+          const read = readShopExpressPricing(shop);
+          if (read) priced.set(shop.supplierId, read);
+        }
+        setPricing(priced.size ? priced : null);
         setError(null);
         setMissing(false);
       } catch (err) {
@@ -114,6 +133,11 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
     for (const row of sorted) tally[shopStatus(row.hours, now, "staff").state] += 1;
     return tally;
   }, [sorted, now]);
+
+  const unpricedCount = useMemo(
+    () => (pricing ? sorted.filter((row) => pricing.get(row.supplierId)?.noPricesYet).length : null),
+    [sorted, pricing],
+  );
 
   const columns = useMemo<DataTableColumn<ShopHoursRow>[]>(
     () => [
@@ -213,8 +237,22 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
             } satisfies DataTableColumn<ShopHoursRow>,
           ]
         : []),
+      ...(pricing
+        ? [
+            {
+              id: "prices",
+              header: "Express prices",
+              sortValue: (row: ShopHoursRow) => pricingSortValue(pricing.get(row.supplierId)),
+              filterValue: (row: ShopHoursRow) => {
+                const shop = pricing.get(row.supplierId);
+                return shop?.noPricesYet ? NO_PRICES_YET.label : "";
+              },
+              cell: (row: ShopHoursRow) => <PricingCell pricing={pricing.get(row.supplierId)} />,
+            } satisfies DataTableColumn<ShopHoursRow>,
+          ]
+        : []),
     ],
-    [tree, now, today.weekday, today.dayKey, visibility],
+    [tree, now, today.weekday, today.dayKey, visibility, pricing],
   );
 
   if (missing) {
@@ -266,7 +304,7 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
 
       {rows ? (
         <p className="text-caption text-text-muted m-0" data-testid="shop-hours-summary">
-          {summaryLine(rows.length, counts)}
+          {summaryLine(rows.length, counts, unpricedCount)}
         </p>
       ) : null}
 
@@ -302,6 +340,15 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
                 },
               ]
             : []),
+          ...(pricing
+            ? [
+                {
+                  columnId: "prices",
+                  title: "Express prices",
+                  options: PRICING_FILTER.map((option) => ({ ...option })),
+                },
+              ]
+            : []),
         ]}
         empty={
           <EmptyState
@@ -317,6 +364,32 @@ export function ShopHoursDesk({ tree }: { tree: ShopHoursTree }) {
           />
         )}
       />
+    </div>
+  );
+}
+
+/** "No prices yet" as a tag, with the products still unpriced beneath. */
+function PricingCell({ pricing }: { pricing: ShopExpressPricing | undefined }) {
+  if (!pricing) return <span className="text-body text-text-muted">—</span>;
+  const line = unpricedLine(pricing);
+  if (pricing.noPricesYet) {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <StatusChip tone={NO_PRICES_YET.tone} icon={NO_PRICES_YET.icon} label={NO_PRICES_YET.label} />
+        {line ? (
+          // Wraps within its own width, so the row never scrolls sideways.
+          <span className="text-caption text-text-muted block whitespace-normal md:max-w-40">{line}</span>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col">
+      <span className="text-body text-text-secondary">Has prices</span>
+      {line ? (
+          // Wraps within its own width, so the row never scrolls sideways.
+          <span className="text-caption text-text-muted block whitespace-normal md:max-w-40">{line}</span>
+        ) : null}
     </div>
   );
 }
@@ -353,13 +426,18 @@ function rowDetail(row: ShopHoursRow, now: number): string {
   return shopStatus(row.hours, now, "staff").detail;
 }
 
-function summaryLine(total: number, counts: Record<ShopStatusState, number>): string {
+function summaryLine(
+  total: number,
+  counts: Record<ShopStatusState, number>,
+  unpriced: number | null = null,
+): string {
   if (total === 0) return "No shops yet.";
   const parts = [
     `${counts.open} open now`,
     `${counts.closed} closed`,
     counts.temporarily_closed ? `${counts.temporarily_closed} temporarily closed` : null,
     counts.unreadable ? `${counts.unreadable} with hours to set` : null,
+    unpriced ? `${unpriced} with no prices yet` : null,
   ].filter(Boolean);
   return `${total} ${total === 1 ? "shop" : "shops"}: ${parts.join(", ")}.`;
 }

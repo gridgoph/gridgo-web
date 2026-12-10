@@ -3,6 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ShopHours, WeeklyWindow } from "@/lib/api/types";
@@ -101,6 +102,82 @@ describe("Shop hours desk", () => {
     expect(within(table).getAllByText("Mon–Sat, 8:00 AM to 6:00 PM").length).toBe(3);
     expect(within(table).getByText("Extended from 6:00 PM, past GRIDGO's hours")).toBeInTheDocument();
     expect(within(table).getByText(/^Thu, .*24.* to Sat, .*26/)).toBeInTheDocument();
+  });
+
+  it("tags and filters shops with no Express prices yet (gridgo-api#530)", async () => {
+    const shown = { clients: true, shops: true, riders: true, version: 1 };
+    const documents = { type: "documents", code: "documents", unit: "page" };
+    const plans = { type: "plans", code: "plans", unit: "sheet" };
+    api.listShopHours.mockResolvedValue(ROWS);
+    api.listShopMapVisibility.mockResolvedValue([
+      {
+        supplierId: "sup_a",
+        shopName: "Shop A",
+        mapVisibility: shown,
+        noPricesYet: true,
+        expressPricing: [
+          { product: documents, noPricesYet: true },
+          { product: plans, noPricesYet: true },
+        ],
+      },
+      {
+        supplierId: "sup_b",
+        shopName: "Shop B",
+        mapVisibility: shown,
+        noPricesYet: false,
+        expressPricing: [
+          { product: documents, noPricesYet: false },
+          { product: plans, noPricesYet: true },
+        ],
+      },
+      {
+        supplierId: "sup_c",
+        shopName: "Shop C",
+        mapVisibility: shown,
+        noPricesYet: false,
+        expressPricing: [
+          { product: documents, noPricesYet: false },
+          { product: plans, noPricesYet: false },
+        ],
+      },
+    ] as never);
+    const user = userEvent.setup();
+    render(<ShopHoursDesk tree="ops" />);
+    expect(await screen.findByTestId("shop-hours-summary")).toHaveTextContent(
+      "3 shops: 2 open now, 0 closed, 1 temporarily closed, 1 with no prices yet.",
+    );
+    const table = screen.getByRole("table", { name: "Shop hours" });
+    const rowOf = (name: string) => within(table).getByRole("link", { name }).closest("tr") as HTMLElement;
+    expect(within(rowOf("Shop A")).getByText("No prices yet")).toBeInTheDocument();
+    expect(rowOf("Shop A")).toHaveTextContent("No price yet: Documents, Plans");
+    expect(rowOf("Shop B")).toHaveTextContent("Has prices");
+    expect(rowOf("Shop B")).toHaveTextContent("No price yet: Plans");
+    expect(rowOf("Shop C")).toHaveTextContent("Has prices");
+    expect(rowOf("Shop C")).not.toHaveTextContent("No price yet");
+
+    await user.click(screen.getByRole("button", { name: /^Express prices( \d+)?$/ }));
+    await user.click(await screen.findByRole("button", { name: /^No prices yet\s*1$/ }));
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(
+        within(table)
+          .getAllByRole("link", { name: /^Shop [ABC]$/ })
+          .map((link) => link.textContent),
+      ).toEqual(["Shop A"]),
+    );
+  });
+
+  it("leaves the prices column out when the API does not send it", async () => {
+    api.listShopHours.mockResolvedValue(ROWS);
+    api.listShopMapVisibility.mockResolvedValue([
+      { supplierId: "sup_a", shopName: "Shop A", mapVisibility: { clients: true, shops: true, riders: true, version: 1 } },
+    ]);
+    render(<ShopHoursDesk tree="ops" />);
+    expect(await screen.findByTestId("shop-hours-summary")).toHaveTextContent(
+      "3 shops: 2 open now, 0 closed, 1 temporarily closed.",
+    );
+    expect(screen.queryByText("Express prices")).not.toBeInTheDocument();
+    expect(screen.queryByText("No prices yet")).not.toBeInTheDocument();
   });
 
   it("says when the API has no shop hours yet", async () => {
