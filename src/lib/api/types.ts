@@ -3857,13 +3857,6 @@ export type SupplierPerformance = {
   events: PerformanceEvent[];
 };
 
-// ---- Audit ----
-
-/**
- * One permanent audit entry (`gridgo-api/docs/AUDIT_API.md`). The name, role,
- * app and device are snapshots taken when the action happened; old rows and
- * an older API leave them null or absent, and the portal never fills them in.
- */
 /**
  * Operations review metadata on an Express initial-payment receipt
  * (`gridgo-api/docs/EXPRESS_API.md`, `expressOrder.payment.review`).
@@ -3902,6 +3895,13 @@ export type ExpressOrderFacts = {
   [field: string]: unknown;
 };
 
+// ---- Audit ----
+
+/**
+ * One permanent audit entry (`gridgo-api/docs/AUDIT_API.md`). The name, role,
+ * app and device are snapshots taken when the action happened; old rows and
+ * an older API leave them null or absent, and the portal never fills them in.
+ */
 export type AuditEntry = {
   id: string;
   at: string;

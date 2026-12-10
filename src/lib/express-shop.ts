@@ -71,7 +71,8 @@ const EXPRESS_PAYMENT_REVIEW_COPY: Record<
     payableLabel: "New total",
   },
   amount_mismatch: {
-    message: "Amount sent differs from the total.",
+    message:
+      "The amount the client's app showed differs from the total. Check the transfer.",
     payableLabel: "Expected total",
   },
 };

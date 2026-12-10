@@ -255,7 +255,8 @@ describe("expressPaymentReview", () => {
       }),
     ).toEqual({
       reason: "amount_mismatch",
-      message: "Amount sent differs from the total.",
+      message:
+        "The amount the client's app showed differs from the total. Check the transfer.",
       payableLabel: "Expected total",
       payableAmountMinor: 8000,
       expectedAmountMinor: 10000,

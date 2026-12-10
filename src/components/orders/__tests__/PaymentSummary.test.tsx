@@ -163,7 +163,9 @@ describe("PaymentSummary", () => {
       />,
     );
     expect(html).toContain("express-payment-review-reason");
-    expect(html).toContain("Amount sent differs from the total.");
+    expect(html).toContain(
+      "The amount the client&#x27;s app showed differs from the total. Check the transfer.",
+    );
     expect(html).toContain("Expected total");
     expect(html).toContain("₱80.00");
     expect(html).toContain("Client’s app reported");

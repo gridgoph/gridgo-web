@@ -160,7 +160,9 @@ describe("Express initial-payment review reason on Operations surfaces", () => {
       await screen.findByRole("button", { name: "Confirm this payment" }),
     ).toBeEnabled();
     const note = screen.getByTestId("express-payment-review-reason");
-    expect(note).toHaveTextContent("Amount sent differs from the total.");
+    expect(note).toHaveTextContent(
+      "The amount the client's app showed differs from the total. Check the transfer.",
+    );
     expect(
       within(note).getByText("Expected total", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("₱80.00");
@@ -220,7 +222,9 @@ describe("Express initial-payment review reason on Operations surfaces", () => {
       await screen.findByRole("button", { name: "Confirm this payment" }),
     ).toBeEnabled();
     const note = screen.getByTestId("express-payment-review-reason");
-    expect(note).toHaveTextContent("Amount sent differs from the total.");
+    expect(note).toHaveTextContent(
+      "The amount the client's app showed differs from the total. Check the transfer.",
+    );
     expect(
       within(note).getByText("Expected total", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("₱80.00");
