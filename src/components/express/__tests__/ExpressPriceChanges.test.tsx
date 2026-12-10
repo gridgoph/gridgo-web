@@ -175,6 +175,48 @@ describe("Express price changes", () => {
     expect(rows[1]).not.toHaveTextContent("+₱");
   });
 
+  it("shows an Ask price request with no listed price, and a shop's Not now (gridgo-api#530)", async () => {
+    mocks.listExpressPriceChanges.mockResolvedValue({
+      priceChanges: [
+        row({
+          orderId: "order-6",
+          orderNumber: "GG-1006",
+          source: "ask_price",
+          listedPrintingMinor: null,
+          newPrintingMinor: 2400,
+          reason: null,
+          note: null,
+          result: "agreed",
+        }),
+        row({
+          at: "2026-12-03T01:00:00.000Z",
+          orderId: "order-7",
+          orderNumber: "GG-1007",
+          source: "ask_price",
+          listedPrintingMinor: null,
+          newPrintingMinor: null,
+          reason: null,
+          note: null,
+          result: "declined",
+        }),
+      ],
+      nextOffset: null,
+    });
+    render(<ExpressPriceChanges tree="ops" />);
+
+    await screen.findAllByRole("link", { name: "GG-1006" });
+    const asked = rowFor("GG-1006");
+    expect(asked).toHaveTextContent("None listed");
+    expect(asked).toHaveTextContent("Ask price");
+    expect(asked).toHaveTextContent("₱24.00");
+    expect(asked).not.toHaveTextContent("+₱");
+    expect(asked).toHaveTextContent("Agreed");
+
+    const notNow = rowFor("GG-1007");
+    expect(notNow).toHaveTextContent("Shop declined");
+    expect(notNow).toHaveTextContent("No price sent");
+  });
+
   it("links each row to the order's chat and order in the reader's own tree", async () => {
     mocks.listExpressPriceChanges.mockResolvedValue(threeResults);
     render(<ExpressPriceChanges tree="admin" />);
