@@ -20,6 +20,8 @@ const str = (value: unknown): string | null =>
   typeof value === "string" && value ? value : null;
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+const minorAmount = (value: unknown): number | null =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 type ExpressFields = Partial<
   Pick<Order, "orderType" | "expressOrder" | "fulfillmentMode" | "state" | "shopAcceptance">
@@ -43,6 +45,62 @@ export function hasExpressPaymentRelease(
 ): boolean {
   const raw = obj(order.expressOrder);
   return Boolean(obj(obj(raw?.payment)?.release));
+}
+
+export type ExpressPaymentReviewReason =
+  | "lowered_price_unconfirmed"
+  | "amount_mismatch";
+
+export type ExpressPaymentReviewView = {
+  reason: ExpressPaymentReviewReason;
+  message: string;
+  payableLabel: string;
+  /** Expected or new order total in minor units (centavos), when present. */
+  payableAmountMinor: number | null;
+  /** Amount the client's app reported in minor units (centavos), when present. */
+  expectedAmountMinor: number | null;
+};
+
+const EXPRESS_PAYMENT_REVIEW_COPY: Record<
+  ExpressPaymentReviewReason,
+  { message: string; payableLabel: string }
+> = {
+  lowered_price_unconfirmed: {
+    message:
+      "Shop lowered the price; the client's app did not confirm the amount. Check the transfer matches the new total.",
+    payableLabel: "New total",
+  },
+  amount_mismatch: {
+    message: "Amount sent differs from the total.",
+    payableLabel: "Expected total",
+  },
+};
+
+/**
+ * Plain-language reason an Express initial-payment receipt is held for
+ * Operations' review (`expressOrder.payment.review`, contract
+ * `gridgo-api/docs/EXPRESS_API.md`). Returns null when the reason is missing
+ * or unknown, or once the review has been confirmed.
+ */
+export function expressPaymentReview(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): ExpressPaymentReviewView | null {
+  if (!order) return null;
+  if (order.orderType && order.orderType !== "express") return null;
+  const review = obj(obj(obj(order.expressOrder)?.payment)?.review);
+  if (!review || str(review.confirmedAt)) return null;
+  const reason = str(review.reason);
+  if (reason !== "lowered_price_unconfirmed" && reason !== "amount_mismatch") {
+    return null;
+  }
+  const copy = EXPRESS_PAYMENT_REVIEW_COPY[reason];
+  return {
+    reason,
+    message: copy.message,
+    payableLabel: copy.payableLabel,
+    payableAmountMinor: minorAmount(review.payableAmountMinor),
+    expectedAmountMinor: minorAmount(review.expectedAmountMinor),
+  };
 }
 
 /**

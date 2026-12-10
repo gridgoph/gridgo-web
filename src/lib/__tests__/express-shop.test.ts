@@ -9,6 +9,7 @@ import {
   counterCodeOutcome,
   downloadedFileIds,
   expressNeedsRegularSteps,
+  expressPaymentReview,
   expressReadySteps,
   expressStage,
   fileAccessJobId,
@@ -206,5 +207,129 @@ describe("shortcut keys", () => {
     const button = document.createElement("button");
     dialog.appendChild(button);
     expect(shortcutAllowed({ ...base, target: button })).toBe(false);
+  });
+});
+
+describe("expressPaymentReview", () => {
+  it("reads lowered_price_unconfirmed with payable total and null expected amount", () => {
+    expect(
+      expressPaymentReview({
+        orderType: "express",
+        expressOrder: {
+          payment: {
+            review: {
+              requestedAt: "2026-12-10T08:00:00Z",
+              dueAt: "2026-12-10T08:03:00Z",
+              reason: "lowered_price_unconfirmed",
+              expectedAmountMinor: null,
+              payableAmountMinor: 8000,
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      reason: "lowered_price_unconfirmed",
+      message:
+        "Shop lowered the price; the client's app did not confirm the amount. Check the transfer matches the new total.",
+      payableLabel: "New total",
+      payableAmountMinor: 8000,
+      expectedAmountMinor: null,
+    });
+  });
+
+  it("reads amount_mismatch with both payable and client-reported amounts, including zero", () => {
+    expect(
+      expressPaymentReview({
+        orderType: "express",
+        expressOrder: {
+          payment: {
+            review: {
+              requestedAt: "2026-12-10T08:00:00Z",
+              dueAt: "2026-12-10T08:03:00Z",
+              reason: "amount_mismatch",
+              expectedAmountMinor: 10000,
+              payableAmountMinor: 8000,
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      reason: "amount_mismatch",
+      message: "Amount sent differs from the total.",
+      payableLabel: "Expected total",
+      payableAmountMinor: 8000,
+      expectedAmountMinor: 10000,
+    });
+
+    expect(
+      expressPaymentReview({
+        orderType: "express",
+        expressOrder: {
+          payment: {
+            review: {
+              reason: "amount_mismatch",
+              expectedAmountMinor: 0,
+              payableAmountMinor: 0,
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      payableAmountMinor: 0,
+      expectedAmountMinor: 0,
+    });
+  });
+
+  it("returns null when reason is missing, unknown, confirmed, or not Express", () => {
+    expect(expressPaymentReview(null)).toBeNull();
+    expect(expressPaymentReview({ orderType: "express", expressOrder: {} })).toBeNull();
+    expect(
+      expressPaymentReview({
+        orderType: "express",
+        expressOrder: {
+          payment: {
+            review: { requestedAt: "2026-12-10T08:00:00Z", dueAt: "2026-12-10T08:03:00Z" },
+          },
+        },
+      }),
+    ).toBeNull();
+    expect(
+      expressPaymentReview({
+        orderType: "express",
+        expressOrder: {
+          payment: {
+            review: {
+              reason: "some_future_reason",
+              payableAmountMinor: 8000,
+              expectedAmountMinor: 10000,
+            },
+          },
+        },
+      }),
+    ).toBeNull();
+    expect(
+      expressPaymentReview({
+        orderType: "express",
+        expressOrder: {
+          payment: {
+            review: {
+              reason: "lowered_price_unconfirmed",
+              confirmedAt: "2026-12-10T08:02:00Z",
+              payableAmountMinor: 8000,
+            },
+          },
+        },
+      }),
+    ).toBeNull();
+    expect(
+      expressPaymentReview({
+        orderType: "standard",
+        expressOrder: {
+          payment: {
+            review: { reason: "amount_mismatch", payableAmountMinor: 8000, expectedAmountMinor: 10000 },
+          },
+        },
+      }),
+    ).toBeNull();
   });
 });
