@@ -19,6 +19,7 @@ import {
   Store,
   SquarePen,
   TestTubeDiagonal,
+  TrendingDown,
   TriangleAlert,
   Zap,
   type LucideIcon,
@@ -49,6 +50,7 @@ export const STATUS_ICONS: Record<StatusIconName, LucideIcon> = {
   "test-tube-diagonal": TestTubeDiagonal,
   layers: Layers,
   house: House,
+  "trending-down": TrendingDown,
 };
 
 const TONE: Record<

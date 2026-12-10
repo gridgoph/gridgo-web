@@ -65,7 +65,9 @@ export type StatusIconName =
   | "test-tube-diagonal"
   | "layers"
   // A home printer, against a shop's store (HOME_PRINTERS_API.md).
-  | "house";
+  | "house"
+  // A shop lowered an Express price in chat (gridgo-api#570).
+  | "trending-down";
 
 export type StatePresentation = {
   label: string;

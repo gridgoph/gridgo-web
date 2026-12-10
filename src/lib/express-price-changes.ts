@@ -3,7 +3,10 @@
  * "Chat, notifications, and staff read" in `gridgo-api/docs/EXPRESS_API.md`.
  *
  * On an Express job the shop can discuss the price in chat and send one
- * higher price; the client agrees, disagrees or lets the clock run out. This
+ * higher price; the client agrees, disagrees or lets the clock run out. A
+ * shop can also lower the price, which applies at once with no client answer
+ * (gridgo-api#570): each lower price is its own `result: "lowered"` row,
+ * `source: "shop_lowered"`, whose listed price is the one it replaced. This
  * page only reads the outcome: `GET /ops/express/price-changes`, newest
  * first, in pages (`limit` ≤ 100, `nextOffset`). The API has no search or
  * filter, so the page reads every page (up to `PRICE_CHANGES_MAX_ROWS`) and
@@ -13,7 +16,7 @@
 
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 
-export type PriceChangeResult = "agreed" | "disagreed" | "timed_out";
+export type PriceChangeResult = "agreed" | "disagreed" | "timed_out" | "lowered";
 
 export type PriceChangeReason =
   | "heavy_ink_or_photos"
@@ -61,9 +64,11 @@ const RESULTS: Record<PriceChangeResult, { label: string; tone: StatusTone; icon
   agreed: { label: "Agreed", tone: "success", icon: "circle-check" },
   disagreed: { label: "Disagreed", tone: "neutral", icon: "circle-x" },
   timed_out: { label: "Timed out", tone: "neutral", icon: "clock" },
+  // Applied at once: the client was not asked.
+  lowered: { label: "Shop lowered", tone: "info", icon: "trending-down" },
 };
 
-export const RESULT_ORDER: PriceChangeResult[] = ["agreed", "disagreed", "timed_out"];
+export const RESULT_ORDER: PriceChangeResult[] = ["agreed", "disagreed", "timed_out", "lowered"];
 
 export function resultChip(result: PriceChangeResult) {
   return RESULTS[result];
@@ -82,7 +87,10 @@ export function reasonLabel(reason: string | null): string | null {
   return (REASONS as Record<string, string>)[reason] ?? sentence(reason.replace(/_/g, " "));
 }
 
-/** How much higher the shop's price is, or null when none was sent. */
+/**
+ * How far the shop's price moved from the listed one (negative when it was
+ * lowered), or null when none was sent.
+ */
 export function increaseMinor(row: ExpressPriceChange): number | null {
   return row.newPrintingMinor == null ? null : row.newPrintingMinor - row.listedPrintingMinor;
 }
@@ -116,7 +124,7 @@ function sentence(text: string): string {
 }
 
 function isResult(value: unknown): value is PriceChangeResult {
-  return value === "agreed" || value === "disagreed" || value === "timed_out";
+  return value === "agreed" || value === "disagreed" || value === "timed_out" || value === "lowered";
 }
 
 function str(value: unknown): string | null {
