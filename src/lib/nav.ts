@@ -96,6 +96,7 @@ export type NavIconKey =
   | "today"
   | "my-shop"
   | "price-changes"
+  | "file-replacements"
   // Labeled rail groups: the parent row that folds a section's pages away.
   | "group-shop"
   | "group-todo"
@@ -664,6 +665,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           ready: true,
           placeholderBody: "",
         },
+        {
+          // The File replaced log (gridgo-api#532): observe only.
+          id: "ops-express-file-replacements",
+          href: "/ops/express-file-replacements",
+          label: "File replaced",
+          title: "Express file replaced",
+          icon: "file-replacements",
+          ready: true,
+          placeholderBody: "",
+        },
       ],
     },
     {
@@ -1155,6 +1166,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Price changes",
           title: "Express price changes",
           icon: "price-changes",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          // The File replaced log (gridgo-api#532): observe only.
+          id: "admin-express-file-replacements",
+          href: "/admin/express-file-replacements",
+          label: "File replaced",
+          title: "Express file replaced",
+          icon: "file-replacements",
           ready: true,
           placeholderBody: "",
         },
@@ -1711,6 +1732,8 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-colour-price-checks",
   // The API lists only test orders' price changes to this login.
   "ops-express-price-changes",
+  // Likewise only test orders' file replacements (the API's test-operations list).
+  "ops-express-file-replacements",
   "ops-dispatch",
   "ops-riders",
   // The API reads and decides only test riders' cases for this login.
