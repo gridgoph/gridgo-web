@@ -96,6 +96,7 @@ describe("ROLE_NAV", () => {
       "/ops/hub",
       "/ops/schedule",
       "/ops/express-price-changes",
+      "/ops/express-file-replacements",
       "/ops/shop-verification",
       "/ops/rankings",
       "/ops/top-shop-stickers",
@@ -146,6 +147,7 @@ describe("ROLE_NAV", () => {
       "/admin/hub",
       "/admin/zones",
       "/admin/express-price-changes",
+      "/admin/express-file-replacements",
       "/admin/verification",
       "/admin/shop-verification",
       "/admin/roles",
@@ -228,6 +230,7 @@ describe("ROLE_NAV", () => {
       "/admin/colour-price-checks",
       "/admin/early-access",
       "/admin/escalations",
+      "/admin/express-file-replacements",
       "/admin/express-price-changes",
       "/admin/express-settings",
       "/admin/featured-prints",
@@ -284,6 +287,7 @@ describe("ROLE_NAV", () => {
       "/ops/dispatch",
       "/ops/early-access",
       "/ops/escalations",
+      "/ops/express-file-replacements",
       "/ops/express-price-changes",
       "/ops/featured-prints",
       "/ops/finished-work",
@@ -432,7 +436,7 @@ describe("ROLE_NAV", () => {
         "/ops/hub",
         "/ops/schedule",
       ],
-      "ops-express": ["/ops/express-price-changes"],
+      "ops-express": ["/ops/express-price-changes", "/ops/express-file-replacements"],
       "ops-people": [
         "/ops/shop-verification",
         "/ops/rankings",
@@ -497,7 +501,7 @@ describe("ROLE_NAV", () => {
         "/admin/hub",
         "/admin/zones",
       ],
-      "admin-express": ["/admin/express-price-changes"],
+      "admin-express": ["/admin/express-price-changes", "/admin/express-file-replacements"],
       "admin-people": [
         "/admin/verification",
         "/admin/shop-verification",
@@ -707,6 +711,7 @@ describe("test operations rail", () => {
       "/ops/hub",
       // Express price changes: the API lists only test orders here.
       "/ops/express-price-changes",
+      "/ops/express-file-replacements",
       // Each shop's page, for its map visibility (gridgo-web#381).
       "/ops/shop-hours",
       "/ops/partner-organizations",
