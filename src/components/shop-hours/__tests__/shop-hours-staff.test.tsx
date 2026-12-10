@@ -171,7 +171,7 @@ describe("Shop hours desk", () => {
     api.listShopHours.mockResolvedValue(ROWS);
     api.listShopMapVisibility.mockResolvedValue([
       { supplierId: "sup_a", shopName: "Shop A", mapVisibility: { clients: true, shops: true, riders: true, version: 1 } },
-    ]);
+    ] as never);
     render(<ShopHoursDesk tree="ops" />);
     expect(await screen.findByTestId("shop-hours-summary")).toHaveTextContent(
       "3 shops: 2 open now, 0 closed, 1 temporarily closed.",
