@@ -1543,6 +1543,19 @@ export type Order = {
   fulfillmentMode?: string | null;
   /** How the client paid, bounded for shops: `in_app | cash | voucher`. */
   paymentClassification?: string | null;
+  /**
+   * How the client pays for this order, as the shop-money ledger snapshots it
+   * (gridgo-api `clientPaymentSnapshot`). Absent from an older API: read it
+   * only through `paymentOf` in `src/lib/shop-labels.ts`.
+   */
+  clientPayment?: ShopClientPayment | null;
+  /**
+   * Set only when checkout flagged the order as a big order (gridgo-api
+   * `publicBigOrderFor`; off unless `settings.bigOrders.enabled`). The shop
+   * sees the flag, queue status, time and triggers, never Operations' notes.
+   * Absent means not known, never "not big": read it through `orderTypeOf`.
+   */
+  bigOrder?: OrderBigOrderFlag | null;
   /** The shop's own record of which order files were opened or downloaded, per person and device. */
   fileAccesses?: ShopFileAccess[];
   /** When the shop actually finished, stamped as it hands over to a rider. */
@@ -3903,11 +3916,13 @@ export type ExpressOrderFacts = {
     review?: ExpressPaymentReview | null;
   } | null;
   /**
-   * Cash the shop takes at the counter (price plus GRIDGO fee), sent to the
-   * shop once the client is on the way; 0 when already paid. Read it through
-   * `counterCashMinor`.
+   * Cash the shop collects at the counter on a pickup order, set once the
+   * client is on the way and until hand-over (gridgo-api `pickup-pin.js`).
+   * GRIDGO's figure (price plus fee); the web never computes it. Absent on an
+   * older API or a paid-in-app order.
+   * Read it through `counterCashMinor` (`src/lib/express-shop.ts`).
    */
-  counterCollection?: { amountMinor?: number | null } | null;
+  counterCollection?: { amountMinor: number } | null;
   [field: string]: unknown;
 };
 
@@ -5983,10 +5998,22 @@ export type ShopMoneyLedgerEntry = {
 
 export type ShopClientPaymentMethod = "in_app_qr" | "cash_to_rider" | "voucher" | "counter_cash";
 
+/** `clientPayment` on an order or a shop-money job. */
+export type ShopClientPayment = { methods: ShopClientPaymentMethod[]; settlement?: "daily" | "staged" };
+
+/** The big-order flag as the client and the assigned shop read it. */
+export type OrderBigOrderFlag = {
+  isBigOrder?: boolean;
+  /** `pending_review | in_review | coordinating | …` (gridgo-api `BIG_ORDER_STATUSES`). */
+  status?: string | null;
+  flaggedAt?: string | null;
+  triggers?: unknown[];
+};
+
 export type ShopMoneyJob = {
   orderId: string;
   createdAt: string;
-  clientPayment: { methods: ShopClientPaymentMethod[]; settlement?: "daily" | "staged" } | null;
+  clientPayment: ShopClientPayment | null;
   shopPayMinor: number | null;
   bonus: { amountMinor: number; firstOrderAt: string; days: number; rateBps: number; capMinor: number } | null;
 };
