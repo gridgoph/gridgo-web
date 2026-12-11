@@ -1441,11 +1441,19 @@ export async function declineExpressJob(orderId: string, reason: string): Promis
  * Close a ready Express pickup with the client's six-digit code. A wrong code
  * is `409 express_pickup_code_mismatch`; five wrong ones lock the counter with
  * `429 express_pickup_attempts_exceeded` and `retryAfter`.
+ *
+ * `cashReceived` says the counter took the cash GRIDGO named in
+ * `expressOrder.counterCollection`; it is sent only then, as the phone app
+ * does. A cash order without it is `409 express_cash_confirmation_required`.
  */
-export async function enterExpressPickupCode(orderId: string, code: string): Promise<void> {
+export async function enterExpressPickupCode(
+  orderId: string,
+  code: string,
+  options?: { cashReceived?: boolean },
+): Promise<void> {
   await request(`/orders/${encodeURIComponent(orderId)}/express/pickup`, {
     method: "POST",
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(options?.cashReceived ? { code, cashReceived: true } : { code }),
   });
 }
 
