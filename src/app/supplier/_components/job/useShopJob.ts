@@ -112,11 +112,17 @@ export function useJobWork({
   setJob,
   load,
   now,
+  onDeclined,
 }: {
   job: Order;
   setJob: (order: Order) => void;
   load: () => Promise<void>;
   now: Date;
+  /**
+   * After a decline goes through. The page rereads the job and shows where it
+   * stands; the drawer closes and refreshes the list underneath instead.
+   */
+  onDeclined?: () => void;
 }) {
   const { staff: shopStaff } = useShopAccess();
   const [acting, setActing] = useState<string | null>(null);
@@ -281,6 +287,10 @@ export function useJobWork({
     try {
       await declineJob(job.id, reason);
       setDeclineOpen(false);
+      if (onDeclined) {
+        onDeclined();
+        return;
+      }
       await load().catch(() => undefined);
     } catch (err) {
       setDeclineError(supplierErrorMessage(err));

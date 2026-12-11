@@ -15,6 +15,7 @@ import type { Order } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
 import {
   ALREADY_PAID,
+  counterCashMinor,
   expressView,
   fulfilmentLine,
   isExpressDocumentOrder,
@@ -93,21 +94,6 @@ export function goesTo(order: Order): string {
 /* -------------------------------------------------------------------------- */
 /* Pay box                                                                     */
 
-/**
- * The cash the counter takes, exactly as GRIDGO sends it
- * (`expressOrder.counterCollection.amountMinor`: price plus fee), 0 when the
- * client already paid, null when GRIDGO sent nothing (it does once the client
- * is on the way). Never worked out here.
- */
-export function counterCollectMinor(order: Order): number | null {
-  if (!isExpressDocumentOrder(order)) return null;
-  const facts = order.expressOrder as { counterCollection?: unknown } | null | undefined;
-  const raw = facts?.counterCollection;
-  const amount =
-    raw != null && typeof raw === "object" ? (raw as { amountMinor?: unknown }).amountMinor : null;
-  return typeof amount === "number" && Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
-}
-
 export type TicketPay =
   /** GRIDGO pays the shop's price in the daily cash-out. */
   | { kind: "daily"; payment: ShopPaymentLabel | null; amountMinor: number | null }
@@ -127,7 +113,7 @@ export function ticketPayOf(order: Order, { staff }: { staff: boolean }): Ticket
   const amountMinor = !staff && typeof own === "number" ? own : null;
   const payment = paymentOf(order);
   if (payment === "cash") {
-    return { kind: "cash", amountMinor, collectMinor: counterCollectMinor(order) };
+    return { kind: "cash", amountMinor, collectMinor: counterCashMinor(order) };
   }
   const settlement = order.clientPayment?.settlement;
   const stages = order.payoutMilestones?.length ?? 0;

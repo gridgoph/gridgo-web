@@ -66,6 +66,7 @@ import {
 } from "@/components/ui/sheet";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { getShopMoneySchedule } from "@/lib/api/client";
+import { useShopAccess } from "@/lib/auth/shop-access";
 import type { Order } from "@/lib/api/types";
 import { deliveryPositionLabel } from "@/lib/baskets";
 import { formatDateTime } from "@/lib/format";
@@ -349,16 +350,19 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-function PayBox({ job, staff, stopped, onAddProof, addDisabled }: {
+function PayBox({ job, stopped, onAddProof, addDisabled }: {
   job: Order;
-  staff: boolean;
   stopped: boolean;
   onAddProof: (code: string) => void;
   addDisabled: boolean;
 }) {
-  const pay = ticketPayOf(job, { staff });
+  const access = useShopAccess();
+  // Money is the Owner's, as on the Money page (`useShopMoney`): GRIDGO
+  // refuses its settings to Staff, Managers and a PIN worker on a shared PC.
+  const owner = !access.staff && access.role === "owner" && !access.worker;
+  const pay = ticketPayOf(job, { staff: !owner });
   const [payoutTime, setPayoutTime] = useState<string | null>(null);
-  const daily = pay.kind === "daily";
+  const daily = pay.kind === "daily" && owner;
   useEffect(() => {
     if (!daily) return;
     let live = true;
@@ -369,7 +373,7 @@ function PayBox({ job, staff, stopped, onAddProof, addDisabled }: {
       live = false;
     };
   }, [daily]);
-  const words = payBoxWords(pay, { payoutTime, owner: !staff });
+  const words = payBoxWords(pay, { payoutTime, owner });
   if (!words) return null;
   return (
     <section
@@ -412,7 +416,17 @@ function Ticket({
   onChange?: () => void;
   onClose: () => void;
 }) {
-  const work = useJobWork({ job, setJob, load, now });
+  const work = useJobWork({
+    job,
+    setJob,
+    load,
+    now,
+    // Declined: the job leaves this shop, and the drawer with it.
+    onDeclined: () => {
+      onChange?.();
+      onClose();
+    },
+  });
   const {
     shopStaff,
     status,
@@ -453,7 +467,8 @@ function Ticket({
         <SheetTitle className="m-0 mt-1">
           <span className="text-h2 text-text-primary block">{job.title}</span>
         </SheetTitle>
-        <SheetDescription className="m-0 mt-0.5">
+        {/* The ticket number already sits by the labels: said once on screen. */}
+        <SheetDescription className={cn("m-0 mt-0.5", !position && "sr-only")}>
           <span className="text-caption text-text-muted">
             {position ? `${position} · ` : ""}Order {reference ?? job.id}
           </span>
@@ -546,7 +561,6 @@ function Ticket({
 
         <PayBox
           job={job}
-          staff={shopStaff}
           stopped={stopped}
           onAddProof={work.openProof}
           addDisabled={acting !== null}
@@ -591,6 +605,9 @@ function Ticket({
         */}
         {shopStaff ? null : (
           <div className="flex flex-col items-start gap-2">
+            <Link href={fullPage} className="text-body text-text-primary min-h-11 underline">
+              Cancel or ask for a later ready-by
+            </Link>
             <Link
               href={`/supplier/report?orderId=${encodeURIComponent(job.id)}&title=${encodeURIComponent(job.title)}`}
               className="text-body text-text-primary min-h-11 underline"

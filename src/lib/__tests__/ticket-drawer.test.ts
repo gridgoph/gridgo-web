@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Order } from "@/lib/api/types";
 import {
-  counterCollectMinor,
   goesTo,
   payBoxWords,
   ticketPayOf,
@@ -134,7 +133,6 @@ describe("the pay box follows the order's own settlement", () => {
       clientPayment: { methods: ["counter_cash"], settlement: "daily" },
       expressOrder: { printSettings: [], counterCollection: { amountMinor: 11_520 } },
     });
-    expect(counterCollectMinor(cash)).toBe(11_520);
     const pay = ticketPayOf(cash, { staff: false });
     expect(pay).toEqual({ kind: "cash", amountMinor: 9_600, collectMinor: 11_520 });
     expect(payBoxWords(pay, { payoutTime: "16:00", owner: true })).toEqual({

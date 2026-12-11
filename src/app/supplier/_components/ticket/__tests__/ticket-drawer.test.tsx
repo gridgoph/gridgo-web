@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   getOrder: vi.fn(),
   transition: vi.fn(),
   accept: vi.fn(),
+  decline: vi.fn(),
   schedule: vi.fn(),
   push: vi.fn(),
   pathname: "/supplier/board",
@@ -36,11 +37,14 @@ vi.mock("@/lib/api/client", async () => {
     getOrder: m.getOrder,
     transitionOrder: m.transition,
     acceptExpressJob: m.accept,
+    declineJob: m.decline,
     getShopMoneySchedule: m.schedule,
   };
 });
 
 import { ApiError } from "@/lib/api/client";
+import type { ShopSummary } from "@/lib/api/types";
+import { ShopAccessProvider } from "@/lib/auth/shop-access";
 import { TicketDrawerProvider, useTicketDrawer } from "../TicketDrawer";
 
 function base(over: Partial<Order>): Order {
@@ -156,22 +160,27 @@ function readyExpressCash(): Order {
   });
 }
 
-function Opener({ id }: { id: string }) {
+function Opener({ id, onChange }: { id: string; onChange?: () => void }) {
   const { openTicket } = useTicketDrawer();
   return (
-    <button type="button" onClick={() => openTicket(id)}>
+    <button type="button" onClick={() => openTicket(id, { onChange })}>
       Open {id}
     </button>
   );
 }
 
-async function openDrawer(order: Order) {
+async function openDrawer(
+  order: Order,
+  { shop = null, onChange }: { shop?: Partial<ShopSummary> | null; onChange?: () => void } = {},
+) {
   m.getOrder.mockResolvedValue(order);
   const user = userEvent.setup();
   render(
-    <TicketDrawerProvider>
-      <Opener id={order.id} />
-    </TicketDrawerProvider>,
+    <ShopAccessProvider shop={shop as ShopSummary | null}>
+      <TicketDrawerProvider>
+        <Opener id={order.id} onChange={onChange} />
+      </TicketDrawerProvider>
+    </ShopAccessProvider>,
   );
   await user.click(screen.getByRole("button", { name: `Open ${order.id}` }));
   const drawer = await screen.findByRole("dialog");
@@ -297,5 +306,38 @@ describe("ticket drawer", () => {
     const drawer = await screen.findByRole("dialog");
     await user.click(await within(drawer).findByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("closes and refreshes the list underneath when a Regular job is declined", async () => {
+    const onChange = vi.fn();
+    m.decline.mockResolvedValue(undefined);
+    const { user, drawer } = await openDrawer(regularStaged(), { onChange });
+
+    const actions = within(drawer).getByRole("group", { name: "Job actions" });
+    await user.click(within(actions).getByRole("button", { name: "Decline" }));
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getAllByRole("radio")[0]);
+    await user.click(within(confirm).getByRole("button", { name: "Confirm decline" }));
+
+    await waitFor(() => expect(m.decline).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId("ticket-drawer")).not.toBeInTheDocument());
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/This job is not in your inbox/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Staff", { id: "shop_1", role: "staff" }],
+    ["a Manager", { id: "shop_1", role: "manager" }],
+    [
+      "a PIN worker on the Owner's shop PC",
+      { id: "shop_1", role: "owner", worker: { pinStaffId: "p1", name: "Worker", role: "staff" } },
+    ],
+  ])("never asks GRIDGO's Owner-only settings for %s, and shows no price", async (_who, shop) => {
+    const { drawer } = await openDrawer(expressOffer(), { shop: shop as Partial<ShopSummary> });
+    expect(
+      within(drawer).getByText("Your price goes out in GRIDGO's daily cash-out once the order is done."),
+    ).toBeVisible();
+    expect(within(drawer).getByRole("heading", { name: "GRIDGO pays you by QR" })).toBeVisible();
+    expect(m.schedule).not.toHaveBeenCalled();
   });
 });
