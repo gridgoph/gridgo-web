@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import {
+  EXPRESS_ACCEPT_SECONDS,
+  EXPRESS_URGENT_SECONDS,
   alreadyPaidAtCounter,
   counterCodeDigits,
   counterCodeOutcome,
@@ -13,8 +15,12 @@ import {
   expressReadySteps,
   expressStage,
   fileAccessJobId,
+  formatAnswerWindowSeconds,
   formatOfferClock,
+  isExpressOfferUrgent,
   offerSecondsLeft,
+  offerWindowFraction,
+  offerWindowSeconds,
   paymentLine,
   printChips,
   settingsLine,
@@ -101,11 +107,57 @@ describe("Express stage and clock", () => {
     expect(expressStage(order)).toBeNull();
   });
 
-  it("counts down the five minutes and never below zero", () => {
+  it("counts down the acceptance window and never below zero", () => {
     const order = express();
     expect(offerSecondsLeft(order, new Date("2026-11-22T05:00:48.000Z"))).toBe(252);
     expect(formatOfferClock(252)).toBe("4:12");
     expect(offerSecondsLeft(order, new Date("2026-11-22T06:00:00.000Z"))).toBe(0);
+  });
+
+  it("computes the ring fraction from windowSeconds and falls back to 300 s when absent", () => {
+    const sixty = express({
+      shopAcceptance: {
+        supplierId: "shop_1",
+        assignedAt: "2026-11-22T05:00:00.000Z",
+        deadlineAt: "2026-11-22T05:01:00.000Z",
+        workingMinutes: 1,
+        windowSeconds: 60,
+        status: "pending",
+      },
+      expressOrder: { status: "sending", acceptBy: "2026-11-22T05:01:00.000Z" },
+    });
+    expect(offerWindowSeconds(sixty)).toBe(60);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T05:00:15.000Z"))).toBeCloseTo(0.75, 5);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T05:00:48.000Z"))).toBeCloseTo(0.2, 5);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T04:59:30.000Z"))).toBe(1);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T05:02:00.000Z"))).toBe(0);
+
+    const threeHundred = express({
+      shopAcceptance: { ...express().shopAcceptance!, windowSeconds: 300 },
+    });
+    expect(offerWindowSeconds(threeHundred)).toBe(300);
+    expect(offerWindowFraction(threeHundred, new Date("2026-11-22T05:00:30.000Z"))).toBeCloseTo(0.9, 5);
+
+    const absent = express();
+    expect(offerWindowSeconds(absent)).toBeNull();
+    expect(EXPRESS_ACCEPT_SECONDS).toBe(300);
+    expect(offerWindowFraction(absent, new Date("2026-11-22T05:04:15.000Z"))).toBeCloseTo(45 / 300, 5);
+  });
+
+  it("flags urgency strictly under 15 seconds and formats window lengths", () => {
+    expect(EXPRESS_URGENT_SECONDS).toBe(15);
+    expect(isExpressOfferUrgent(15)).toBe(false);
+    expect(isExpressOfferUrgent(14)).toBe(true);
+    expect(isExpressOfferUrgent(12)).toBe(true);
+    expect(isExpressOfferUrgent(1)).toBe(true);
+    expect(isExpressOfferUrgent(0)).toBe(false);
+
+    expect(formatAnswerWindowSeconds(45)).toBe("45 seconds");
+    expect(formatAnswerWindowSeconds(60)).toBe("1 minute");
+    expect(formatAnswerWindowSeconds(90)).toBe("1 minute 30 seconds");
+    expect(formatAnswerWindowSeconds(300)).toBe("5 minutes");
+    expect(formatAnswerWindowSeconds(3600)).toBe("1 hour");
+    expect(formatAnswerWindowSeconds(5400)).toBe("1 hour 30 minutes");
   });
 });
 

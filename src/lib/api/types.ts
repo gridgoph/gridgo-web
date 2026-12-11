@@ -2131,6 +2131,8 @@ export type ShopAcceptance = {
   /** Absolute expiry: one hour of the shop's opening time, not 60 wall minutes. */
   deadlineAt: string;
   workingMinutes: number;
+  /** Acceptance window length in seconds, when GRIDGO sends it (Express accept-first). */
+  windowSeconds?: number | null;
   status: ShopAcceptanceStatus;
   acceptedAt?: string | null;
 };
