@@ -234,7 +234,19 @@ function ApproachCard({
   );
 }
 
-function PickupConversation({ orderId, fallback }: { orderId: string; fallback: PickupChatSummary }) {
+/**
+ * The rider chat for one job. `fill` lets the transcript take the height it
+ * is given (Messages' middle pane) instead of the job page's fixed box.
+ */
+export function PickupConversation({
+  orderId,
+  fallback,
+  fill = false,
+}: {
+  orderId: string;
+  fallback: PickupChatSummary;
+  fill?: boolean;
+}) {
   const [chat, setChat] = useState<PickupChatSummary | null>(fallback);
   const [messages, setMessages] = useState<PickupChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -326,7 +338,7 @@ function PickupConversation({ orderId, fallback }: { orderId: string; fallback: 
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={fill ? "flex min-h-0 flex-1 flex-col gap-3" : "flex flex-col gap-3"}>
       <div className="flex items-start gap-3">
         <span className="bg-surface-variant text-text-primary flex size-11 shrink-0 items-center justify-center rounded-full" aria-hidden>
           <Bike className="size-5" />
@@ -353,7 +365,7 @@ function PickupConversation({ orderId, fallback }: { orderId: string; fallback: 
         </p>
       ) : null}
       {!loadError || messages.length > 0 ? (
-        <div className="flex max-h-80 flex-col gap-3 overflow-y-auto" aria-label="Messages with the rider" data-testid="pickup-chat-transcript">
+        <div className={fill ? "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" : "flex max-h-80 flex-col gap-3 overflow-y-auto"} aria-label="Messages with the rider" data-testid="pickup-chat-transcript">
           {loading && messages.length === 0 ? (
             <p className="text-caption text-text-muted m-0">Loading messages.</p>
           ) : messages.length === 0 ? (

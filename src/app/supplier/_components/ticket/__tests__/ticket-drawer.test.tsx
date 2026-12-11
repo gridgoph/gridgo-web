@@ -411,6 +411,19 @@ describe("ticket drawer", () => {
     }
   });
 
+  it("offers Discuss into Messages only where the order's client chat exists", async () => {
+    const { drawer } = await openDrawer(
+      base({ ...regularStaged(), clientShopChat: { status: "open" } } as Partial<Order>),
+    );
+    expect(within(drawer).getByRole("link", { name: "Discuss" })).toHaveAttribute(
+      "href",
+      "/supplier/chat?order=ord_regular_1",
+    );
+    cleanup();
+    const { drawer: without } = await openDrawer(regularStaged());
+    expect(within(without).queryByRole("link", { name: "Discuss" })).not.toBeInTheDocument();
+  });
+
   it("closes with Escape and with Close", async () => {
     const { user } = await openDrawer(regularStaged());
     await user.keyboard("{Escape}");

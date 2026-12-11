@@ -111,9 +111,14 @@ it("keeps an assessed historical deduction separate from what is owed now", () =
   expect(body).not.toMatch(/still owes/);
 });
 
-it("preserves known order-conversation and handover destinations while unknown events fall back", () => {
+it("opens a client message in Messages, with its ticket beside it", () => {
+  expect(
+    notificationHref("supplier", note({ type: "client_shop_chat_message", orderId: "job / one" })),
+  ).toBe("/supplier/chat?order=job%20%2F%20one");
+});
+
+it("preserves known handover destinations while unknown events fall back", () => {
   for (const type of [
-    "client_shop_chat_message",
     "handover_escalated",
     "issue_decision",
     "milestone_released",

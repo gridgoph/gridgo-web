@@ -38,6 +38,11 @@ export const NAV_COUNT_MEANING: Record<NavCountKey, CountMeaning> = {
   "claims-open": { phrase: (count) => `${compactCount(count)} open`, attention: false },
   "chat-unread": { phrase: (count) => `${compactCount(count)} unread`, attention: false },
   // Unread messages across order conversations; no order waits on reading them.
+  // The shop's unread client messages; no order stops on reading them.
+  "shop-chats-unread": {
+    phrase: (count) => `${compactCount(count)} unread`,
+    attention: false,
+  },
   "order-chats-unread": {
     phrase: (count) => `${compactCount(count)} unread`,
     attention: false,
