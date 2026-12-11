@@ -21,7 +21,7 @@ import { ExpressChip } from "@/components/ui/ExpressChip";
 import { StatusChip } from "@/components/ui/StatusChip";
 import type { Order } from "@/lib/api/types";
 import { EXPRESS_JOB_NOTE, isExpressOrder } from "@/lib/express";
-import { paymentLine } from "@/lib/express-shop";
+import { isExpressCounterPickup, paymentLine } from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
 import { ExpressJobCard } from "@/app/supplier/_components/express/ExpressJobCard";
 import { formatDateTime, formatPhp } from "@/lib/format";
@@ -201,7 +201,8 @@ function SupplierJob({
         ) : null}
         <SupplierCounterRead order={job} />
         <SupplierForcedNotice order={job} />
-        <HandoverTimeline order={job} audience="shop" />
+        {/* A counter pickup has no rider: the client's code is the hand-over. */}
+        {isExpressCounterPickup(job) ? null : <HandoverTimeline order={job} audience="shop" />}
         <ShopPickup order={job} stopped={stopped} onJobChanged={() => void load()} />
         {shopStaff ? null : (
           <>

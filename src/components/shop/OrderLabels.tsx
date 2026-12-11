@@ -2,11 +2,13 @@ import { TicketPercent, Zap } from "lucide-react";
 
 import type { Order } from "@/lib/api/types";
 import {
+  NOT_CHOSEN_WORDS,
   ORDER_TYPES,
   PAYMENT_LABELS,
   orderTypeLabel,
   orderTypeOf,
   paymentLabel,
+  paymentNotChosen,
   paymentOf,
   type ShopLabelForm,
   type ShopOrderType,
@@ -79,6 +81,33 @@ export function PaymentLabel({
   );
 }
 
+/**
+ * An accept-first Express offer before the client has paid: a quiet dashed
+ * outline in muted ink, so it reads as "not yet" beside the coloured labels.
+ */
+export function PaymentNotChosenLabel({ form = "long" }: { form?: ShopLabelForm }) {
+  const long = NOT_CHOSEN_WORDS.long;
+  const shown = NOT_CHOSEN_WORDS[form];
+  return (
+    <span
+      className="gg-shop-label text-text-muted"
+      // Inline: the label utility's own border shorthand would win the cascade.
+      style={{ borderStyle: "dashed", borderColor: "var(--color-text-muted)" }}
+      data-label="payment-not-chosen"
+      title={form === "short" ? long : undefined}
+    >
+      {shown === long ? (
+        <span>{long}</span>
+      ) : (
+        <>
+          <span aria-hidden>{shown}</span>
+          <span className="sr-only">{long}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
 type LabelFields = Partial<
   Pick<
     Order,
@@ -88,6 +117,8 @@ type LabelFields = Partial<
     | "paymentClassification"
     | "paymentMethod"
     | "payments"
+    | "expressOrder"
+    | "state"
   >
 >;
 
@@ -108,7 +139,11 @@ export function OrderLabels({
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-1.5", className)}>
       <OrderTypeLabel type={orderTypeOf(order)} />
-      {payment ? <PaymentLabel payment={payment} form={form} /> : null}
+      {payment ? (
+        <PaymentLabel payment={payment} form={form} />
+      ) : paymentNotChosen(order) ? (
+        <PaymentNotChosenLabel form={form} />
+      ) : null}
     </span>
   );
 }

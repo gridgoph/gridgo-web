@@ -196,3 +196,68 @@ describe("the pay box follows the order's own settlement", () => {
     ).toEqual({ title: "You earn ₱50.00 on this job", body: "" });
   });
 });
+
+describe("Express on the drawer (pre-release QA)", () => {
+  it("never draws GRIDGO checks on Express, even with the rider-packs flow projected", () => {
+    expect(steps(express({ state: "payment_authorized", handoverFlow: "rider_packs" }))).toEqual([
+      "New:done",
+      "Printing:now",
+      "Ready:next",
+      "Done:next",
+    ]);
+  });
+
+  const acceptFirst = (over: Partial<Order> = {}) =>
+    express({
+      state: "supplier_assigned",
+      supplierPriceMinor: 900,
+      paymentMethod: "qr_manual",
+      paymentClassification: "in_app",
+      clientPayment: { methods: ["in_app_qr"], settlement: "daily" },
+      expressOrder: {
+        acceptFlow: 2,
+        printSettings: [
+          { fileId: "f", pages: { printed: 12, total: 12 }, copies: 1, paper: "a4", colour: "colour", sides: "one" },
+        ],
+      },
+      ...over,
+    });
+
+  it("reads an accept-first offer's payment as not chosen until the client pays", () => {
+    const offer = ticketPayOf(acceptFirst(), { staff: false });
+    expect(offer).toEqual({ kind: "not_chosen", amountMinor: 900, offer: true });
+    expect(payBoxWords(offer, { payoutTime: "16:00", owner: true })).toEqual({
+      title: "How you get paid",
+      body: "The client chooses how to pay after you accept. This box shows how you get paid once they have.",
+    });
+    expect(
+      payBoxWords(ticketPayOf(acceptFirst(), { staff: true }), { payoutTime: null, owner: false })
+        ?.title,
+    ).toBe("How you get paid");
+    // Accepted, still waiting for the client: still not chosen, and the box
+    // now carries the price, since the offer card is gone (review F1).
+    const accepted = ticketPayOf(acceptFirst({ state: "awaiting_initial_payment" }), { staff: false });
+    expect(accepted).toEqual({ kind: "not_chosen", amountMinor: 900, offer: false });
+    expect(payBoxWords(accepted, { payoutTime: "16:00", owner: true })).toEqual({
+      title: "How you get paid · ₱9.00",
+      body: "You accepted. The client is choosing how to pay now; this box shows how you get paid once they have.",
+    });
+    expect(
+      payBoxWords(ticketPayOf(acceptFirst({ state: "awaiting_initial_payment" }), { staff: true }), {
+        payoutTime: null,
+        owner: false,
+      })?.title,
+    ).toBe("How you get paid");
+  });
+
+  it("follows the client's choice once it is made", () => {
+    const cash = acceptFirst({
+      state: "payment_authorized",
+      paymentMethod: "counter_cash",
+      clientPayment: { methods: ["counter_cash"], settlement: "daily" },
+    });
+    expect(ticketPayOf(cash, { staff: false }).kind).toBe("cash");
+    const qr = acceptFirst({ state: "payment_authorized" });
+    expect(ticketPayOf(qr, { staff: false }).kind).toBe("daily");
+  });
+});

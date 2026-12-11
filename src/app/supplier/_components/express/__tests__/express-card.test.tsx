@@ -247,6 +247,97 @@ describe("typed handover", () => {
   });
 });
 
+describe("typed handover words and digits (pre-release QA)", () => {
+  it("keeps the wrong-code words on screen until the next attempt is answered", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    let refuse: (error: unknown) => void = () => undefined;
+    m.pickup
+      .mockRejectedValueOnce(new ApiError(409, { error: "express_pickup_code_mismatch" }))
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const onHandedOver = vi.fn();
+    render(
+      <CounterCodeSheet
+        order={express({ state: "ready_for_dispatch" })}
+        open
+        onOpenChange={() => {}}
+        onHandedOver={onHandedOver}
+      />,
+    );
+    const input = screen.getByLabelText("Client's code, 6 numbers");
+    fireEvent.change(input, { target: { value: "999999" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("That code doesn't match");
+
+    // Second try, still being checked: the last refusal stays.
+    fireEvent.change(input, { target: { value: "888888" } });
+    await waitFor(() => expect(m.pickup).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Checking the code…")).toBeVisible();
+    const first = screen.getByRole("alert");
+    expect(first).toHaveTextContent("That code doesn't match");
+    await act(async () => refuse(new ApiError(409, { error: "express_pickup_code_mismatch" })));
+    // The same words again are a new alert, so a screen reader says them again.
+    expect(screen.getByRole("alert")).toHaveTextContent("That code doesn't match");
+    expect(screen.getByRole("alert")).not.toBe(first);
+
+    // Third try matches: hands over.
+    fireEvent.change(input, { target: { value: "012345" } });
+    await waitFor(() => expect(m.pickup).toHaveBeenCalledTimes(3));
+    await act(async () => answer(undefined));
+    await waitFor(() => expect(onHandedOver).toHaveBeenCalledTimes(1));
+  });
+
+  it("opens the sheet again with empty boxes", async () => {
+    const order = express({ state: "ready_for_dispatch" });
+    const { rerender } = render(
+      <CounterCodeSheet order={order} open onOpenChange={() => {}} onHandedOver={() => {}} />,
+    );
+    fireEvent.change(screen.getByLabelText("Client's code, 6 numbers"), {
+      target: { value: "123" },
+    });
+    rerender(
+      <CounterCodeSheet order={order} open={false} onOpenChange={() => {}} onHandedOver={() => {}} />,
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Client's code, 6 numbers")).not.toBeInTheDocument(),
+    );
+    rerender(
+      <CounterCodeSheet order={order} open onOpenChange={() => {}} onHandedOver={() => {}} />,
+    );
+    expect(await screen.findByLabelText("Client's code, 6 numbers")).toHaveValue("");
+  });
+
+  it("draws Client has no code in ink, not brand gold, so it reads on white", () => {
+    render(
+      <CounterCodeSheet
+        order={express({ state: "ready_for_dispatch" })}
+        open
+        onOpenChange={() => {}}
+        onHandedOver={() => {}}
+      />,
+    );
+    const link = screen.getByRole("button", { name: "Client has no code" });
+    expect(link).toHaveClass("text-text-primary", "underline");
+    expect(link.className).not.toContain("color-brand");
+  });
+
+  it("draws each typed digit big, in the shop number face", () => {
+    render(
+      <CounterCodeSheet
+        order={express({ state: "ready_for_dispatch" })}
+        open
+        onOpenChange={() => {}}
+        onHandedOver={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Client's code, 6 numbers"), {
+      target: { value: "73" },
+    });
+    const digit = screen.getByText("7");
+    // Both classes survive: tailwind-merge would drop text-h2 inside cn().
+    expect(digit).toHaveClass("gg-shop-num", "text-h2", "text-text-primary");
+  });
+});
+
 describe("cash handover", () => {
   const cashOrder = (amountMinor: number) =>
     express({

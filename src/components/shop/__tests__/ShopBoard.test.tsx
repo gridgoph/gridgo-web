@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ShopBoard } from "@/components/shop/ShopBoard";
+import { ShopBoard, phoneStartLane } from "@/components/shop/ShopBoard";
 import type { Order } from "@/lib/api/types";
 import { boardColumns } from "@/lib/shop-board";
 import { DONE_LANE_LIMIT, boardSummary, filterColumns } from "@/lib/shop-board-ticket";
@@ -229,5 +229,63 @@ describe("ShopBoard", () => {
     document.removeEventListener("click", record);
     expect(kept).toEqual([false, true]);
     expect(onOpenTicket).not.toHaveBeenCalled();
+  });
+});
+
+describe("a phone opens on work (pre-release QA N5)", () => {
+  const withoutNew = () =>
+    boardFixtures(NOW).filter(
+      (order) => !(BOARD_FIXTURE_LANES.new as readonly string[]).includes(order.id),
+    );
+
+  it("starts at the first lane with tickets when New is empty", () => {
+    expect(phoneStartLane(boardColumns(withoutNew(), NOW))).toBe("printing");
+    expect(phoneStartLane(boardColumns(boardFixtures(NOW), NOW))).toBeNull();
+    expect(phoneStartLane(boardColumns([], NOW))).toBeNull();
+  });
+
+  function stubPhone(matches: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  }
+
+  it("scrolls the lanes to it on a phone, and leaves a PC's board where it is", () => {
+    // jsdom has no layout: give each lane a place across the strip.
+    const offset = vi
+      .spyOn(HTMLElement.prototype, "offsetLeft", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        const order = ["new", "printing", "checks", "ready", "done"];
+        const index = order.indexOf(this.getAttribute("data-lane") ?? "");
+        return index < 0 ? 0 : index * 300;
+      });
+    try {
+      stubPhone(true);
+      renderBoard(withoutNew());
+      expect(lane("printing").parentElement!.scrollLeft).toBe(300);
+      cleanup();
+      stubPhone(false);
+      renderBoard(withoutNew());
+      expect(lane("printing").parentElement!.scrollLeft).toBe(0);
+      cleanup();
+
+      // A first read that failed leaves an empty board; the retry still places it (review N-f).
+      stubPhone(true);
+      const props = (orders: Order[]) => {
+        const columns = boardColumns(orders, NOW);
+        return { columns, summary: boardSummary(columns, NOW), showMoney: true, now: NOW };
+      };
+      const { rerender } = render(<ShopBoard {...props([])} />);
+      expect(lane("printing").parentElement!.scrollLeft).toBe(0);
+      rerender(<ShopBoard {...props(withoutNew())} />);
+      expect(lane("printing").parentElement!.scrollLeft).toBe(300);
+    } finally {
+      offset.mockRestore();
+      vi.unstubAllGlobals();
+      vi.stubGlobal("React", React);
+    }
   });
 });

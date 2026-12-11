@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 
 import { BoardTicketCard } from "@/components/shop/BoardTicketCard";
@@ -8,6 +9,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { BoardColumn, BoardLaneId } from "@/lib/shop-board";
 import { DONE_LANE_LIMIT, type BoardSummary } from "@/lib/shop-board-ticket";
 import { cn } from "@/lib/utils";
+
+/** Below this width the lanes scroll sideways, one about a screen wide. */
+const PHONE_QUERY = "(max-width: 767px)";
+
+/**
+ * The lane a phone's Board opens on: the first that has tickets, so the first
+ * screen is work rather than "Nothing here". Null when the first lane already
+ * has tickets, or no lane has any (the Board then opens on New, as on a PC).
+ */
+export function phoneStartLane(columns: readonly BoardColumn[]): BoardLaneId | null {
+  if (columns.length === 0 || columns[0].tickets.length > 0) return null;
+  return columns.find((column) => column.tickets.length > 0)?.id ?? null;
+}
 
 /** Lanes where the shop itself moves the ticket on carry a small ring. */
 const SHOP_LANES: ReadonlySet<BoardLaneId> = new Set(["new", "printing", "ready"]);
@@ -54,6 +68,7 @@ function Lane({
         !first && "border-l-[1.5px] border-dashed border-[var(--shop-lane-border)]",
       )}
       data-testid={`board-lane-${column.id}`}
+      data-lane={column.id}
     >
       <div className="flex items-center gap-1.5">
         {SHOP_LANES.has(column.id) ? (
@@ -155,6 +170,24 @@ export function ShopBoard({
   onOpenTicket?: (orderId: string) => void;
   className?: string;
 }) {
+  // A phone opens on the first lane with tickets, once per visit: never
+  // after the shop has scrolled, and never again on a live refresh.
+  const lanes = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  const start = loading ? null : phoneStartLane(columns);
+  const anyTicket = columns.some((column) => column.tickets.length > 0);
+  useEffect(() => {
+    // An empty board (none yet, or the first read failed) waits for tickets.
+    if (loading || placed.current || !anyTicket) return;
+    placed.current = true;
+    const scroller = lanes.current;
+    if (!start || !scroller || scroller.scrollLeft > 0) return;
+    if (typeof window.matchMedia !== "function" || !window.matchMedia(PHONE_QUERY).matches) return;
+    const lane = scroller.querySelector<HTMLElement>(`[data-lane="${start}"]`);
+    // The strip is the lanes' offset parent (relative), so offsetLeft is within it.
+    if (lane) scroller.scrollLeft = lane.offsetLeft;
+  }, [loading, start, anyTicket]);
+
   return (
     <div
       className={cn("gg-shop-board flex min-h-0 flex-col gap-2 p-3", className)}
@@ -168,8 +201,9 @@ export function ShopBoard({
       </div>
 
       <div
+        ref={lanes}
         className={cn(
-          "grid min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto pt-2",
+          "relative grid min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto pt-2",
           "[grid-template-columns:repeat(5,minmax(16rem,1fr))] md:[grid-template-columns:repeat(5,minmax(11.875rem,1fr))]",
         )}
       >

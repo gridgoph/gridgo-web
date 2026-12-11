@@ -1280,6 +1280,39 @@ describe("test operations", () => {
   });
 });
 
+describe("a job's full page opened from the Board (pre-release QA N4)", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps Board marked in the rail and leads the breadcrumb back to it, in the shop's words", () => {
+    window.history.replaceState(null, "", "/supplier/jobs/ord_1?from=board");
+    renderShell("/supplier/jobs/ord_1");
+    const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(within(nav).getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "All jobs" })).not.toHaveAttribute("aria-current");
+    const crumb = screen.getByRole("navigation", { name: "breadcrumb" });
+    expect(within(crumb).getByRole("link", { name: "Back to Board" })).toHaveAttribute(
+      "href",
+      "/supplier/board",
+    );
+    expect(within(crumb).getByText("Job")).toBeInTheDocument();
+    expect(screen.queryByText("Order workspace")).not.toBeInTheDocument();
+  });
+
+  it("stays under All jobs when the job page was reached any other way", () => {
+    window.history.replaceState(null, "", "/supplier/jobs/ord_1");
+    renderShell("/supplier/jobs/ord_1");
+    const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(within(nav).getByRole("link", { name: "All jobs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const crumb = screen.getByRole("navigation", { name: "breadcrumb" });
+    expect(within(crumb).getByRole("link", { name: "Back to All jobs" })).toBeInTheDocument();
+  });
+});
+
 describe("supplier rail and top bar redesign", () => {
   it("shows Open until from /me/shop-status and links the shop box to Hours", async () => {
     // 10:00 AM Manila, inside the 8–6 window.

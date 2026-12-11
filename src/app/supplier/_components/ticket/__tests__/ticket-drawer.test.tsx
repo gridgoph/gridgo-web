@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   accept: vi.fn(),
   decline: vi.fn(),
   schedule: vi.fn(),
+  pickup: vi.fn(),
   push: vi.fn(),
   pathname: "/supplier/board",
 }));
@@ -39,6 +40,7 @@ vi.mock("@/lib/api/client", async () => {
     acceptExpressJob: m.accept,
     declineJob: m.decline,
     getShopMoneySchedule: m.schedule,
+    enterExpressPickupCode: m.pickup,
   };
 });
 
@@ -260,9 +262,10 @@ describe("ticket drawer", () => {
         "That step is no longer available for this job. Refresh to see where it stands.",
       ),
     ).toBeVisible();
+    // Opened from the Board, the full page keeps the Board as its place.
     expect(within(drawer).getByRole("link", { name: "Open full page" })).toHaveAttribute(
       "href",
-      "/supplier/jobs/ord_regular_1",
+      "/supplier/jobs/ord_regular_1?from=board",
     );
   });
 
@@ -288,13 +291,124 @@ describe("ticket drawer", () => {
       ),
     ).toBeVisible();
 
-    // The counter-code sheet opens over the drawer without closing it.
-    await user.click(within(drawer).getByRole("button", { name: /Type code/ }));
+    // The code and the cash tick sit in the drawer itself: no second sheet.
+    expect(within(drawer).queryByRole("button", { name: /Type code/ })).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { name: "Type the client’s code" })).toBeVisible();
+    expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(1);
+    // A counter pickup has no rider, so no rider words anywhere (P1, S4, S5).
+    expect(within(drawer).getByText(/Client picks up · Cash at your counter/)).toBeVisible();
+    expect(within(drawer).queryByText(/rider/i)).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole("list", { name: "Handover steps" })).not.toBeInTheDocument();
+
+    m.pickup.mockResolvedValue(undefined);
+    const handOver = within(drawer).getByRole("button", { name: /Code matches. Hand it over/ });
+    // The boxes take the code straight away (review N-c).
+    await waitFor(() =>
+      expect(within(drawer).getByLabelText("Client's code, 6 numbers")).toHaveFocus(),
+    );
+    await user.type(within(drawer).getByLabelText("Client's code, 6 numbers"), "012345");
+    expect(handOver).toBeDisabled();
+    await user.click(within(drawer).getByRole("checkbox", { name: /Collect/ }));
+    await user.click(handOver);
+    await waitFor(() =>
+      expect(m.pickup).toHaveBeenCalledWith("ord_cash_1", "012345", { cashReceived: true }),
+    );
+    expect(m.pickup).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an Express ticket in Express's own words: no second status, no GRIDGO checks, no repeated print line", async () => {
+    // The API projects the rider-packs flow on Express orders too.
+    const offer = { ...expressOffer(), handoverFlow: "rider_packs" } as Order;
+    const { drawer } = await openDrawer(offer);
+
+    expect(within(drawer).queryByText("GRIDGO checks")).not.toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "Type the client’s code" }),
+      within(within(drawer).getByRole("list", { name: "Where this ticket is" })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(4);
+    // The card's chip is the one status; the regular flow's chip is gone.
+    expect(within(drawer).getByText("New Express job · do this first")).toBeVisible();
+    expect(within(drawer).queryByText("Awaiting supplier decision")).not.toBeInTheDocument();
+    // The print line is said once, under What to make.
+    expect(within(drawer).getAllByText("25 pages · B&W · A4 · 1 side · 1 copy")).toHaveLength(1);
+  });
+
+  it("says the payment is not chosen yet on an accept-first offer", async () => {
+    const offer = base({
+      ...expressOffer(),
+      paymentMethod: "qr_manual",
+      payments: {
+        downpayment: {
+          amountMinor: 9_000,
+          method: "qr_manual",
+          status: "not_submitted",
+          reference: null,
+          submittedAt: null,
+          confirmedAt: null,
+          confirmedBy: null,
+          confirmationSource: null,
+        },
+      },
+      expressOrder: { ...expressOffer().expressOrder, acceptFlow: 2 },
+    });
+    const { drawer } = await openDrawer(offer);
+
+    const header = within(drawer).getByRole("heading", { name: "Document printing, A4" }).closest("header")!;
+    expect(within(header).getByText("Payment not chosen yet")).toBeVisible();
+    expect(within(drawer).queryByText("QR · GRIDGO pays you")).not.toBeInTheDocument();
+    expect(within(drawer).getByText(/Client picks up · Payment not chosen yet/)).toBeVisible();
+    expect(within(drawer).queryByText(/Paid in app/)).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { name: "How you get paid" })).toBeVisible();
+    expect(
+      within(drawer).getByText(
+        "The client chooses how to pay after you accept. This box shows how you get paid once they have.",
+      ),
     ).toBeVisible();
-    expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2);
-    expect(screen.getByTestId("ticket-drawer")).toBeInTheDocument();
+    // What the shop earns is said once, on the offer card.
+    expect(within(drawer).getAllByText("₱75.00")).toHaveLength(1);
+    expect(m.schedule).not.toHaveBeenCalled();
+  });
+
+  it("keeps the price on an accepted job while the client is still choosing how to pay", async () => {
+    const accepted = base({
+      ...expressOffer(),
+      state: "awaiting_initial_payment",
+      paymentMethod: "qr_manual",
+      shopAcceptance: { ...expressOffer().shopAcceptance!, status: "accepted" },
+      payments: {
+        downpayment: {
+          amountMinor: 9_000,
+          method: "qr_manual",
+          status: "not_submitted",
+          reference: null,
+          submittedAt: null,
+          confirmedAt: null,
+          confirmedBy: null,
+          confirmationSource: null,
+        },
+      },
+      expressOrder: { ...expressOffer().expressOrder, acceptBy: null, acceptFlow: 2 },
+    });
+    const { drawer } = await openDrawer(accepted);
+
+    expect(within(drawer).getByRole("heading", { name: "How you get paid · ₱75.00" })).toBeVisible();
+    expect(within(drawer).getAllByText(/₱75\.00/)).toHaveLength(1);
+    expect(within(drawer).getByText(/You accepted\. The client is choosing how to pay now/)).toBeVisible();
+    expect(within(drawer).queryByText(/after you accept/)).not.toBeInTheDocument();
+  });
+
+  it("links the full page without Board context when opened anywhere but the Board", async () => {
+    m.pathname = "/supplier/dashboard";
+    try {
+      const { drawer } = await openDrawer(regularStaged());
+      expect(within(drawer).getByRole("link", { name: "Open full page" })).toHaveAttribute(
+        "href",
+        "/supplier/jobs/ord_regular_1",
+      );
+    } finally {
+      m.pathname = "/supplier/board";
+    }
   });
 
   it("closes with Escape and with Close", async () => {
