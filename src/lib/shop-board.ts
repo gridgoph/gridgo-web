@@ -67,11 +67,13 @@ export const STATE_HOME: Readonly<Record<string, BoardHome>> = {
   client_correction: "off",
   proof_approval: "off",
   approved_for_matching: "off",
-  awaiting_checkout: "off",
   // Offered to this shop: accept or answer.
   supplier_assigned: "new",
-  // Accepted. The shop waits on the client's payment, then prints.
+  // Accepted. The shop waits on the client's payment, then prints. A shop
+  // that quoted its final price rests at `awaiting_checkout`, where it can
+  // still re-quote or cancel.
   supplier_accepted: "printing",
+  awaiting_checkout: "printing",
   awaiting_initial_payment: "printing",
   awaiting_downpayment: "printing",
   initial_payment_review: "printing",
@@ -126,6 +128,7 @@ export type BoardTicket = {
 
 const PAYMENT_WAIT: Readonly<Record<string, string>> = {
   supplier_accepted: "Waiting for the client's payment",
+  awaiting_checkout: "Waiting for the client's payment",
   awaiting_initial_payment: "Waiting for the client's payment",
   awaiting_downpayment: "Waiting for the client's payment",
   initial_payment_review: "GRIDGO is confirming the payment",
@@ -223,6 +226,9 @@ function doneText(order: Order): string {
       return "Completed";
     case "payout_released":
       return "Paid";
+    // The client did not collect it: it waits at the GRIDGO Office.
+    case "awaiting_collection":
+      return "At the GRIDGO Office";
     default:
       return "With the rider";
   }
@@ -251,12 +257,14 @@ function timeOf(value: string | null | undefined): number {
 function sortKey(ticket: BoardTicket): number {
   const info = ticket.keyInfo;
   if (info.kind === "answer_clock") return timeOf(info.deadlineAt);
+  // In New only a running clock counts: a ticket without one goes last.
+  if (ticket.lane === "new") return Number.POSITIVE_INFINITY;
   return timeOf(ticket.order.readyBy);
 }
 
 /**
  * The five lanes, each with its jobs. New jobs with the least time left come
- * first; elsewhere the earliest ready-by leads and a job without one goes
+ * first and a New job without a running clock last; elsewhere the earliest ready-by leads and a job without one goes
  * last. Done keeps the order the jobs came in.
  */
 export function boardColumns(orders: readonly Order[], now: Date = new Date()): BoardColumn[] {

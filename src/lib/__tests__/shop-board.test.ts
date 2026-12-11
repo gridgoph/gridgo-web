@@ -191,6 +191,17 @@ describe("Printing", () => {
     });
   });
 
+  it("keeps a job the shop quoted, waiting at checkout, on the board", () => {
+    const order = job({
+      state: "awaiting_checkout",
+      shopAcceptance: { ...pending("2026-12-11T05:30:00.000Z"), status: "accepted" },
+    });
+    const ticket = boardTicket(order, NOW);
+    expect(ticket?.lane).toBe("printing");
+    expect(ticket?.yourMove).toBe(false);
+    expect(ticket?.keyInfo).toEqual({ kind: "waiting", text: "Waiting for the client's payment" });
+  });
+
   it("asks for the start-of-production proof on the escrow plan", () => {
     const order = job({ state: "production", payoutPlanVersion: 2, payoutMilestones: escrowStages() });
     expect(boardTicket(order, NOW)).toMatchObject({ lane: "printing", yourMove: true });
@@ -278,6 +289,7 @@ describe("Ready and Done", () => {
     expect(text("delivered")).toEqual({ kind: "done", text: "Delivered" });
     expect(text("completed")).toEqual({ kind: "done", text: "Completed" });
     expect(text("payout_released")).toEqual({ kind: "done", text: "Paid" });
+    expect(text("awaiting_collection")).toEqual({ kind: "done", text: "At the GRIDGO Office" });
   });
 });
 
@@ -359,6 +371,19 @@ describe("board columns", () => {
     expect(ids("new")).toEqual(["soon", "late"]);
     expect(ids("printing")).toEqual(["today", "tomorrow", "unknown"]);
     expect(ids("checks")).toEqual([]);
+  });
+
+  it("puts a New job without a running clock after every clock, whatever its ready-by", () => {
+    const waiting = job({
+      id: "waiting",
+      state: "supplier_assigned",
+      readyBy: "2026-12-11T05:05:00.000Z",
+      shopRecovery: { id: "rec_1", status: "awaiting_payment" } as Order["shopRecovery"],
+    });
+    const noClock = job({ id: "no-clock", state: "supplier_assigned", readyBy: "2026-12-11T05:06:00.000Z" });
+    const offer = job({ id: "offer", state: "supplier_assigned", shopAcceptance: pending("2026-12-11T05:50:00.000Z") });
+    const column = boardColumns([waiting, noClock, offer], NOW).find((c) => c.id === "new");
+    expect(column?.tickets.map((ticket) => ticket.order.id)).toEqual(["offer", "waiting", "no-clock"]);
   });
 
   it("returns all five lanes, empty ones included", () => {
