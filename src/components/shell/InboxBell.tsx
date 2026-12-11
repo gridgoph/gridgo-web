@@ -325,12 +325,17 @@ function InboxPanel({
  * The count is a 20px monochrome pill (shadcn `primary` pair, never yellow)
  * with a surface-coloured ring so it lifts off the bell in both themes.
  */
-function bellTrigger(unreadCount: number) {
+function bellTrigger(unreadCount: number, shopStyle: boolean) {
   return (
     <Button
       variant="ghost"
       size="icon"
-      className="relative self-center data-open:bg-muted"
+      className={cn(
+        "relative self-center",
+        shopStyle
+          ? "bg-surface-variant hover:bg-overlay-hover data-open:bg-surface-high size-11 rounded-pill"
+          : "data-open:bg-muted",
+      )}
       aria-label={unreadLabel(unreadCount)}
       data-slot="inbox-bell"
     >
@@ -346,7 +351,12 @@ function bellTrigger(unreadCount: number) {
         <span
           aria-hidden
           data-slot="inbox-count"
-          className="bg-primary text-primary-foreground text-caption ring-surface absolute top-0 right-0 flex h-5 min-w-5 -translate-y-1/4 translate-x-1/4 items-center justify-center rounded-pill px-1.5 tabular-nums ring-2"
+          className={cn(
+            "text-caption absolute top-0 right-0 flex h-5 min-w-5 -translate-y-1/4 translate-x-1/4 items-center justify-center rounded-pill px-1.5 tabular-nums ring-2",
+            shopStyle
+              ? "bg-error ring-canvas text-white dark:text-canvas"
+              : "bg-primary text-primary-foreground ring-surface",
+          )}
           style={{ fontFamily: "var(--font-medium)" }}
         >
           {compactCount(unreadCount)}
@@ -417,7 +427,7 @@ export function InboxBell({ role }: { role: Role }) {
     }
   }
 
-  const trigger = bellTrigger(unreadCount);
+  const trigger = bellTrigger(unreadCount, role === "supplier");
 
   const confirm = (
     <DeleteNoticesDialog

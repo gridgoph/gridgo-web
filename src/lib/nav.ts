@@ -24,6 +24,7 @@ export type PortalRole = Extract<Role, "supplier" | "ops_admin" | "super_admin">
  */
 export type NavIconKey =
   | "dashboard"
+  | "board"
   | "jobs"
   | "catalogue"
   | "schedule"
@@ -211,6 +212,15 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           count: "jobs-need-action",
         },
         {
+          id: "supplier-board",
+          href: "/supplier/board",
+          label: "Board",
+          title: "Board",
+          icon: "board",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "supplier-jobs",
           href: "/supplier/jobs",
           label: "All jobs",
@@ -290,23 +300,42 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
       icon: "group-shop",
       items: [
         {
-          id: "supplier-my-shop",
-          href: "/supplier/my-shop",
-          label: "Overview",
-          title: "My shop",
-          icon: "my-shop",
-          ready: true,
-          placeholderBody: "",
-        },
-        {
           id: "supplier-catalogue",
           href: "/supplier/catalogue",
-          label: "Products",
-          title: "Products",
+          label: "Listings",
+          title: "Your listings",
           icon: "catalogue",
           ready: true,
           placeholderBody:
             "The shop board: listings clients pick from. Hunt, filter, and open a listing page. Uses GET/POST /me/catalog-items.",
+        },
+        {
+          id: "supplier-capacity",
+          href: "/supplier/capacity",
+          label: "Capacity",
+          title: "Capacity",
+          icon: "capacity",
+          ready: true,
+          placeholderBody:
+            "Edit daily/weekly capacity and turnaround on live service lines via updateSupplierService. Capability expansion re-enters verification.",
+        },
+        {
+          id: "supplier-shop-hours",
+          href: "/supplier/shop-hours",
+          label: "Hours and closed days",
+          title: "Hours and closed days",
+          icon: "shop-hours",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          id: "supplier-my-shop",
+          href: "/supplier/my-shop",
+          label: "Shop details and team",
+          title: "Shop details and team",
+          icon: "my-shop",
+          ready: true,
+          placeholderBody: "",
         },
         {
           id: "supplier-team",
@@ -316,15 +345,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "team",
           ready: true,
           placeholderBody: "",
-        },
-        {
-          id: "supplier-shop-hours",
-          href: "/supplier/shop-hours",
-          label: "Hours",
-          title: "Shop hours",
-          icon: "shop-hours",
-          ready: true,
-          placeholderBody: "",
+          railHidden: true,
         },
         {
           id: "supplier-shop",
@@ -334,6 +355,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "verification",
           ready: true,
           placeholderBody: "",
+          railHidden: true,
         },
         {
           id: "supplier-documents",
@@ -343,6 +365,7 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "reports",
           ready: true,
           placeholderBody: "",
+          railHidden: true,
         },
         {
           id: "supplier-product-types",
@@ -362,17 +385,6 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "products",
           ready: true,
           placeholderBody: "",
-          railHidden: true,
-        },
-        {
-          id: "supplier-capacity",
-          href: "/supplier/capacity",
-          label: "Capacity",
-          title: "Capacity",
-          icon: "capacity",
-          ready: true,
-          placeholderBody:
-            "Edit daily/weekly capacity and turnaround on live service lines via updateSupplierService. Capability expansion re-enters verification.",
           railHidden: true,
         },
         {
@@ -1665,6 +1677,7 @@ export type NavScope = {
  */
 export const SHOP_STAFF_NAV_IDS: ReadonlySet<string> = new Set([
   "supplier-today",
+  "supplier-board",
   "supplier-jobs",
   // Read-only shop status and the positive team view (gridgoph/gridgo-web#328).
   "supplier-my-shop",

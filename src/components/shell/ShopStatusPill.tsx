@@ -5,32 +5,29 @@ import Link from "next/link";
 import { Store } from "lucide-react";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { getExpressSettings, getMyShopHours } from "@/lib/api/client";
-import type { ExpressSettings, ShopHours } from "@/lib/api/types";
+import { getMyShopStatus } from "@/lib/api/shop-status";
 import { useShopAccess } from "@/lib/auth/shop-access";
-import { SHOP_STATUS_CHANGED, shopStatus } from "@/lib/shop-status";
+import type { MyShopStatus } from "@/lib/my-shop-status";
+import { railShopStatus, SHOP_STATUS_CHANGED } from "@/lib/shop-status";
 
 /**
- * The shop's name and status at the top of the rail: open or closed, Express
- * on or off. Hours and the Express switch are the Owner's (the API refuses
- * them to Staff), so a Staff login reads the shop's name only. Opens My shop
- * for the Owner, where both are changed.
+ * The shop box at the top of the supplier rail: shop name with "Open until …"
+ * or "Closed for now" from `GET /me/shop-status`. Owners and Managers open
+ * Hours and closed days on click; Staff see the status without a link to an
+ * Owner/Manager-only screen. On older servers without `/me/shop-status`, the
+ * status line stays empty rather than guessing.
  */
 export function ShopStatusPill({ onNavigate }: { onNavigate: () => void }) {
-  const { shop, staff } = useShopAccess();
-  const [hours, setHours] = useState<ShopHours | null>(null);
-  const [express, setExpress] = useState<ExpressSettings | null>(null);
+  const { shop, can } = useShopAccess();
+  const [myStatus, setMyStatus] = useState<MyShopStatus | null>(null);
 
   const load = useCallback(() => {
-    if (staff) return;
-    void getMyShopHours()
-      .then(setHours)
+    void getMyShopStatus()
+      .then((next) => {
+        if (next) setMyStatus(next);
+      })
       .catch(() => undefined);
-    // An API without the shop-wide switch answers 404: the pill leaves Express out.
-    void getExpressSettings()
-      .then(setExpress)
-      .catch(() => undefined);
-  }, [staff]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -43,38 +40,36 @@ export function ShopStatusPill({ onNavigate }: { onNavigate: () => void }) {
     };
   }, [load]);
 
-  const status = shopStatus(hours, express);
-  const name = shop?.name?.trim() || "Your shop";
-  const dot =
-    status.open == null
-      ? "var(--color-text-muted)"
-      : status.open
-        ? "var(--color-success)"
-        : "var(--color-text-muted)";
+  const status = railShopStatus(myStatus);
+  const name = myStatus?.shopName?.trim() || shop?.name?.trim() || "Your shop";
+  const label = status.line ? `${name}, ${status.line}` : name;
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
           size="lg"
-          className="bg-sidebar-accent/60 group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
+          data-slot="shop-status-box"
+          className="bg-sidebar-accent hover:bg-overlay-hover h-auto rounded-md px-3 py-2.5 group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
           tooltip={status.line ? `${name} · ${status.line}` : name}
-          render={staff ? <div /> : <Link href="/supplier/my-shop" />}
-          onClick={onNavigate}
-          aria-label={status.line ? `${name}, ${status.line}` : name}
+          render={can.editHours ? <Link href="/supplier/shop-hours" /> : <div />}
+          onClick={can.editHours ? onNavigate : undefined}
+          aria-label={label}
         >
-          <Store strokeWidth={1.75} aria-hidden />
-          <span className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate" style={{ fontFamily: "var(--font-medium)" }}>
+          <Store
+            strokeWidth={1.75}
+            className="hidden group-data-[collapsible=icon]:block"
+            aria-hidden
+          />
+          <span className="grid min-w-0 flex-1 gap-0.5 text-left leading-tight group-data-[collapsible=icon]:hidden">
+            <span
+              className="text-body text-sidebar-foreground truncate"
+              style={{ fontFamily: "var(--font-bold)" }}
+            >
               {name}
             </span>
             {status.line ? (
-              <span className="text-caption text-text-secondary flex items-center gap-1.5 truncate">
-                <span
-                  aria-hidden
-                  className="inline-block size-2 shrink-0 rounded-full"
-                  style={{ background: dot }}
-                />
+              <span className="text-caption text-text-secondary truncate">
                 {status.line}
               </span>
             ) : null}

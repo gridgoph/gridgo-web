@@ -33,6 +33,8 @@ export type MyShopStatus = {
   /** Today's opening windows in Manila minutes; empty on a closed day. */
   todayHours: DayHours[];
   isOpenNow: boolean;
+  /** Optional ISO timestamp when today's current open window ends. */
+  openUntil?: string | null;
   nextOpeningAt: string | null;
   temporarilyClosed: boolean;
   expressEnabled: boolean;
@@ -87,6 +89,7 @@ export function normalizeMyShopStatus(raw: unknown): MyShopStatus | null {
     hours,
     todayHours,
     isOpenNow: raw.isOpenNow === true,
+    openUntil: isoOf(raw.openUntil),
     nextOpeningAt: isoOf(raw.nextOpeningAt),
     temporarilyClosed: hours?.temporarilyClosed === true,
     expressEnabled: raw.expressEnabled !== false,

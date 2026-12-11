@@ -114,10 +114,11 @@ const forbiddenRef = vi.hoisted(() => {
   };
 });
 
-const { ordersRef, listOrdersMock, countMocks } = vi.hoisted(() => {
+const { ordersRef, listOrdersMock, countMocks, getMyShopStatusMock } = vi.hoisted(() => {
   const ordersRef = { current: [] as Array<Record<string, unknown>> };
   return {
     ordersRef,
+    getMyShopStatusMock: vi.fn(async () => null as Record<string, unknown> | null),
     listOrdersMock: vi.fn(async () => ordersRef.current),
     // Every other rail count reads an empty list unless a test says otherwise.
     countMocks: {
@@ -201,6 +202,10 @@ vi.mock("@/lib/api/support-chat", () => ({
   listSupportChatThreads: countMocks.listSupportChatThreads,
 }));
 
+vi.mock("@/lib/api/shop-status", () => ({
+  getMyShopStatus: getMyShopStatusMock,
+}));
+
 vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({
     isLoaded: true,
@@ -271,6 +276,7 @@ afterEach(() => {
     refreshInbox: async () => undefined,
   };
   vi.clearAllMocks();
+  getMyShopStatusMock.mockResolvedValue(null);
 });
 
 describe("AppShell chrome", () => {
@@ -1269,5 +1275,101 @@ describe("test operations", () => {
   it("shows no banner for ordinary Operations", () => {
     renderShell("/ops/orders");
     expect(screen.queryByRole("note", { name: "Test operations" })).toBeNull();
+  });
+});
+
+describe("supplier rail and top bar redesign", () => {
+  it("shows Open until from /me/shop-status and links the shop box to Hours", async () => {
+    getMyShopStatusMock.mockResolvedValue({
+      version: 2,
+      shopName: "Sample Print Shop",
+      hours: {
+        temporarilyClosed: false,
+        isOpenNow: true,
+        week: [{ weekday: 1, opensMinute: 480, closesMinute: 1080 }],
+        overrides: [],
+        closures: [],
+        todayExtension: null,
+      },
+      todayHours: [{ opensMinute: 480, closesMinute: 1080 }],
+      isOpenNow: true,
+      openUntil: null,
+      nextOpeningAt: null,
+      temporarilyClosed: false,
+      expressEnabled: true,
+      nightJobs: "off",
+      nightWindow: null,
+      printerDemandPings: false,
+      pausedUntil: null,
+    });
+    renderShell("/supplier/dashboard");
+    const box = await screen.findByRole("link", {
+      name: "Sample Print Shop, Open until 6:00 PM",
+    });
+    expect(box).toHaveAttribute("href", "/supplier/shop-hours");
+    expect(box).toHaveTextContent("Sample Print Shop");
+    expect(box).toHaveTextContent("Open until 6:00 PM");
+  });
+
+  it("shows Closed for now when /me/shop-status reports the shop is closed", async () => {
+    getMyShopStatusMock.mockResolvedValue({
+      version: 2,
+      shopName: "Sample Print Shop",
+      hours: null,
+      todayHours: [],
+      isOpenNow: false,
+      openUntil: null,
+      nextOpeningAt: null,
+      temporarilyClosed: true,
+      expressEnabled: true,
+      nightJobs: "off",
+      nightWindow: null,
+      printerDemandPings: false,
+      pausedUntil: null,
+    });
+    renderShell("/supplier/dashboard");
+    const box = await screen.findByRole("link", {
+      name: "Sample Print Shop, Closed for now",
+    });
+    expect(box).toHaveAttribute("href", "/supplier/shop-hours");
+  });
+
+  it("adds Help and Get the phone app to the supplier footer only, keeping Ops and Admin untouched", () => {
+    const { container } = renderShell("/supplier/dashboard");
+    const footer = container.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
+    expect(within(footer).getByRole("link", { name: "Help" })).toHaveAttribute(
+      "href",
+      "/supplier/phone-app#shop-help",
+    );
+    expect(within(footer).getByRole("link", { name: "Get the phone app" })).toHaveAttribute(
+      "href",
+      "/supplier/phone-app",
+    );
+    expect(container.querySelector('[data-slot="sidebar-header"]')).toHaveTextContent(
+      "for shops",
+    );
+
+    cleanup();
+    const { container: ops } = renderShell("/ops/overview");
+    const opsFooter = ops.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
+    expect(within(opsFooter).queryByRole("link", { name: "Help" })).toBeNull();
+    expect(within(opsFooter).queryByRole("link", { name: "Get the phone app" })).toBeNull();
+  });
+
+  it("renders greeting, page title, Find a job, and alerts bell in the supplier top bar only", () => {
+    const { container } = renderShell("/supplier/board");
+    const header = container.querySelector("header") as HTMLElement;
+    expect(header.querySelector('[data-slot="shop-greeting"]')).toHaveTextContent(
+      /^Magandang (umaga|hapon|gabi)/,
+    );
+    expect(within(header).getByRole("heading", { name: "Board" })).toBeInTheDocument();
+    expect(within(header).getByRole("searchbox", { name: "Find a job" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: /^Notifications/ })).toBeInTheDocument();
+
+    cleanup();
+    const { container: admin } = renderShell("/admin/overview");
+    const adminHeader = admin.querySelector("header") as HTMLElement;
+    expect(adminHeader.querySelector('[data-slot="shop-greeting"]')).toBeNull();
+    expect(within(adminHeader).queryByRole("searchbox", { name: "Find a job" })).toBeNull();
   });
 });
