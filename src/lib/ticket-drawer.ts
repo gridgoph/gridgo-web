@@ -23,7 +23,9 @@ import {
   settingsLine,
   workLine,
 } from "@/lib/express-shop";
-import { BOARD_LANES, boardHome, type BoardLaneId } from "@/lib/shop-board";
+import { BOARD_LANES, PAYMENT_WAIT, boardHome, type BoardLaneId } from "@/lib/shop-board";
+import { ticketQuantity } from "@/lib/shop-board-ticket";
+import { presentOrderState, type StatePresentation } from "@/lib/order-state";
 import { ridersPack, shopFinishedStep } from "@/lib/shop-handover";
 import { paymentOf, type ShopPaymentLabel } from "@/lib/shop-labels";
 import { clockLabel } from "@/lib/supplier-money";
@@ -43,7 +45,8 @@ export type TicketStep = {
  * is drawn only for an order whose finished photos GRIDGO reviews (a
  * rider-packs handover) or that is in that lane now (default D2-A). Express
  * skips it: the API projects the rider-packs flow on Express orders too, but
- * an Express job goes New, Printing, Ready, Done. Empty when the job is off the board (let
+ * an Express job goes New, Printing, Ready, Done. An approved review marks
+ * GRIDGO checks done while the job waits there for the shop's Ready. Empty when the job is off the board (let
  * go, timed out, moved or cancelled): the status says where it stands.
  */
 export function ticketSteps(order: Order, now: Date = new Date()): TicketStep[] {
@@ -54,12 +57,15 @@ export function ticketSteps(order: Order, now: Date = new Date()): TicketStep[] 
     (!isExpressDocumentOrder(order) && (ridersPack(order) || shopFinishedStep(order) != null));
   const lanes = BOARD_LANES.filter((lane) => lane.id !== "checks" || checks);
   const index = lanes.findIndex((lane) => lane.id === home);
+  // GRIDGO approved the finished photos: its checks are passed, and the
+  // shop's Ready move is next. The ticket stays in that lane on the board.
+  const checked = home === "checks" && shopFinishedStep(order)?.stage === "approved";
   return lanes.map((lane, position) => ({
     id: lane.id,
     name: lane.name,
     // Done is the end: a ticket there has passed it.
     at:
-      position < index || (home === "done" && lane.id === "done")
+      position < index || (home === "done" && lane.id === "done") || (checked && lane.id === "checks")
         ? "done"
         : position === index
           ? "now"
@@ -75,10 +81,9 @@ export function whatToMake(order: Order): string {
   if (isExpressDocumentOrder(order)) {
     return [workLine(order), settingsLine(order)].filter(Boolean).join(" · ");
   }
-  const quantity =
-    typeof order.quantity === "number" && order.quantity > 0
-      ? `${order.quantity}${order.unit ? ` ${order.unit}` : ""}`
-      : null;
+  // The board ticket's own words for the unit ("200 packs of 100").
+  const count = ticketQuantity(order);
+  const quantity = count ? `${count.count} ${count.unit}` : null;
   return [quantity, order.size, order.material, order.finish].filter(Boolean).join(" · ") || order.title;
 }
 
@@ -105,6 +110,8 @@ export type TicketPay =
   | { kind: "not_chosen"; amountMinor: number | null; offer: boolean }
   /** The client pays at the counter. */
   | { kind: "cash"; amountMinor: number | null; collectMinor: number | null }
+  /** Cash on delivery: the GRIDGO rider pays the shop in cash at pickup. */
+  | { kind: "rider_cash"; amountMinor: number | null }
   /** GRIDGO releases the shop's price in parts, by the order's own stages. */
   | { kind: "staged"; amountMinor: number | null; stages: number }
   /** Nothing known about how it is paid: only what the shop earns, if that. */
@@ -125,11 +132,31 @@ export function ticketPayOf(order: Order, { staff }: { staff: boolean }): Ticket
   if (payment === "cash") {
     return { kind: "cash", amountMinor, collectMinor: counterCashMinor(order) };
   }
+  if (riderPaysCash(order)) {
+    // The stage carries the frozen amount the rider pays; the shop's price otherwise.
+    const stage = order.payoutMilestones?.find((m) => m.code === "cash_shop")?.amountMinor;
+    const cashMinor = typeof stage === "number" && Number.isFinite(stage) ? stage : own;
+    return { kind: "rider_cash", amountMinor: !staff && typeof cashMinor === "number" ? cashMinor : null };
+  }
   const settlement = order.clientPayment?.settlement;
   const stages = order.payoutMilestones?.length ?? 0;
   if (settlement === "daily") return { kind: "daily", payment, amountMinor };
   if (settlement === "staged" || stages > 0) return { kind: "staged", amountMinor, stages };
   return { kind: "unknown", amountMinor };
+}
+
+/**
+ * Cash on delivery (`CASH_ON_DELIVERY_API.md`, payout plan 3): the client
+ * pays the rider, and the rider pays the shop in cash before pickup. Read
+ * from the client's method, the order's cash block, or the plan's one
+ * `cash_shop` stage, whichever the API sent.
+ */
+function riderPaysCash(order: Order): boolean {
+  return (
+    order.clientPayment?.methods?.includes("cash_to_rider") === true ||
+    order.cash?.method === "cash" ||
+    order.payoutMilestones?.some((m) => m.code === "cash_shop") === true
+  );
 }
 
 export type PayBoxWords = { title: string; body: string } | null;
@@ -179,6 +206,13 @@ export function payBoxWords(
       const fee = owner ? " GRIDGO's fee is settled with Pay GRIDGO on your Money page." : "";
       return { title: priced("Cash on counter"), body: `${lead}${keep}${fee}` };
     }
+    case "rider_cash":
+      return {
+        title: priced("The rider pays you in cash"),
+        body: amount
+          ? `The GRIDGO rider pays you ${amount} in cash at pickup.`
+          : "The GRIDGO rider pays you in cash at pickup.",
+      };
     case "staged":
       return {
         title: priced("GRIDGO pays you in parts"),
@@ -193,4 +227,22 @@ export function payBoxWords(
     case "unknown":
       return amount ? { title: `You earn ${amount} on this job`, body: "" } : null;
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Status chip                                                                 */
+
+/**
+ * The drawer's status chip. An Express job waiting on the client's payment
+ * says so in the board's words: the regular chip for that state names a
+ * downpayment, and Express is paid in full. Any other chip (a refund, a
+ * recovery, a pause) is left as it is.
+ */
+export function drawerStatusOf(order: Order, status: StatePresentation): StatePresentation {
+  if (!isExpressDocumentOrder(order)) return status;
+  const wait = PAYMENT_WAIT[order.state];
+  if (!wait) return status;
+  const plain = [presentOrderState(order.state).label, presentOrderState(order.state, order).label];
+  if (!plain.includes(status.label)) return status;
+  return { label: wait, tone: "info", icon: "clock" };
 }
