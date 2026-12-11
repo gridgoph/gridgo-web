@@ -18,6 +18,7 @@ import { formatPhp } from "@/lib/format";
 import { needsSupplierAction } from "@/lib/supplier-actions";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { JobsTable } from "../_components/JobsTable";
+import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 
 /** Whether a due date falls inside the next `hours`. */
 function isDueWithin(when: string | null | undefined, hours: number): boolean {
@@ -83,6 +84,8 @@ function SupplierJobsBoard() {
   // Staff never see what a job pays (the API strips it from their orders).
   const { staff: shopStaff } = useShopAccess();
   const now = useAcceptDeadlines(rows);
+  // A row opens its ticket in the drawer; the drawer links to the full page.
+  const { openTicket } = useTicketDrawer();
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) {
@@ -180,6 +183,7 @@ function SupplierJobsBoard() {
         now={now}
         loading={pending}
         initialFilter={query}
+        onOpen={(id) => openTicket(id, { onChange: () => void load() })}
         toolbar={
           <Button variant="secondary" disabled={loading} onClick={() => void load()}>
             Refresh

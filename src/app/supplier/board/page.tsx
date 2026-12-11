@@ -20,14 +20,9 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { boardColumns } from "@/lib/shop-board";
 import { boardSummary, filterColumns, ticketMatches } from "@/lib/shop-board-ticket";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
+import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 
 type BoardView = "board" | "table";
-
-/**
- * Opens a ticket. The ticket drawer (shop redesign, plan PR 7) passes its
- * `openTicket` here; until then a ticket is a link to its job page.
- */
-const openTicket: ((orderId: string) => void) | undefined = undefined;
 
 /** `useSearchParams` needs a Suspense boundary for the production build. */
 export default function SupplierBoardPage() {
@@ -95,6 +90,11 @@ function SupplierBoard() {
   // Wakes when the soonest answer hour runs out: the ticket leaves New, and a
   // reload brings what GRIDGO did with it.
   const now = useAcceptDeadlines(rows);
+  // A ticket opens in the drawer (plain left click); the drawer links to the
+  // full page, and new-tab clicks still follow the ticket's own link.
+  const drawer = useTicketDrawer();
+  const openTicket = (orderId: string) =>
+    drawer.openTicket(orderId, { onChange: () => void load() });
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) {
@@ -237,6 +237,7 @@ function SupplierBoard() {
             rows={tableRows}
             now={now}
             loading={pending}
+            onOpen={openTicket}
             toolbar={
               <Button variant="secondary" disabled={loading} onClick={() => void load()}>
                 Refresh

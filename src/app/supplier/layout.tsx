@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { SupplierLegalGate } from "@/app/supplier/_components/SupplierLegalGate";
 import { RoleGate } from "@/components/shell/RoleGate";
 import { ShopDeviceGate } from "@/components/shop-device/ShopDeviceGate";
+import { TicketDrawerProvider } from "@/app/supplier/_components/ticket/TicketDrawer";
 
 /**
  * The supplier tree is an installable web app (`public/supplier.webmanifest`).
@@ -40,7 +41,10 @@ export default function SupplierLayout({
   return (
     <ShopDeviceGate>
       <RoleGate allow="supplier">
-        <SupplierLegalGate>{children}</SupplierLegalGate>
+        <SupplierLegalGate>
+          {/* Any shop screen opens a job in the ticket drawer: `useTicketDrawer`. */}
+          <TicketDrawerProvider>{children}</TicketDrawerProvider>
+        </SupplierLegalGate>
       </RoleGate>
     </ShopDeviceGate>
   );

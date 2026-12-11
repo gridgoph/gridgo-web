@@ -67,12 +67,15 @@ export function JobsTable({
   loading,
   initialFilter,
   toolbar,
+  onOpen,
 }: {
   rows: Order[];
   now: Date;
   loading: boolean;
   initialFilter?: string;
   toolbar?: ReactNode;
+  /** Opens a row in the ticket drawer; without it, Open goes to the job page. */
+  onOpen?: (orderId: string) => void;
 }) {
   const { staff: shopStaff } = useShopAccess();
 
@@ -233,9 +236,13 @@ export function JobsTable({
       pageSize={15}
       initialFilter={initialFilter}
       toolbar={toolbar}
-      rowActions={(job) => (
-        <DataTableRowAction label="Open" icon={Eye} href={`/supplier/jobs/${job.id}`} />
-      )}
+      rowActions={(job) =>
+        onOpen ? (
+          <DataTableRowAction label="Open" icon={Eye} onClick={() => onOpen(job.id)} />
+        ) : (
+          <DataTableRowAction label="Open" icon={Eye} href={`/supplier/jobs/${job.id}`} />
+        )
+      }
     />
   );
 }
