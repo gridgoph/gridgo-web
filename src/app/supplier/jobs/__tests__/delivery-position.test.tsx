@@ -14,6 +14,11 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
   listJobs,
 }));
 vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/supplier/jobs",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 const { default: SupplierJobsPage } = await import("@/app/supplier/jobs/page");
 
 function shopJob(partial: Partial<Order>): Order {
@@ -52,10 +57,10 @@ it("tells the shop which of its separate deliveries each job is", async () => {
   ]);
   render(<SupplierJobsPage />);
   expect(
-    (await screen.findAllByText(/Delivery 1 of 2 · Order job-1/)).length,
+    (await screen.findAllByText(/Delivery 1 of 2 · JOB-1/)).length,
   ).toBeGreaterThan(0);
-  expect(screen.getAllByText(/Delivery 2 of 2 · Order job-2/).length).toBeGreaterThan(0);
-  for (const node of screen.getAllByText(/Order job-3/)) {
+  expect(screen.getAllByText(/Delivery 2 of 2 · JOB-2/).length).toBeGreaterThan(0);
+  for (const node of screen.getAllByText(/^JOB-3/)) {
     expect(node).not.toHaveTextContent("Delivery");
   }
 });

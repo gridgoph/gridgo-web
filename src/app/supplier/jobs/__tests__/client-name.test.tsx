@@ -14,6 +14,11 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
   listJobs,
 }));
 vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/supplier/jobs",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 const { default: SupplierJobsPage } = await import("@/app/supplier/jobs/page");
 
 function shopJob(): Order {
