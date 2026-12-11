@@ -49,6 +49,7 @@ import { waitingTopups } from "@/lib/cash";
 import { listSupportChatThreads } from "@/lib/api/support-chat";
 import type { InvalidateResource, Order } from "@/lib/api/types";
 import { useLegalInboxReload } from "@/lib/live/useLegalInboxReload";
+import { useLiveOptional } from "@/lib/live/LiveProvider";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import type { NavCountKey } from "@/lib/nav";
@@ -423,6 +424,28 @@ function OrderCountsSource({
 }
 
 /**
+ * Give the stream a head start over the many secondary desk badges. Otherwise
+ * those reads queue ahead of the stream and all repeat when it connects.
+ * Once started, keep the readers mounted through outages so their normal
+ * fallback polling, last good counts and reconnect refreshes still work.
+ */
+function useStartSecondaryCounts() {
+  const live = useLiveOptional();
+  const connected = live?.live;
+  const [started, setStarted] = useState(connected !== false);
+  useEffect(() => {
+    if (started) return;
+    if (connected !== false) {
+      setStarted(true);
+      return;
+    }
+    const timer = setTimeout(() => setStarted(true), 500);
+    return () => clearTimeout(timer);
+  }, [connected, started]);
+  return started;
+}
+
+/**
  * Reads each count once for the whole rail, and only the counts this rail
  * actually shows: a supplier rail never asks for the orders list, and a
  * folded group and its open rows never read the same list twice.
@@ -438,6 +461,7 @@ export function NavCountsProvider({
 }) {
   const [counts, setCounts] = useState<NavCounts>({});
   const orderSources = sources.filter(isOrderCount);
+  const startSecondary = useStartSecondaryCounts();
   const onCount = useCallback((source: NavCountKey, count: number) => {
     setCounts((prev) => (prev[source] === count ? prev : { ...prev, [source]: count }));
   }, []);
@@ -450,9 +474,9 @@ export function NavCountsProvider({
       {sources.map((source) =>
         isOrderCount(source) ? null : source === "jobs-need-action" ? (
           <JobsActionCount key={source} onCount={onCount} />
-        ) : (
+        ) : startSecondary ? (
           <NavCountSource key={source} source={source} pathname={pathname} onCount={onCount} />
-        ),
+        ) : null,
       )}
       {children}
     </NavCountsContext.Provider>

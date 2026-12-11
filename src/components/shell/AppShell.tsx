@@ -721,10 +721,21 @@ function RailNavSubItem({
   const active = isActiveHref(pathname, item.href);
   const counts = useNavCounts();
   const phrase = itemCountPhrase(item, counts);
+  // Avoid downloading the chart library on every visit to a To do page.
+  // Only warm that route when the person points at it or reaches it by keyboard.
+  const [intent, setIntent] = useState(false);
+  const deferCharts = item.id === "supplier-performance" && !intent;
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton
-        render={<Link href={item.href} />}
+        render={
+          <Link
+            href={item.href}
+            prefetch={deferCharts ? false : undefined}
+            onMouseEnter={deferCharts ? () => setIntent(true) : undefined}
+            onFocus={deferCharts ? () => setIntent(true) : undefined}
+          />
+        }
         isActive={active}
         aria-label={phrase ? countedName(item.label, phrase) : undefined}
         onClick={onNavigate}

@@ -19,6 +19,7 @@ import {
   openNotificationStream,
   type NotificationStreamHandle,
 } from "@/lib/api/notifications";
+import { clearSharedReads } from "@/lib/api/sharedReads";
 import type { InvalidatePing, Notification, Role } from "@/lib/api/types";
 import {
   isFreshArrival,
@@ -248,6 +249,9 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
         },
         onStatus: (next) => {
           if (cancelled) return;
+          // A badge starting now must not join a page read from before the
+          // subscription. Missed invalidations are not replayed by the stream.
+          if (next) clearSharedReads();
           setLive(next);
           if (next) {
             void refreshInbox().catch(() => undefined);

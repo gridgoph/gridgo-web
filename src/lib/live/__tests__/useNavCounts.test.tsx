@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -68,7 +68,10 @@ describe("nav badges", () => {
 
     render(
       <LiveContext.Provider value={live}>
-        <NavCountsProvider sources={["chat-unread", "issue-reports-new"]} pathname="/ops/overview">
+        <NavCountsProvider
+          sources={["chat-unread", "issue-reports-new"]}
+          pathname="/ops/overview"
+        >
           <Badges />
         </NavCountsProvider>
       </LiveContext.Provider>,
@@ -90,3 +93,48 @@ describe("nav badges", () => {
     });
   });
 });
+
+it.each([true, false])(
+  "starts secondary badges once on connection or timeout (quick stream: %s)",
+  async (quick) => {
+    vi.useFakeTimers();
+    listIssueReports.mockClear().mockResolvedValue({ counts: { new: 7 } });
+    const context: LiveContextValue = {
+      live: false,
+      notifications: [],
+      unreadCount: 0,
+      snapshot: null,
+      subscribe: () => () => undefined,
+      markRead: async () => {},
+      markAllRead: async () => {},
+      remove: async () => {},
+      refreshInbox: async () => {},
+    };
+    const tree = (live: boolean) => (
+      <LiveContext.Provider value={{ ...context, live }}>
+        <NavCountsProvider sources={["issue-reports-new"]} pathname="/ops/overview">
+          <Badges />
+        </NavCountsProvider>
+      </LiveContext.Provider>
+    );
+    try {
+      const { rerender } = render(tree(false));
+      expect(listIssueReports).not.toHaveBeenCalled();
+      if (quick) rerender(tree(true));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(listIssueReports).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("reports 7")).toBeInTheDocument();
+      rerender(tree(false));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(listIssueReports).toHaveBeenCalledTimes(2);
+      rerender(tree(true));
+      expect(listIssueReports).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

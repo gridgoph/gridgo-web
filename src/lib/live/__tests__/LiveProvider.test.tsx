@@ -10,6 +10,7 @@ import {
   deleteNotification,
   type NotificationStreamHandlers,
 } from "@/lib/api/notifications";
+import { sharedRead } from "@/lib/api/sharedReads";
 import type { Notification } from "@/lib/api/types";
 vi.stubGlobal("React", React);
 let handlers: NotificationStreamHandlers;
@@ -96,6 +97,18 @@ it("reconciles the visible order immediately after a short reconnect", async () 
     handlers.onStatus?.(true);
   });
   await waitFor(() => expect(screen.getByText("confirmed")).toBeTruthy());
+});
+it("starts fresh shared reads when the stream connects", async () => {
+  list.mockResolvedValue({ notifications: [], snapshot: null });
+  render(<LiveProvider><Orders /></LiveProvider>);
+  const read = vi.fn(async () => "after");
+  const before = sharedRead("badge", async () => "before");
+  await act(async () => {
+    handlers.onStatus?.(true);
+    expect(await sharedRead("badge", read)).toBe("after");
+  });
+  expect(await before).toBe("before");
+  expect(read).toHaveBeenCalledTimes(1);
 });
 it("does not restore the old inbox when an old account read resolves late", async () => {
   let resolve!: (value: unknown) => void;
