@@ -253,7 +253,7 @@ describe("GRIDGO checks (rider-packs handover)", () => {
     });
   });
 
-  it("gives an approved job back to the shop to mark ready", () => {
+  it("keeps an approved job in GRIDGO checks, the shop's move to mark it ready (QA X3)", () => {
     const order = job({
       state: "supplier_self_qc",
       handoverFlow: "rider_packs",
@@ -262,7 +262,11 @@ describe("GRIDGO checks (rider-packs handover)", () => {
         review: { at: "2026-12-11T04:30:00.000Z", by: "ops_1", decision: "approved", note: "" },
       },
     } as Partial<Order>);
-    expect(boardTicket(order, NOW)).toMatchObject({ lane: "printing", yourMove: true });
+    expect(boardTicket(order, NOW)).toMatchObject({
+      lane: "checks",
+      yourMove: true,
+      keyInfo: { kind: "waiting", text: "GRIDGO approved your photos" },
+    });
   });
 });
 
