@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { getMyShopHours, getSettings, isApiError, updateMyShopHours } from "@/lib/api/client";
+import { SHOP_STATUS_CHANGED } from "@/lib/shop-status";
 import type { ScheduleClosure, ShopHours, ShopHoursPatch, WeeklyWindow } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
@@ -96,6 +97,8 @@ export default function SupplierShopHoursPage() {
     setSaving(true);
     try {
       setHours(await updateMyShopHours(current.version, patch));
+      // The rail's shop box reads "Open until …"; new hours or an extension move it.
+      window.dispatchEvent(new Event(SHOP_STATUS_CHANGED));
       return null;
     } catch (err) {
       if (isApiError(err) && err.code === "supplier_profile_stale") void reload();

@@ -87,15 +87,17 @@ describe("Share via Messenger", () => {
 });
 
 describe("Staff navigation", () => {
-  it("leaves Staff with To do's Today and All jobs, a read-only My shop and the team, with no Money or settings", () => {
+  it("leaves Staff with To do's Today, Board and All jobs, a read-only My shop and the team, with no Money or settings", () => {
     expect([...SHOP_STAFF_NAV_IDS]).toEqual([
       "supplier-today",
+      "supplier-board",
       "supplier-jobs",
       "supplier-my-shop",
       "supplier-team",
     ]);
     expect(navForRole("supplier", { shopStaff: true }).map((i) => i.href)).toEqual([
       "/supplier/dashboard",
+      "/supplier/board",
       "/supplier/jobs",
       "/supplier/my-shop",
       "/supplier/team",
@@ -107,10 +109,11 @@ describe("Staff navigation", () => {
     expect(SHOP_STAFF_HOME).toBe("/supplier/dashboard");
   });
 
-  it("gives a Manager the schedule, products and hours too, never Money", () => {
+  it("gives a Manager the schedule, products and hours too, never Money or Capacity", () => {
     const hrefs = navForRole("supplier", { shopStaff: true, shopManager: true }).map((i) => i.href);
     expect(hrefs).toEqual(
       expect.arrayContaining([
+        "/supplier/board",
         "/supplier/schedule",
         "/supplier/catalogue",
         "/supplier/shop-hours",
@@ -119,11 +122,14 @@ describe("Staff navigation", () => {
       ]),
     );
     expect(hrefs.some((href) => href.startsWith("/supplier/payout"))).toBe(false);
-    for (const path of ["/supplier/catalogue/new", "/supplier/catalogue/item_1", "/supplier/shop-hours"]) {
+    expect(hrefs).not.toContain("/supplier/capacity");
+    for (const path of ["/supplier/board", "/supplier/catalogue/new", "/supplier/catalogue/item_1", "/supplier/shop-hours"]) {
       expect(shopStaffAllowsPath(path, true)).toBe(true);
+    }
+    for (const path of ["/supplier/catalogue/new", "/supplier/catalogue/item_1", "/supplier/shop-hours"]) {
       expect(shopStaffAllowsPath(path)).toBe(false);
     }
-    for (const path of ["/supplier/payouts", "/supplier/payout-account", "/supplier/shop", "/supplier/documents"]) {
+    for (const path of ["/supplier/payouts", "/supplier/payout-account", "/supplier/shop", "/supplier/documents", "/supplier/capacity"]) {
       expect(shopStaffAllowsPath(path, true)).toBe(false);
     }
   });
@@ -142,6 +148,7 @@ describe("Staff navigation", () => {
   it.each([
     "/supplier",
     "/supplier/",
+    "/supplier/board",
     "/supplier/jobs",
     "/supplier/jobs/ord_1",
     "/supplier/jobs/ord_1/files",

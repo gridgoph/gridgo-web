@@ -4,17 +4,26 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import {
+  EXPRESS_ACCEPT_SECONDS,
+  EXPRESS_URGENT_SECONDS,
   alreadyPaidAtCounter,
+  collectsCashAtCounter,
+  counterCashMinor,
   counterCodeDigits,
   counterCodeOutcome,
+  pickupPinLockedByGridgo,
   downloadedFileIds,
   expressNeedsRegularSteps,
   expressPaymentReview,
   expressReadySteps,
   expressStage,
   fileAccessJobId,
+  formatAnswerWindowSeconds,
   formatOfferClock,
+  isExpressOfferUrgent,
   offerSecondsLeft,
+  offerWindowFraction,
+  offerWindowSeconds,
   paymentLine,
   printChips,
   settingsLine,
@@ -23,6 +32,8 @@ import {
   viewerBlobType,
   viewerKind,
   workLine,
+  expressPaymentNotChosen,
+  isExpressCounterPickup,
 } from "@/lib/express-shop";
 
 function express(over: Partial<Order> = {}): Order {
@@ -101,11 +112,57 @@ describe("Express stage and clock", () => {
     expect(expressStage(order)).toBeNull();
   });
 
-  it("counts down the five minutes and never below zero", () => {
+  it("counts down the acceptance window and never below zero", () => {
     const order = express();
     expect(offerSecondsLeft(order, new Date("2026-11-22T05:00:48.000Z"))).toBe(252);
     expect(formatOfferClock(252)).toBe("4:12");
     expect(offerSecondsLeft(order, new Date("2026-11-22T06:00:00.000Z"))).toBe(0);
+  });
+
+  it("computes the ring fraction from windowSeconds and falls back to 300 s when absent", () => {
+    const sixty = express({
+      shopAcceptance: {
+        supplierId: "shop_1",
+        assignedAt: "2026-11-22T05:00:00.000Z",
+        deadlineAt: "2026-11-22T05:01:00.000Z",
+        workingMinutes: 1,
+        windowSeconds: 60,
+        status: "pending",
+      },
+      expressOrder: { status: "sending", acceptBy: "2026-11-22T05:01:00.000Z" },
+    });
+    expect(offerWindowSeconds(sixty)).toBe(60);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T05:00:15.000Z"))).toBeCloseTo(0.75, 5);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T05:00:48.000Z"))).toBeCloseTo(0.2, 5);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T04:59:30.000Z"))).toBe(1);
+    expect(offerWindowFraction(sixty, new Date("2026-11-22T05:02:00.000Z"))).toBe(0);
+
+    const threeHundred = express({
+      shopAcceptance: { ...express().shopAcceptance!, windowSeconds: 300 },
+    });
+    expect(offerWindowSeconds(threeHundred)).toBe(300);
+    expect(offerWindowFraction(threeHundred, new Date("2026-11-22T05:00:30.000Z"))).toBeCloseTo(0.9, 5);
+
+    const absent = express();
+    expect(offerWindowSeconds(absent)).toBeNull();
+    expect(EXPRESS_ACCEPT_SECONDS).toBe(300);
+    expect(offerWindowFraction(absent, new Date("2026-11-22T05:04:15.000Z"))).toBeCloseTo(45 / 300, 5);
+  });
+
+  it("flags urgency strictly under 15 seconds and formats window lengths", () => {
+    expect(EXPRESS_URGENT_SECONDS).toBe(15);
+    expect(isExpressOfferUrgent(15)).toBe(false);
+    expect(isExpressOfferUrgent(14)).toBe(true);
+    expect(isExpressOfferUrgent(12)).toBe(true);
+    expect(isExpressOfferUrgent(1)).toBe(true);
+    expect(isExpressOfferUrgent(0)).toBe(false);
+
+    expect(formatAnswerWindowSeconds(45)).toBe("45 seconds");
+    expect(formatAnswerWindowSeconds(60)).toBe("1 minute");
+    expect(formatAnswerWindowSeconds(90)).toBe("1 minute 30 seconds");
+    expect(formatAnswerWindowSeconds(300)).toBe("5 minutes");
+    expect(formatAnswerWindowSeconds(3600)).toBe("1 hour");
+    expect(formatAnswerWindowSeconds(5400)).toBe("1 hour 30 minutes");
   });
 });
 
@@ -149,6 +206,48 @@ describe("the client's code", () => {
     expect(locked).toEqual({ kind: "locked", until: new Date("2026-11-22T05:15:00.000Z") });
     expect(counterCodeOutcome(new ApiError(409, { error: "payment_required" }))).toEqual({ kind: "unpaid" });
     expect(counterCodeOutcome(new Error("x"))).toEqual({ kind: "other" });
+  });
+
+  it("reads a locked PIN and a missing cash confirmation", () => {
+    expect(counterCodeOutcome(new ApiError(423, { error: "express_pickup_pin_locked" }))).toEqual({
+      kind: "pin_locked",
+    });
+    expect(
+      counterCodeOutcome(new ApiError(409, { error: "express_cash_confirmation_required" })),
+    ).toEqual({ kind: "cash_required" });
+  });
+});
+
+describe("cash at the counter", () => {
+  const express = (expressOrder: Order["expressOrder"]) =>
+    ({ orderType: "express", expressOrder }) as Pick<Order, "orderType" | "expressOrder">;
+
+  it("takes GRIDGO's amount as sent, never working it out", () => {
+    const order = express({ counterCollection: { amountMinor: 11_520 } });
+    expect(counterCashMinor(order)).toBe(11_520);
+    expect(collectsCashAtCounter(order)).toBe(true);
+  });
+
+  it("collects nothing when GRIDGO says 0 or sends nothing", () => {
+    expect(counterCashMinor(express({ counterCollection: { amountMinor: 0 } }))).toBe(0);
+    expect(collectsCashAtCounter(express({ counterCollection: { amountMinor: 0 } }))).toBe(false);
+    expect(counterCashMinor(express({}))).toBeNull();
+    expect(counterCashMinor(express(null))).toBeNull();
+    expect(collectsCashAtCounter(express({}))).toBe(false);
+  });
+
+  it("reads GRIDGO's PIN lock, missing as unlocked", () => {
+    expect(pickupPinLockedByGridgo(express({ pickupPinLocked: true }))).toBe(true);
+    expect(pickupPinLockedByGridgo(express({ pickupPinLocked: false }))).toBe(false);
+    expect(pickupPinLockedByGridgo(express({}))).toBe(false);
+  });
+
+  it("ignores a malformed amount and a non-Express order", () => {
+    expect(counterCashMinor(express({ counterCollection: { amountMinor: -5 } }))).toBeNull();
+    expect(counterCashMinor(express({ counterCollection: { amountMinor: 1.5 } }))).toBeNull();
+    expect(
+      counterCashMinor({ orderType: "standard", expressOrder: { counterCollection: { amountMinor: 500 } } } as never),
+    ).toBeNull();
   });
 });
 
@@ -332,5 +431,67 @@ describe("expressPaymentReview", () => {
         },
       }),
     ).toBeNull();
+  });
+});
+
+describe("how the client pays, before and after they choose (pre-release QA)", () => {
+  const acceptFirst = (over: Partial<Order> = {}) =>
+    express({
+      expressOrder: { ...express().expressOrder, acceptFlow: 2 },
+      payments: {
+        downpayment: {
+          amountMinor: 900, method: "qr_manual", status: "not_submitted", reference: null,
+          submittedAt: null, confirmedAt: null, confirmedBy: null, confirmationSource: null,
+        },
+      },
+      ...over,
+    });
+
+  it("says cash at the shop's own counter on a pickup, and to the rider on a delivery", () => {
+    expect(paymentLine(express({ paymentClassification: "cash" }))).toBe("Cash at your counter");
+    expect(paymentLine(express({ paymentMethod: "counter_cash" }))).toBe("Cash at your counter");
+    expect(
+      paymentLine(express({ paymentClassification: "cash", fulfillmentMode: "delivery" })),
+    ).toBe("Cash to the rider");
+  });
+
+  it("reads an accept-first offer as not chosen until the client chooses", () => {
+    expect(expressPaymentNotChosen(acceptFirst())).toBe(true);
+    expect(paymentLine(acceptFirst())).toBe("Payment not chosen yet");
+    // Accepted, the client still choosing.
+    expect(expressPaymentNotChosen(acceptFirst({ state: "awaiting_initial_payment" }))).toBe(true);
+    // Staff see no payments, only the default method: still not chosen.
+    expect(expressPaymentNotChosen(acceptFirst({ payments: undefined }))).toBe(true);
+  });
+
+  it("follows the client's choice", () => {
+    expect(
+      expressPaymentNotChosen(
+        acceptFirst({ state: "awaiting_initial_payment", paymentMethod: "counter_cash" }),
+      ),
+    ).toBe(false);
+    expect(
+      expressPaymentNotChosen(acceptFirst({ state: "awaiting_initial_payment", paymentMethod: "cash" })),
+    ).toBe(false);
+    const sent = acceptFirst({ state: "awaiting_initial_payment" });
+    sent.payments!.downpayment!.status = "pending_confirmation";
+    expect(expressPaymentNotChosen(sent)).toBe(false);
+    expect(expressPaymentNotChosen(acceptFirst({ state: "payment_authorized" }))).toBe(false);
+    // A voucher, as the Staff projection says it (review N-a).
+    const staff = { payments: undefined, clientPayment: undefined };
+    expect(expressPaymentNotChosen(acceptFirst({ ...staff, paymentMethod: "gridgo_voucher" }))).toBe(false);
+    expect(expressPaymentNotChosen(acceptFirst({ ...staff, paymentClassification: "voucher" }))).toBe(false);
+  });
+
+  it("leaves pay-at-checkout Express and every other order as they are", () => {
+    expect(expressPaymentNotChosen(express())).toBe(false);
+    expect(paymentLine(express())).toBe("Paid in app");
+    expect(expressPaymentNotChosen(acceptFirst({ orderType: undefined }))).toBe(false);
+  });
+
+  it("knows a counter pickup from a delivery and from a regular job", () => {
+    expect(isExpressCounterPickup(express())).toBe(true);
+    expect(isExpressCounterPickup(express({ fulfillmentMode: "delivery" }))).toBe(false);
+    expect(isExpressCounterPickup(express({ orderType: undefined }))).toBe(false);
   });
 });

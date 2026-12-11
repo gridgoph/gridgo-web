@@ -226,7 +226,7 @@ export function awaitsCounterCode(order: Order): boolean {
 }
 
 /** Seconds left on an offer, never below zero; null when no clock runs. */
-export function offerSecondsLeft(order: Order, now: Date): number | null {
+export function offerSecondsLeft(order: ExpressFields, now: Date): number | null {
   const at = Date.parse(expressView(order)?.acceptBy ?? "");
   if (!Number.isFinite(at)) return null;
   return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
@@ -238,8 +238,54 @@ export function formatOfferClock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The five minutes, for the ring's fraction. */
+/** Legacy five-minute fallback when `shopAcceptance.windowSeconds` is absent. */
 export const EXPRESS_ACCEPT_SECONDS = 5 * 60;
+
+/** Express answer clock turns red strictly under 15 seconds. */
+export const EXPRESS_URGENT_SECONDS = 15;
+
+/**
+ * Known Express acceptance window length in seconds from `shopAcceptance.windowSeconds`,
+ * or null when absent (older API / legacy v1 offer). Never guesses a duration.
+ */
+export function offerWindowSeconds(order: ExpressFields | null | undefined): number | null {
+  const value = order?.shopAcceptance?.windowSeconds;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Remaining fraction (0–1) of an Express offer's answer window. Uses
+ * `shopAcceptance.windowSeconds` when the order carries it and falls back to
+ * `EXPRESS_ACCEPT_SECONDS` (300 s) when absent. Null when no clock runs.
+ */
+export function offerWindowFraction(order: ExpressFields, now: Date): number | null {
+  const left = offerSecondsLeft(order, now);
+  if (left == null) return null;
+  const total = offerWindowSeconds(order) ?? EXPRESS_ACCEPT_SECONDS;
+  return Math.min(1, Math.max(0, left / total));
+}
+
+/** True when an active Express offer has strictly under 15 seconds left. */
+export function isExpressOfferUrgent(seconds: number): boolean {
+  return seconds > 0 && seconds < EXPRESS_URGENT_SECONDS;
+}
+
+/** Plain-language window duration: 60 → "1 minute", 300 → "5 minutes", 3600 → "1 hour". */
+export function formatAnswerWindowSeconds(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total === 0) return "0 seconds";
+  if (total < 60) {
+    return `${total} ${total === 1 ? "second" : "seconds"}`;
+  }
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} ${hours === 1 ? "hour" : "hours"}`);
+  if (minutes > 0) parts.push(`${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
+  if (secs > 0) parts.push(`${secs} ${secs === 1 ? "second" : "seconds"}`);
+  return parts.join(" ");
+}
 
 /* -------------------------------------------------------------------------- */
 /* Words on the card                                                           */
@@ -264,18 +310,84 @@ export function paymentKind(
   return null;
 }
 
+type PaymentChoiceFields = Partial<
+  Pick<
+    Order,
+    | "orderType"
+    | "expressOrder"
+    | "state"
+    | "paymentMethod"
+    | "payments"
+    | "clientPayment"
+    | "paymentClassification"
+  >
+>;
+
+/** States an accept-first order holds before the client has paid. */
+const BEFORE_CLIENT_PAYS = new Set(["supplier_assigned", "awaiting_initial_payment"]);
+
+/**
+ * An accept-first Express order (`expressOrder.acceptFlow` 2) whose client has
+ * not chosen how to pay yet. The client pays only after the shop accepts, and
+ * may then pay by QR or in cash at the counter, so until then the order's
+ * default installment (`qr_manual`) says nothing about how this job is paid.
+ * It counts as chosen once cash is picked (`counter_cash`, or `cash` in the
+ * Staff projection) or a payment was sent (`pending_confirmation` and on).
+ * An API without `acceptFlow` reads as chosen, as today.
+ */
+export function expressPaymentNotChosen(
+  order: PaymentChoiceFields | null | undefined,
+): boolean {
+  if (!order || !isExpressDocumentOrder(order)) return false;
+  if (obj(order.expressOrder)?.acceptFlow !== 2) return false;
+  if (!order.state || !BEFORE_CLIENT_PAYS.has(order.state)) return false;
+  if (order.paymentMethod === "counter_cash" || order.paymentMethod === "cash") return false;
+  // A GRIDGO voucher covers it: Staff read that from these two fields alone.
+  if (order.paymentMethod === "gridgo_voucher" || order.paymentClassification === "voucher") {
+    return false;
+  }
+  const methods = order.clientPayment?.methods;
+  if (Array.isArray(methods) && methods.includes("counter_cash")) return false;
+  const first = order.payments?.downpayment;
+  if (first?.method === "cash") return false;
+  return first?.status == null || first.status === "not_submitted";
+}
+
+/** An Express job the client collects at the shop's counter with a code. */
+export function isExpressCounterPickup(
+  order: Partial<Pick<Order, "orderType" | "fulfillmentMode">> | null | undefined,
+): boolean {
+  return isExpressDocumentOrder(order) && order?.fulfillmentMode === "pickup";
+}
+
+export const PAYMENT_NOT_CHOSEN = "Payment not chosen yet";
+
 const PAYMENT_LINE: Record<PaymentKind, string> = {
   in_app: "Paid in app",
   cash: "Cash to the rider",
   voucher: "Paid by voucher",
 };
 
+/**
+ * How the client pays, in the card's words. Cash on a pickup is taken at the
+ * shop's own counter; only a delivery's cash goes to the rider.
+ */
 export function paymentLine(
-  order: Partial<Pick<Order, "paymentClassification" | "paymentMethod" | "payments">>,
+  order: PaymentChoiceFields & Partial<Pick<Order, "fulfillmentMode">>,
 ): string | null {
-  const kind = paymentKind(order);
+  if (expressPaymentNotChosen(order)) return PAYMENT_NOT_CHOSEN;
+  const methods = order.clientPayment?.methods;
+  const counterCash =
+    order.paymentMethod === "counter_cash" ||
+    (Array.isArray(methods) && methods.includes("counter_cash"));
+  const kind = counterCash ? "cash" : paymentKind(order);
+  if (kind === "cash" && isExpressCounterPickup(order)) return "Cash at your counter";
   return kind ? PAYMENT_LINE[kind] : null;
 }
+
+/** The Express card's action words; the board ticket names the same step. */
+export const EXPRESS_READY_VERB = "It's ready";
+export const COUNTER_CODE_VERB = "Type code";
 
 /**
  * Nothing to collect at the counter: only when GRIDGO says the client paid in
@@ -290,6 +402,44 @@ export function alreadyPaidAtCounter(
 }
 
 export const ALREADY_PAID = "Already paid. Don't collect cash.";
+
+/**
+ * Cash the counter takes at hand-over, in minor units, exactly as GRIDGO sends
+ * it (`expressOrder.counterCollection.amountMinor`: the shop's price plus the
+ * GRIDGO fee). 0 when the client already paid; null when GRIDGO sent nothing,
+ * which it does only once the client is on the way (gridgo-api
+ * `src/pickup-pin.js`). Never worked out here: the phone app reads the same
+ * field (`gridgo-supplier/lib/expressOrder.ts` `pinHandover`).
+ */
+export function counterCashMinor(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): number | null {
+  if (!isExpressDocumentOrder(order)) return null;
+  return minorAmount(obj(obj(order?.expressOrder)?.counterCollection)?.amountMinor);
+}
+
+/**
+ * GRIDGO locked the client's PIN after ten wrong tries
+ * (`expressOrder.pickupPinLocked`); it opens again only when Operations resets
+ * it and a fresh order says so. Missing reads as not locked.
+ */
+export function pickupPinLockedByGridgo(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): boolean {
+  if (!isExpressDocumentOrder(order)) return false;
+  return obj(order?.expressOrder)?.pickupPinLocked === true;
+}
+
+/**
+ * Whether the hand-over must say the cash was taken. Only when GRIDGO names an
+ * amount: saying so on a paid order would confirm cash nobody took, and leaving
+ * it out of a cash order is refused (`409 express_cash_confirmation_required`).
+ */
+export function collectsCashAtCounter(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): boolean {
+  return (counterCashMinor(order) ?? 0) > 0;
+}
 
 export function fulfilmentLine(order: ExpressFields): string {
   return order.fulfillmentMode === "delivery" ? "Rider delivers" : "Client picks up";
@@ -424,6 +574,10 @@ export type CounterCodeOutcome =
   | { kind: "locked"; until: Date | null }
   /** GRIDGO has not confirmed the client's payment: no handover yet. */
   | { kind: "unpaid" }
+  /** Ten wrong PINs: even the right one waits until Operations resets it. */
+  | { kind: "pin_locked" }
+  /** GRIDGO wants the cash confirmed with this hand-over. */
+  | { kind: "cash_required" }
   | { kind: "other" };
 
 /** What a refused code means, so the screen never reads an error code. */
@@ -435,6 +589,8 @@ export function counterCodeOutcome(error: unknown, now: Date = new Date()): Coun
     return { kind: "locked", until: Number.isFinite(at) && at > now.getTime() ? new Date(at) : null };
   }
   if (error.code === "payment_required") return { kind: "unpaid" };
+  if (error.code === "express_pickup_pin_locked") return { kind: "pin_locked" };
+  if (error.code === "express_cash_confirmation_required") return { kind: "cash_required" };
   return { kind: "other" };
 }
 

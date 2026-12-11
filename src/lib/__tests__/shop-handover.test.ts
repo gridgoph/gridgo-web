@@ -529,3 +529,19 @@ describe("the shop's side of the finished work", () => {
     );
   });
 });
+
+describe("shopTimelineState on an Express counter pickup (pre-release QA S4)", () => {
+  it("says ready for the client, never for a rider, even with the rider-packs flow projected", () => {
+    const pickup = { orderType: "express", fulfillmentMode: "pickup", handoverFlow: "rider_packs" } as const;
+    expect(shopTimelineState(pickup, "ready_for_dispatch").label).toBe("Ready for the client");
+    const delivery = { ...pickup, fulfillmentMode: "delivery" } as const;
+    expect(shopTimelineState(delivery, "ready_for_dispatch").label).toBe("Ready for rider pickup");
+  });
+});
+
+describe("shopTimelineState on an offer (review N-g)", () => {
+  it("says it in the shop's words, never Operations' 'Awaiting supplier decision'", () => {
+    expect(shopTimelineState({ orderType: "express" }, "supplier_assigned").label).toBe("New job · answer it");
+    expect(shopTimelineState({}, "supplier_assigned").label).toBe("New job · answer it");
+  });
+});

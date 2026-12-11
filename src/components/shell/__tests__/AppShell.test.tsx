@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,6 +86,7 @@ vi.stubGlobal("React", React);
 vi.mock("next/navigation", () => ({
   usePathname: () => pathnameRef.current,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("@/lib/auth/AuthProvider", () => ({
@@ -114,10 +115,11 @@ const forbiddenRef = vi.hoisted(() => {
   };
 });
 
-const { ordersRef, listOrdersMock, countMocks } = vi.hoisted(() => {
+const { ordersRef, listOrdersMock, countMocks, getMyShopStatusMock } = vi.hoisted(() => {
   const ordersRef = { current: [] as Array<Record<string, unknown>> };
   return {
     ordersRef,
+    getMyShopStatusMock: vi.fn(async () => null as Record<string, unknown> | null),
     listOrdersMock: vi.fn(async () => ordersRef.current),
     // Every other rail count reads an empty list unless a test says otherwise.
     countMocks: {
@@ -201,6 +203,10 @@ vi.mock("@/lib/api/support-chat", () => ({
   listSupportChatThreads: countMocks.listSupportChatThreads,
 }));
 
+vi.mock("@/lib/api/shop-status", () => ({
+  getMyShopStatus: getMyShopStatusMock,
+}));
+
 vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({
     isLoaded: true,
@@ -250,6 +256,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   window.localStorage.clear();
   membershipsRef.current = [];
   userRef.current = {
@@ -271,6 +278,7 @@ afterEach(() => {
     refreshInbox: async () => undefined,
   };
   vi.clearAllMocks();
+  getMyShopStatusMock.mockResolvedValue(null);
 });
 
 describe("AppShell chrome", () => {
@@ -1269,5 +1277,184 @@ describe("test operations", () => {
   it("shows no banner for ordinary Operations", () => {
     renderShell("/ops/orders");
     expect(screen.queryByRole("note", { name: "Test operations" })).toBeNull();
+  });
+});
+
+describe("a job's full page opened from the Board (pre-release QA N4)", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps Board marked in the rail and leads the breadcrumb back to it, in the shop's words", () => {
+    window.history.replaceState(null, "", "/supplier/jobs/ord_1?from=board");
+    renderShell("/supplier/jobs/ord_1");
+    const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(within(nav).getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "All jobs" })).not.toHaveAttribute("aria-current");
+    const crumb = screen.getByRole("navigation", { name: "breadcrumb" });
+    expect(within(crumb).getByRole("link", { name: "Back to Board" })).toHaveAttribute(
+      "href",
+      "/supplier/board",
+    );
+    expect(within(crumb).getByText("Job")).toBeInTheDocument();
+    expect(screen.queryByText("Order workspace")).not.toBeInTheDocument();
+  });
+
+  it("stays under All jobs when the job page was reached any other way", () => {
+    window.history.replaceState(null, "", "/supplier/jobs/ord_1");
+    renderShell("/supplier/jobs/ord_1");
+    const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(within(nav).getByRole("link", { name: "All jobs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const crumb = screen.getByRole("navigation", { name: "breadcrumb" });
+    expect(within(crumb).getByRole("link", { name: "Back to All jobs" })).toBeInTheDocument();
+  });
+});
+
+describe("supplier rail and top bar redesign", () => {
+  it("shows Open until from /me/shop-status and links the shop box to Hours", async () => {
+    // 10:00 AM Manila, inside the 8–6 window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T02:00:00Z"));
+    getMyShopStatusMock.mockResolvedValue({
+      version: 2,
+      shopName: "Sample Print Shop",
+      hours: {
+        temporarilyClosed: false,
+        isOpenNow: true,
+        week: [{ weekday: 1, opensMinute: 480, closesMinute: 1080 }],
+        overrides: [],
+        closures: [],
+        todayExtension: null,
+      },
+      todayHours: [{ opensMinute: 480, closesMinute: 1080 }],
+      isOpenNow: true,
+      openUntil: null,
+      nextOpeningAt: null,
+      temporarilyClosed: false,
+      expressEnabled: true,
+      nightJobs: "off",
+      nightWindow: null,
+      printerDemandPings: false,
+      pausedUntil: null,
+    });
+    renderShell("/supplier/dashboard");
+    const box = await screen.findByRole("link", {
+      name: "Sample Print Shop, Open until 6:00 PM",
+    });
+    expect(box).toHaveAttribute("href", "/supplier/shop-hours");
+    expect(box).toHaveTextContent("Sample Print Shop");
+    expect(box).toHaveTextContent("Open until 6:00 PM");
+  });
+
+  it("moves the shop box on at the split-hours break and re-reads the status", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    // 11:59 AM Manila, in the morning window of 8–12 and 1–6.
+    vi.setSystemTime(new Date("2026-11-23T03:59:00Z"));
+    const base = {
+      version: 2,
+      shopName: "Sample Print Shop",
+      hours: null,
+      todayHours: [
+        { opensMinute: 480, closesMinute: 720 },
+        { opensMinute: 780, closesMinute: 1080 },
+      ],
+      openUntil: null,
+      nextOpeningAt: null,
+      temporarilyClosed: false,
+      expressEnabled: true,
+      nightJobs: "off",
+      nightWindow: null,
+      printerDemandPings: false,
+      pausedUntil: null,
+    };
+    getMyShopStatusMock.mockResolvedValue({ ...base, isOpenNow: true });
+    renderShell("/supplier/dashboard");
+    await screen.findByRole("link", { name: "Sample Print Shop, Open until 12:00 PM" });
+    const reads = getMyShopStatusMock.mock.calls.length;
+
+    getMyShopStatusMock.mockResolvedValue({
+      ...base,
+      isOpenNow: false,
+      nextOpeningAt: "2026-11-23T05:00:00Z",
+    });
+    vi.setSystemTime(new Date("2026-11-23T04:00:30Z"));
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    // Outside hours, the box says when it opens next, not "Closed for now".
+    await screen.findByRole("link", { name: /^Sample Print Shop, Opens .*1 PM$/ });
+    expect(getMyShopStatusMock.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it("shows Closed for now when /me/shop-status reports the shop is closed", async () => {
+    getMyShopStatusMock.mockResolvedValue({
+      version: 2,
+      shopName: "Sample Print Shop",
+      hours: null,
+      todayHours: [],
+      isOpenNow: false,
+      openUntil: null,
+      nextOpeningAt: null,
+      temporarilyClosed: true,
+      expressEnabled: true,
+      nightJobs: "off",
+      nightWindow: null,
+      printerDemandPings: false,
+      pausedUntil: null,
+    });
+    renderShell("/supplier/dashboard");
+    const box = await screen.findByRole("link", {
+      name: "Sample Print Shop, Closed for now",
+    });
+    expect(box).toHaveAttribute("href", "/supplier/shop-hours");
+  });
+
+  it("adds Help and Get the phone app to the supplier footer only, keeping Ops and Admin untouched", () => {
+    const { container } = renderShell("/supplier/dashboard");
+    const footer = container.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
+    expect(within(footer).getByRole("link", { name: "Help" })).toHaveAttribute(
+      "href",
+      "/supplier/phone-app#shop-help",
+    );
+    expect(within(footer).getByRole("link", { name: "Get the phone app" })).toHaveAttribute(
+      "href",
+      "/supplier/phone-app",
+    );
+    expect(container.querySelector('[data-slot="sidebar-header"]')).toHaveTextContent(
+      "for shops",
+    );
+
+    cleanup();
+    const { container: ops } = renderShell("/ops/overview");
+    const opsFooter = ops.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
+    expect(within(opsFooter).queryByRole("link", { name: "Help" })).toBeNull();
+    expect(within(opsFooter).queryByRole("link", { name: "Get the phone app" })).toBeNull();
+  });
+
+  it("renders page title, Find a job, and alerts bell in the supplier top bar only", () => {
+    const { container } = renderShell("/supplier/board");
+    const header = container.querySelector("header") as HTMLElement;
+    expect(within(header).getByRole("heading", { name: "Board" })).toBeInTheDocument();
+    expect(within(header).getByRole("searchbox", { name: "Find a job" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: /^Notifications/ })).toBeInTheDocument();
+
+    cleanup();
+    const { container: admin } = renderShell("/admin/overview");
+    const adminHeader = admin.querySelector("header") as HTMLElement;
+    expect(adminHeader.querySelector('[data-slot="shop-greeting"]')).toBeNull();
+    expect(within(adminHeader).queryByRole("searchbox", { name: "Find a job" })).toBeNull();
+  });
+
+  it("leaves the greeting to Today's page, so the shell never shows a second, frozen one", () => {
+    for (const path of ["/supplier/dashboard", "/supplier/catalogue", "/supplier/board"]) {
+      const { container } = renderShell(path);
+      const header = container.querySelector("header") as HTMLElement;
+      expect(header.querySelector('[data-slot="shop-greeting"]')).toBeNull();
+      expect(header).not.toHaveTextContent(/Magandang (umaga|hapon|gabi)/);
+      cleanup();
+    }
   });
 });

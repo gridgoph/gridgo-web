@@ -120,3 +120,35 @@ describe("supplier handover readback", () => {
     expect(screen.queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
   });
 });
+
+describe("an Express counter pickup (pre-release QA S5)", () => {
+  const express = (fulfillmentMode: "pickup" | "delivery") =>
+    job({
+      state: "ready_for_dispatch",
+      riderId: null,
+      handoverFlow: "rider_packs",
+      orderType: "express",
+      fulfillmentMode,
+      paymentClassification: "in_app",
+      expressOrder: {
+        status: "ready",
+        printSettings: [
+          { fileId: "f", pages: { printed: 3, total: 3 }, copies: 1, paper: "a4", colour: "bw", sides: "one" },
+        ],
+      },
+    });
+
+  it("shows no rider handover steps: the client's code is the hand-over", async () => {
+    getOrderMock.mockResolvedValue(express("pickup"));
+    render(<SupplierJobDetailPage />);
+    expect(await screen.findByRole("button", { name: /Type code/ })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Handover steps" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/New handover/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the handover steps on an Express delivery, which a rider does take", async () => {
+    getOrderMock.mockResolvedValue(express("delivery"));
+    render(<SupplierJobDetailPage />);
+    expect(await screen.findByRole("list", { name: "Handover steps" })).toBeInTheDocument();
+  });
+});
