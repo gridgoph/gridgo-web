@@ -162,6 +162,17 @@ describe("ticketMatches", () => {
     expect(ticketMatches(byId("ord_7c41a90b22d8"), "regular")).toBe(true);
     expect(ticketMatches(byId("ord_7c41a90b22d8"), "express")).toBe(false);
   });
+
+  it("finds an accept-first offer by its 'not chosen' label (review N-b)", () => {
+    const offer = job({
+      orderType: "express",
+      state: "supplier_assigned",
+      expressOrder: { acceptFlow: 2 } as Order["expressOrder"],
+    });
+    expect(ticketMatches(offer, "not paid")).toBe(true);
+    expect(ticketMatches(offer, "payment not chosen")).toBe(true);
+    expect(ticketMatches(job(), "not paid")).toBe(false);
+  });
 });
 
 describe("the mixed board", () => {

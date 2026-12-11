@@ -302,6 +302,10 @@ describe("ticket drawer", () => {
 
     m.pickup.mockResolvedValue(undefined);
     const handOver = within(drawer).getByRole("button", { name: /Code matches. Hand it over/ });
+    // The boxes take the code straight away (review N-c).
+    await waitFor(() =>
+      expect(within(drawer).getByLabelText("Client's code, 6 numbers")).toHaveFocus(),
+    );
     await user.type(within(drawer).getByLabelText("Client's code, 6 numbers"), "012345");
     expect(handOver).toBeDisabled();
     await user.click(within(drawer).getByRole("checkbox", { name: /Collect/ }));
@@ -364,6 +368,34 @@ describe("ticket drawer", () => {
     // What the shop earns is said once, on the offer card.
     expect(within(drawer).getAllByText("₱75.00")).toHaveLength(1);
     expect(m.schedule).not.toHaveBeenCalled();
+  });
+
+  it("keeps the price on an accepted job while the client is still choosing how to pay", async () => {
+    const accepted = base({
+      ...expressOffer(),
+      state: "awaiting_initial_payment",
+      paymentMethod: "qr_manual",
+      shopAcceptance: { ...expressOffer().shopAcceptance!, status: "accepted" },
+      payments: {
+        downpayment: {
+          amountMinor: 9_000,
+          method: "qr_manual",
+          status: "not_submitted",
+          reference: null,
+          submittedAt: null,
+          confirmedAt: null,
+          confirmedBy: null,
+          confirmationSource: null,
+        },
+      },
+      expressOrder: { ...expressOffer().expressOrder, acceptBy: null, acceptFlow: 2 },
+    });
+    const { drawer } = await openDrawer(accepted);
+
+    expect(within(drawer).getByRole("heading", { name: "How you get paid · ₱75.00" })).toBeVisible();
+    expect(within(drawer).getAllByText(/₱75\.00/)).toHaveLength(1);
+    expect(within(drawer).getByText(/You accepted\. The client is choosing how to pay now/)).toBeVisible();
+    expect(within(drawer).queryByText(/after you accept/)).not.toBeInTheDocument();
   });
 
   it("links the full page without Board context when opened anywhere but the Board", async () => {

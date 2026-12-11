@@ -175,8 +175,10 @@ export function ShopBoard({
   const lanes = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
   const start = loading ? null : phoneStartLane(columns);
+  const anyTicket = columns.some((column) => column.tickets.length > 0);
   useEffect(() => {
-    if (loading || placed.current) return;
+    // An empty board (none yet, or the first read failed) waits for tickets.
+    if (loading || placed.current || !anyTicket) return;
     placed.current = true;
     const scroller = lanes.current;
     if (!start || !scroller || scroller.scrollLeft > 0) return;
@@ -184,7 +186,7 @@ export function ShopBoard({
     const lane = scroller.querySelector<HTMLElement>(`[data-lane="${start}"]`);
     // The strip is the lanes' offset parent (relative), so offsetLeft is within it.
     if (lane) scroller.scrollLeft = lane.offsetLeft;
-  }, [loading, start]);
+  }, [loading, start, anyTicket]);
 
   return (
     <div

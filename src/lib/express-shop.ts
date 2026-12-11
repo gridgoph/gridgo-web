@@ -342,6 +342,10 @@ export function expressPaymentNotChosen(
   if (obj(order.expressOrder)?.acceptFlow !== 2) return false;
   if (!order.state || !BEFORE_CLIENT_PAYS.has(order.state)) return false;
   if (order.paymentMethod === "counter_cash" || order.paymentMethod === "cash") return false;
+  // A GRIDGO voucher covers it: Staff read that from these two fields alone.
+  if (order.paymentMethod === "gridgo_voucher" || order.paymentClassification === "voucher") {
+    return false;
+  }
   const methods = order.clientPayment?.methods;
   if (Array.isArray(methods) && methods.includes("counter_cash")) return false;
   const first = order.payments?.downpayment;

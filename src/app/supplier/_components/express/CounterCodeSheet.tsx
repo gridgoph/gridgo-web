@@ -79,15 +79,14 @@ export function CounterCodeSheet({
             The client shows 6 numbers on their phone. Type them on your keyboard.
           </SheetDescription>
         </SheetHeader>
-        {/* Mounted only while open, so every opening starts with empty boxes. */}
-        {open ? (
-          <CounterCodeForm
-            order={order}
-            onHandedOver={onHandedOver}
-            inputRef={input}
-            className="px-4 pb-4"
-          />
-        ) : null}
+        {/* The sheet's portal unmounts once it has closed, so every opening
+            starts with empty boxes, and the form stays while it slides out. */}
+        <CounterCodeForm
+          order={order}
+          onHandedOver={onHandedOver}
+          inputRef={input}
+          className="px-4 pb-4"
+        />
       </SheetContent>
     </Sheet>
   );
@@ -118,6 +117,8 @@ export function CounterCodeForm({
   const [noCode, setNoCode] = useState(false);
   const [cashTaken, setCashTaken] = useState(false);
   const [pinLocked, setPinLocked] = useState(false);
+  // Counts answers, so the same refusal twice is a new alert, said again.
+  const [answers, setAnswers] = useState(0);
   const ownInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownInput;
   const sent = useRef<string | null>(null);
@@ -130,6 +131,16 @@ export function CounterCodeForm({
   useEffect(() => {
     setPinLocked(false);
   }, [order]);
+
+  // In the drawer there is no sheet to focus the boxes: the code is the next
+  // thing a shop at the counter types, so start there.
+  useEffect(() => {
+    if (!inline) return;
+    const frame = requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+    // Once, when the form first shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const send = useCallback(
     (code: string, cashReceived: boolean) => {
@@ -148,6 +159,7 @@ export function CounterCodeForm({
         .then(() => onHandedOver())
         .catch((error: unknown) => {
           const outcome = counterCodeOutcome(error);
+          setAnswers((count) => count + 1);
           setDigits("");
           sent.current = null;
           if (outcome.kind === "wrong") {
@@ -313,7 +325,7 @@ export function CounterCodeForm({
             : "It hands over by itself when the 6th number is in. Nothing else to click."}
       </p>
       {pinHeld || message ? (
-        <p className="text-body text-error m-0" role="alert">
+        <p key={answers} className="text-body text-error m-0" role="alert">
           {pinHeld ? PIN_LOCKED : message}
         </p>
       ) : null}
@@ -336,7 +348,7 @@ export function CounterCodeForm({
         <Button
           type="button"
           variant="link"
-          className="px-0"
+          className="text-text-primary px-0 underline"
           aria-expanded={noCode}
           onClick={() => setNoCode((value) => !value)}
         >

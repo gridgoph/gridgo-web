@@ -270,6 +270,18 @@ describe("a phone opens on work (pre-release QA N5)", () => {
       stubPhone(false);
       renderBoard(withoutNew());
       expect(lane("printing").parentElement!.scrollLeft).toBe(0);
+      cleanup();
+
+      // A first read that failed leaves an empty board; the retry still places it (review N-f).
+      stubPhone(true);
+      const props = (orders: Order[]) => {
+        const columns = boardColumns(orders, NOW);
+        return { columns, summary: boardSummary(columns, NOW), showMoney: true, now: NOW };
+      };
+      const { rerender } = render(<ShopBoard {...props([])} />);
+      expect(lane("printing").parentElement!.scrollLeft).toBe(0);
+      rerender(<ShopBoard {...props(withoutNew())} />);
+      expect(lane("printing").parentElement!.scrollLeft).toBe(300);
     } finally {
       offset.mockRestore();
       vi.unstubAllGlobals();

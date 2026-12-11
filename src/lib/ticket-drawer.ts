@@ -102,7 +102,7 @@ export type TicketPay =
   /** GRIDGO pays the shop's price in the daily cash-out. */
   | { kind: "daily"; payment: ShopPaymentLabel | null; amountMinor: number | null }
   /** An accept-first offer: the client chooses how to pay after the shop accepts. */
-  | { kind: "not_chosen"; amountMinor: number | null }
+  | { kind: "not_chosen"; amountMinor: number | null; offer: boolean }
   /** The client pays at the counter. */
   | { kind: "cash"; amountMinor: number | null; collectMinor: number | null }
   /** GRIDGO releases the shop's price in parts, by the order's own stages. */
@@ -117,7 +117,10 @@ export type TicketPay =
 export function ticketPayOf(order: Order, { staff }: { staff: boolean }): TicketPay {
   const own = order.supplierSubtotalMinor ?? order.supplierPriceMinor;
   const amountMinor = !staff && typeof own === "number" ? own : null;
-  if (expressPaymentNotChosen(order)) return { kind: "not_chosen", amountMinor };
+  if (expressPaymentNotChosen(order)) {
+    // Still an offer, or accepted and waiting while the client chooses.
+    return { kind: "not_chosen", amountMinor, offer: order.state === "supplier_assigned" };
+  }
   const payment = paymentOf(order);
   if (payment === "cash") {
     return { kind: "cash", amountMinor, collectMinor: counterCashMinor(order) };
@@ -153,11 +156,17 @@ export function payBoxWords(
       };
     }
     case "not_chosen":
-      // The offer card already shows what the shop earns: said once.
-      return {
-        title: "How you get paid",
-        body: "The client chooses how to pay after you accept. This box shows how you get paid once they have.",
-      };
+      // On an offer the card already shows what the shop earns: said once.
+      // Accepted, the card is gone while the client pays, so the box says it.
+      return pay.offer
+        ? {
+            title: "How you get paid",
+            body: "The client chooses how to pay after you accept. This box shows how you get paid once they have.",
+          }
+        : {
+            title: priced("How you get paid"),
+            body: "You accepted. The client is choosing how to pay now; this box shows how you get paid once they have.",
+          };
     case "cash": {
       if (pay.collectMinor === 0) {
         return { title: priced("Cash on counter"), body: ALREADY_PAID };

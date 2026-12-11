@@ -225,7 +225,7 @@ describe("Express on the drawer (pre-release QA)", () => {
 
   it("reads an accept-first offer's payment as not chosen until the client pays", () => {
     const offer = ticketPayOf(acceptFirst(), { staff: false });
-    expect(offer).toEqual({ kind: "not_chosen", amountMinor: 900 });
+    expect(offer).toEqual({ kind: "not_chosen", amountMinor: 900, offer: true });
     expect(payBoxWords(offer, { payoutTime: "16:00", owner: true })).toEqual({
       title: "How you get paid",
       body: "The client chooses how to pay after you accept. This box shows how you get paid once they have.",
@@ -234,10 +234,20 @@ describe("Express on the drawer (pre-release QA)", () => {
       payBoxWords(ticketPayOf(acceptFirst(), { staff: true }), { payoutTime: null, owner: false })
         ?.title,
     ).toBe("How you get paid");
-    // Accepted, still waiting for the client: still not chosen.
-    expect(ticketPayOf(acceptFirst({ state: "awaiting_initial_payment" }), { staff: false }).kind).toBe(
-      "not_chosen",
-    );
+    // Accepted, still waiting for the client: still not chosen, and the box
+    // now carries the price, since the offer card is gone (review F1).
+    const accepted = ticketPayOf(acceptFirst({ state: "awaiting_initial_payment" }), { staff: false });
+    expect(accepted).toEqual({ kind: "not_chosen", amountMinor: 900, offer: false });
+    expect(payBoxWords(accepted, { payoutTime: "16:00", owner: true })).toEqual({
+      title: "How you get paid · ₱9.00",
+      body: "You accepted. The client is choosing how to pay now; this box shows how you get paid once they have.",
+    });
+    expect(
+      payBoxWords(ticketPayOf(acceptFirst({ state: "awaiting_initial_payment" }), { staff: true }), {
+        payoutTime: null,
+        owner: false,
+      })?.title,
+    ).toBe("How you get paid");
   });
 
   it("follows the client's choice once it is made", () => {

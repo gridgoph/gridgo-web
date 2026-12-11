@@ -20,7 +20,14 @@ import {
 } from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
 import { quantityBounds } from "@/lib/quantity";
-import { orderTypeLabel, orderTypeOf, paymentLabel, paymentOf } from "@/lib/shop-labels";
+import {
+  NOT_CHOSEN_WORDS,
+  orderTypeLabel,
+  orderTypeOf,
+  paymentLabel,
+  paymentNotChosen,
+  paymentOf,
+} from "@/lib/shop-labels";
 import { primaryAction } from "@/lib/supplier-actions";
 import type { BoardColumn, BoardKeyInfo, BoardTicket } from "@/lib/shop-board";
 
@@ -151,6 +158,8 @@ export function ticketMatches(order: Order, query: string): boolean {
     isExpressDocumentOrder(order) ? workLine(order) : null,
     orderTypeLabel(orderTypeOf(order)),
     payment ? paymentLabel(payment, "long") : null,
+    // The dashed label's words, long and short, so "not paid" finds it too.
+    paymentNotChosen(order) ? `${NOT_CHOSEN_WORDS.long} ${NOT_CHOSEN_WORDS.short}` : null,
   ]
     .filter((part): part is string => typeof part === "string" && part.length > 0)
     .join(" ")

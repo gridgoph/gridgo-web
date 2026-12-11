@@ -477,6 +477,10 @@ describe("how the client pays, before and after they choose (pre-release QA)", (
     sent.payments!.downpayment!.status = "pending_confirmation";
     expect(expressPaymentNotChosen(sent)).toBe(false);
     expect(expressPaymentNotChosen(acceptFirst({ state: "payment_authorized" }))).toBe(false);
+    // A voucher, as the Staff projection says it (review N-a).
+    const staff = { payments: undefined, clientPayment: undefined };
+    expect(expressPaymentNotChosen(acceptFirst({ ...staff, paymentMethod: "gridgo_voucher" }))).toBe(false);
+    expect(expressPaymentNotChosen(acceptFirst({ ...staff, paymentClassification: "voucher" }))).toBe(false);
   });
 
   it("leaves pay-at-checkout Express and every other order as they are", () => {
