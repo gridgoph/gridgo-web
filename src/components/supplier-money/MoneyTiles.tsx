@@ -97,12 +97,16 @@ export function MoneyTiles({
           className="col-span-2 flex min-w-0 flex-col gap-1 rounded-card border border-outline bg-[var(--shop-label-express-bg)] p-4 text-[var(--color-white)] md:col-span-1"
           data-testid="next-cash-out"
         >
-          <p className="text-caption m-0 opacity-75">
-            Next QR cash-out{" "}
-            <span data-testid="next-cash-out-when">{when ?? "time not set yet"}</span>
+          <p className="text-caption m-0 opacity-75">Next QR cash-out</p>
+          <p
+            className="text-body m-0"
+            style={{ fontFamily: "var(--font-medium)" }}
+            data-testid="next-cash-out-when"
+          >
+            {when ?? "Time not set yet"}
           </p>
           <div data-testid="balance-net" className="flex flex-col">
-            <p className="gg-shop-num m-0 text-[1.75rem] leading-tight">
+            <p className="gg-shop-num m-0 mt-1 text-[1.75rem] leading-tight">
               <span className="sr-only">{net.label}: </span>
               {formatPhp(Math.abs(balances.netMinor))}
             </p>
