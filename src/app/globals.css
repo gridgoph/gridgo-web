@@ -124,6 +124,36 @@
     U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/*
+   Archivo Variable — shop ticket numbers, codes, and money only (SIL OFL 1.1,
+   licence in public/fonts/Archivo-OFL.txt). Used strictly through the
+   `gg-shop-num` utility class; Instrument Sans stays everywhere else.
+
+   Both subsets are required: digits and Latin codes live in latin, while the
+   peso sign (₱ U+20B1) lives in latin-ext (U+20AD-20C0).
+*/
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+    U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+    U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* -------------------------------------------------------------------------- */
 /* GRIDGO tokens (source of truth) + shadcn semantic contract                 */
 /* -------------------------------------------------------------------------- */
@@ -1045,4 +1075,164 @@ textarea:focus-visible,
   --season-track-normal: color-mix(in srgb, var(--color-info) 24%, transparent);
   --season-track-busy: color-mix(in srgb, var(--color-info) 42%, transparent);
   --season-track-peak: color-mix(in srgb, var(--color-info) 64%, transparent);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shop workspace tokens: order-type/payment labels, ticket & lane surfaces,  */
+/* and the Archivo numeric utility. Every colour derives from existing GRIDGO */
+/* tokens with no new hex values, and every label pair meets WCAG AA in both  */
+/* light and dark themes. "Your move" uses a dark ink edge (never yellow on   */
+/* dense tickets, keeping action-yellow reserved for the sole primary CTA).   */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  --font-shop-num: "Archivo", system-ui, Arial, sans-serif;
+
+  /* Ticket and lane surfaces — Light */
+  --shop-board-bg: var(--color-surface-variant);
+  --shop-board-dot: var(--color-outline);
+  --shop-board-border: var(--color-outline);
+  --shop-lane-bg: var(--color-surface-variant);
+  --shop-lane-border: var(--color-outline);
+  --shop-lane-count-bg: var(--primary);
+  --shop-lane-count-fg: var(--primary-foreground);
+  --shop-ticket-bg: var(--color-surface);
+  --shop-ticket-border: var(--color-outline);
+  --shop-ticket-rule: var(--color-outline);
+  --shop-ticket-move: var(--color-text-primary);
+  --shop-ticket-shadow: var(--shadow-card);
+
+  /* Order-type and payment labels — Light */
+  --shop-label-express-bg: var(--color-action-yellow-on);
+  --shop-label-express-fg: var(--color-action-yellow);
+  --shop-label-express-border: var(--color-action-yellow-on);
+
+  --shop-label-regular-bg: var(--shop-ticket-bg);
+  --shop-label-regular-fg: var(--color-text-primary);
+  --shop-label-regular-border: var(--color-text-primary);
+
+  --shop-label-big-bg: var(--color-info);
+  --shop-label-big-fg: var(--primary-foreground);
+  --shop-label-big-border: var(--color-info);
+
+  --shop-label-qr-bg: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+  --shop-label-qr-fg: color-mix(in srgb, var(--color-success) 82%, var(--color-text-primary));
+  --shop-label-qr-border: color-mix(in srgb, var(--color-success) 30%, var(--color-surface));
+
+  --shop-label-cash-bg: var(--color-surface-variant);
+  --shop-label-cash-fg: var(--color-text-secondary);
+  --shop-label-cash-border: var(--color-outline);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --shop-board-bg: var(--color-surface);
+    --shop-lane-bg: var(--color-surface);
+    --shop-ticket-bg: var(--color-surface-variant);
+
+    --shop-label-express-bg: var(--color-black);
+    --shop-label-express-border: var(--color-outline);
+
+    --shop-label-qr-bg: color-mix(in srgb, var(--color-success) 18%, var(--color-canvas));
+    --shop-label-qr-fg: var(--color-success);
+    --shop-label-qr-border: color-mix(in srgb, var(--color-success) 38%, var(--color-canvas));
+
+    --shop-label-cash-bg: var(--color-surface-high);
+  }
+}
+
+.dark {
+  --shop-board-bg: var(--color-surface);
+  --shop-lane-bg: var(--color-surface);
+  --shop-ticket-bg: var(--color-surface-variant);
+
+  --shop-label-express-bg: var(--color-black);
+  --shop-label-express-border: var(--color-outline);
+
+  --shop-label-qr-bg: color-mix(in srgb, var(--color-success) 18%, var(--color-canvas));
+  --shop-label-qr-fg: var(--color-success);
+  --shop-label-qr-border: color-mix(in srgb, var(--color-success) 38%, var(--color-canvas));
+
+  --shop-label-cash-bg: var(--color-surface-high);
+}
+
+/* Archivo numeric utility: numbers, ticket codes, countdowns, and money only. */
+@utility gg-shop-num {
+  font-family: var(--font-shop-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+@utility gg-shop-board {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--shop-board-border);
+  background-color: var(--shop-board-bg);
+  background-image: radial-gradient(
+    circle,
+    var(--shop-board-dot) 1px,
+    transparent 1.2px
+  );
+  background-size: 14px 14px;
+}
+
+@utility gg-shop-lane {
+  border-radius: var(--radius-field);
+  border: 1px solid var(--shop-lane-border);
+  background-color: var(--shop-lane-bg);
+}
+
+@utility gg-shop-ticket {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--shop-ticket-border);
+  background-color: var(--shop-ticket-bg);
+  box-shadow: var(--shop-ticket-shadow);
+}
+
+@utility gg-shop-ticket-move {
+  box-shadow:
+    inset 4px 0 0 var(--shop-ticket-move),
+    var(--shop-ticket-shadow);
+}
+
+@utility gg-shop-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  padding: 2px 7px;
+  font-family: var(--font-bold);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+@utility gg-shop-label-express {
+  background-color: var(--shop-label-express-bg);
+  color: var(--shop-label-express-fg);
+  border-color: var(--shop-label-express-border);
+}
+
+@utility gg-shop-label-regular {
+  background-color: var(--shop-label-regular-bg);
+  color: var(--shop-label-regular-fg);
+  border-color: var(--shop-label-regular-border);
+}
+
+@utility gg-shop-label-big {
+  background-color: var(--shop-label-big-bg);
+  color: var(--shop-label-big-fg);
+  border-color: var(--shop-label-big-border);
+}
+
+@utility gg-shop-label-qr {
+  background-color: var(--shop-label-qr-bg);
+  color: var(--shop-label-qr-fg);
+  border-color: var(--shop-label-qr-border);
+}
+
+@utility gg-shop-label-cash {
+  background-color: var(--shop-label-cash-bg);
+  color: var(--shop-label-cash-fg);
+  border-color: var(--shop-label-cash-border);
 }

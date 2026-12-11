@@ -126,6 +126,9 @@ Ported from `gridgo-client/constants/theme.ts` and `global.css`.
   adding an alias, not by changing call sites.
   Instrument Sans stops at **700**, so `--font-black` and `--font-brand` are no longer a
   distinct step from `--font-bold` — the former Satoshi Black (900) has no equivalent.
+  For shop ticket numbers, codes, and money only, self-hosted **Archivo** variable
+  (`public/fonts/Archivo-{latin,latin-ext}.woff2`, SIL OFL 1.1 in `Archivo-OFL.txt`) is
+  available strictly through the `gg-shop-num` utility class; Instrument Sans stays everywhere else.
 
 Binding UX copy/interaction rules: `/home/kali/firstmate/data/gridgo-design-addendum.md` and the design requirements document under `gridgo-tinker`.
 
@@ -192,7 +195,7 @@ Rules:
 
 - Palette / hex values (edit tokens in `globals.css` only)
 - Focus treatment: global 2px `outline` on `--foreground` — do not reintroduce `ring-3` as the only focus signal
-- Font stack (Instrument Sans, via the `--font-*` aliases)
+- Font stack (Instrument Sans via the `--font-*` aliases; Archivo strictly via `gg-shop-num` for shop numbers, codes, and money)
 - Touch target floor (min 44×44)
 - Status meaning (always `StatusChip` with icon + label + tone)
 
