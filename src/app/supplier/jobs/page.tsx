@@ -3,30 +3,18 @@
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { Banknote, CircleAlert, Clock3 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { StatCard } from "@/components/ui/StatCard";
 import { ApiError, listJobs } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
-import { useShopAccess } from "@/lib/auth/shop-access";
-import { formatPhp } from "@/lib/format";
-import { needsSupplierAction } from "@/lib/supplier-actions";
+import { parseJobFilter, type JobFilterId } from "@/lib/shop-jobs";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { JobsTable } from "../_components/JobsTable";
 import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
-
-/** Whether a due date falls inside the next `hours`. */
-function isDueWithin(when: string | null | undefined, hours: number): boolean {
-  if (!when) return false;
-  const at = Date.parse(when);
-  if (Number.isNaN(at)) return false;
-  return at - Date.now() <= hours * 3_600_000;
-}
 
 /** `useSearchParams` needs a Suspense boundary for the production build. */
 export default function SupplierJobsPage() {
@@ -38,8 +26,20 @@ export default function SupplierJobsPage() {
 }
 
 function SupplierJobsBoard() {
-  // "Find a job" in the header lands here with `?q=`.
-  const query = useSearchParams()?.get("q") ?? "";
+  const router = useRouter();
+  const pathname = usePathname() ?? "/supplier/jobs";
+  const params = useSearchParams();
+  // A search typed elsewhere lands here with `?q=`; the chosen chip is `?show=`.
+  const query = params?.get("q") ?? "";
+  const filter = parseJobFilter(params?.get("show"));
+  const search = params?.toString() ?? "";
+  const setFilter = (next: JobFilterId) => {
+    const nextParams = new URLSearchParams(search);
+    if (next === "all") nextParams.delete("show");
+    else nextParams.set("show", next);
+    const qs = nextParams.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [jobs, setJobs] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,8 +81,6 @@ function SupplierJobsBoard() {
   }, [load]);
 
   const rows = useMemo(() => jobs ?? [], [jobs]);
-  // Staff never see what a job pays (the API strips it from their orders).
-  const { staff: shopStaff } = useShopAccess();
   const now = useAcceptDeadlines(rows);
   // A row opens its ticket in the drawer; the drawer links to the full page.
   const { openTicket } = useTicketDrawer();
@@ -123,10 +121,6 @@ function SupplierJobsBoard() {
     );
   }
 
-  const actionRequired = rows.filter((j) => needsSupplierAction(j, now)).length;
-  const dueSoon = rows.filter((j) => isDueWithin(j.readyBy || j.deadline, 24)).length;
-  const onTheBoard = rows.reduce((total, j) => total + (j.supplierSubtotalMinor ?? 0), 0);
-
   return (
     <div className="flex flex-col gap-4">
       {error ? (
@@ -137,52 +131,13 @@ function SupplierJobsBoard() {
           </Button>
         </p>
       ) : null}
-      {/*
-        Three figures across the top instead of one sentence above a short
-        table. A shop opening this wants to know what needs its attention, what
-        runs out of time today, and what the board is worth -- and on a quiet
-        day this page was a line of text with a screen of nothing under it.
-
-        They use the portal's own StatCard now rather than a local box, so the
-        hint line under each number says where it came from and the loading
-        state holds its own layout.
-      */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard
-          label="Need your action"
-          value={String(actionRequired)}
-          hint={
-            actionRequired > 0
-              ? "Filter the board by Next step to see them"
-              : "Nothing is waiting on you"
-          }
-          icon={CircleAlert}
-          loading={pending}
-        />
-        <StatCard
-          label="Due within a day"
-          value={String(dueSoon)}
-          hint="Counted from your own ready-by date"
-          icon={Clock3}
-          loading={pending}
-        />
-        {shopStaff ? null : (
-          <StatCard
-            label="On the board"
-            value={formatPhp(onTheBoard)}
-            hint="What every assigned job pays your shop"
-            icon={Banknote}
-            loading={pending}
-            className="col-span-2 lg:col-span-1"
-          />
-        )}
-      </div>
-
       <JobsTable
         rows={rows}
         now={now}
         loading={pending}
         initialFilter={query}
+        filter={filter}
+        onFilterChange={setFilter}
         onOpen={(id) => openTicket(id, { onChange: () => void load() })}
         toolbar={
           <Button variant="secondary" disabled={loading} onClick={() => void load()}>

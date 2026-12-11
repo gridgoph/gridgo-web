@@ -157,7 +157,7 @@ describe("the Board page", () => {
     renderPage();
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(13);
-    expect(within(table).getByText("Brochures, tri-fold")).toBeInTheDocument();
+    expect(within(table).getByText(/Brochures, tri-fold/)).toBeInTheDocument();
     expect(
       within(table).getByRole("columnheader", { name: /You earn/ }),
     ).toBeInTheDocument();
