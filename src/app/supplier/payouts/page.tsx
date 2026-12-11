@@ -114,7 +114,8 @@ export default function SupplierPayoutsPage() {
   }, [load]);
 
   const drawer = useTicketDrawer();
-  const openJob = (orderId: string) => drawer.openTicket(orderId, { onChange: () => void load() });
+  const openJob = (orderId: string) =>
+    drawer.openTicket(orderId, { onChange: () => void load() });
 
   // With the Owner's money read, jobs paid at the daily cash-out have their
   // own lists above; the staged list keeps every other job (D4-A). Without
@@ -126,13 +127,17 @@ export default function SupplierPayoutsPage() {
   const rows = useMemo(
     () =>
       data
-        ? buildPayoutRows(data.jobs, data.issues).filter((row) => !dailyIds?.has(row.order.id))
+        ? buildPayoutRows(data.jobs, data.issues).filter(
+            (row) => !dailyIds?.has(row.order.id),
+          )
         : [],
     [data, dailyIds],
   );
   const earnings = useMemo(() => rows.map((row) => shopEarnings(row.order)), [rows]);
   const total = useMemo(() => addShopEarnings(earnings), [earnings]);
-  const visible = rows.filter((row, index) => matchesLedgerFilter(earnings[index]!, filter));
+  const visible = rows.filter((row, index) =>
+    matchesLedgerFilter(earnings[index]!, filter),
+  );
   const lines = useMemo(() => (data ? releaseLines(data.jobs) : []), [data]);
   const months = useMemo(() => releaseMonths(lines).slice(0, 6), [lines]);
   const recent = lines.slice(0, 20);
@@ -177,13 +182,21 @@ export default function SupplierPayoutsPage() {
               Jobs paid in parts
             </h2>
           )}
-          <p className={`${money.read ? "text-caption text-text-muted" : "text-body text-text-secondary"} m-0`}>
-            You are paid in parts of your own price, and Operations releases each one: the
-            first once you file a photo showing production has started, the next on the
-            rider&rsquo;s delivery photo, and the last once the client&rsquo;s complaint
-            window closes with nothing raised. Jobs accepted before 25 September 2026 keep
-            the four parts they were accepted under. Each job below lists its own.
-          </p>
+          {money.read ? (
+            <p className="text-caption text-text-muted m-0">
+              GRIDGO holds the client&rsquo;s payment and releases each part of your price
+              by hand, with a receipt. Each job shows its own parts.
+            </p>
+          ) : (
+            <p className="text-body text-text-secondary m-0">
+              You are paid in parts of your own price, and Operations releases each one:
+              the first once you file a photo showing production has started, the next on
+              the rider&rsquo;s delivery photo, and the last once the client&rsquo;s
+              complaint window closes with nothing raised. Jobs accepted before 25
+              September 2026 keep the four parts they were accepted under. Each job below
+              lists its own.
+            </p>
+          )}
           {pending ? null : (
             <p className="text-caption text-text-muted m-0">
               {rows.length} job{rows.length === 1 ? "" : "s"}
@@ -207,7 +220,9 @@ export default function SupplierPayoutsPage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-col gap-0.5">
               <p className="text-overline text-text-muted m-0">Still to reach you</p>
-              <p className="gg-shop-num text-h2 text-text-primary m-0">{formatPhp(outstanding)}</p>
+              <p className="gg-shop-num text-h2 text-text-primary m-0">
+                {formatPhp(outstanding)}
+              </p>
             </div>
             <ToggleGroup
               value={[filter]}
@@ -261,7 +276,8 @@ export default function SupplierPayoutsPage() {
           ) : null}
           {total.lateDeductionMinor > 0 ? (
             <p className="text-caption text-text-secondary m-0">
-              Taken off for late production: −{formatPhp(total.lateDeductionMinor)}. Already out of the figures here.
+              Taken off for late production: −{formatPhp(total.lateDeductionMinor)}.
+              Already out of the figures here.
             </p>
           ) : null}
         </div>
@@ -312,7 +328,9 @@ export default function SupplierPayoutsPage() {
           How you get paid depends on the order
         </p>
       ) : null}
-      {verifyBanner ? <VerifyNoticeCard notice={verifyBanner} testId="money-verify" /> : null}
+      {verifyBanner ? (
+        <VerifyNoticeCard notice={verifyBanner} testId="money-verify" />
+      ) : null}
       {verifyRead && !verifyRead.verification.verified ? (
         <WaitingPayoutList waiting={verifyRead.waiting} />
       ) : null}
@@ -335,14 +353,21 @@ export default function SupplierPayoutsPage() {
           <h2 className="text-overline text-text-muted m-0">What GRIDGO sent you</h2>
           <ul className="gg-card m-0 flex list-none flex-col gap-3 p-4">
             {months.map((month) => (
-              <li key={month.key} className="flex flex-wrap items-baseline justify-between gap-2">
+              <li
+                key={month.key}
+                className="flex flex-wrap items-baseline justify-between gap-2"
+              >
                 <span>
                   <span className="text-body text-text-primary">{month.label}</span>
                   <span className="text-caption text-text-muted block">
-                    {month.releaseCount === 1 ? "1 release" : `${month.releaseCount} releases`}
+                    {month.releaseCount === 1
+                      ? "1 release"
+                      : `${month.releaseCount} releases`}
                   </span>
                 </span>
-                <span className="gg-shop-num text-body text-text-primary">{formatPhp(month.totalMinor)}</span>
+                <span className="gg-shop-num text-body text-text-primary">
+                  {formatPhp(month.totalMinor)}
+                </span>
               </li>
             ))}
           </ul>
@@ -363,7 +388,9 @@ export default function SupplierPayoutsPage() {
                       {line.reference ? ` · ref ${line.reference}` : ""}
                     </p>
                   </div>
-                  <p className="gg-shop-num text-body text-text-primary m-0">{formatPhp(line.amountMinor)}</p>
+                  <p className="gg-shop-num text-body text-text-primary m-0">
+                    {formatPhp(line.amountMinor)}
+                  </p>
                 </div>
                 {line.receiptFileId ? (
                   <EvidenceStrip
@@ -377,7 +404,10 @@ export default function SupplierPayoutsPage() {
                     ]}
                   />
                 ) : null}
-                <Link className="text-caption text-text-primary underline" href={`/supplier/jobs/${line.orderId}`}>
+                <Link
+                  className="text-caption text-text-primary underline"
+                  href={`/supplier/jobs/${line.orderId}`}
+                >
                   Open job
                 </Link>
               </li>
@@ -413,23 +443,37 @@ function StagedJob({
   const payment = paymentOf(row.order);
   const reference = orderReference(row.order.id);
   return (
-    <li className="flex flex-col gap-3 border-t border-outline-subtle py-3 first:border-t-0" data-testid={`staged-job-${row.order.id}`}>
+    <li
+      className="flex flex-col gap-3 border-t border-outline-subtle py-3 first:border-t-0"
+      data-testid={`staged-job-${row.order.id}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex flex-wrap gap-1">
             <OrderTypeLabel type={orderTypeOf(row.order)} />
             {payment ? <PaymentLabel payment={payment} form="short" /> : null}
           </span>
-          <p className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-bold)" }}>
+          <p
+            className="text-body text-text-primary m-0"
+            style={{ fontFamily: "var(--font-bold)" }}
+          >
             {row.order.title}
           </p>
           <p className="text-caption text-text-muted m-0">
-            {reference ? <span className="gg-shop-num">{reference}</span> : `Order ${row.order.id}`}
+            {reference ? (
+              <span className="gg-shop-num">{reference}</span>
+            ) : (
+              `Order ${row.order.id}`
+            )}
             {row.earnsMinor != null ? ` · ${formatPhp(row.earnsMinor)}` : ""} · Updated{" "}
             {formatDateTime(row.order.updatedAt)}
           </p>
         </div>
-        <StatusChip tone={row.settlement.tone} label={row.settlement.label} icon={row.settlement.icon} />
+        <StatusChip
+          tone={row.settlement.tone}
+          label={row.settlement.label}
+          icon={row.settlement.icon}
+        />
       </div>
 
       {cells.length ? (
@@ -438,37 +482,53 @@ function StagedJob({
           aria-label="Parts of your pay"
         >
           {cells.map((cell) => (
-            <li key={cell.code} className="flex flex-col gap-1 rounded-field bg-surface-variant px-3 py-2">
+            <li
+              key={cell.code}
+              className="flex flex-col gap-1 rounded-field bg-surface-variant px-3 py-2"
+            >
               <span className="text-caption text-text-muted">
                 {cell.sharePercent != null ? `${cell.sharePercent}% · ` : ""}
                 {cell.name}
               </span>
-              <span className={`gg-shop-num text-body ${cell.superseded ? "text-text-muted line-through" : "text-text-primary"}`}>
+              <span
+                className={`gg-shop-num text-body ${cell.superseded ? "text-text-muted line-through" : "text-text-primary"}`}
+              >
                 {cell.amountMinor != null ? formatPhp(cell.amountMinor) : "Not shown"}
               </span>
               <span>
-                <StatusChip tone={cell.status.tone} label={cell.status.label} icon={cell.status.icon} />
+                <StatusChip
+                  tone={cell.status.tone}
+                  label={cell.status.label}
+                  icon={cell.status.icon}
+                />
               </span>
             </li>
           ))}
         </ol>
       ) : null}
 
-      <p className="text-body text-text-secondary m-0">{row.settlement.detail}</p>
-      {row.holdReason ? <p className="text-body text-warning m-0">On hold: {row.holdReason}</p> : null}
+      {row.holdReason ? (
+        <p className="text-body text-warning m-0">On hold: {row.holdReason}</p>
+      ) : null}
 
       <Collapsible>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={() => onOpenJob(row.order.id)}>
             Open job
           </Button>
-          <CollapsibleTrigger render={<Button variant="ghost" />}>Details</CollapsibleTrigger>
+          <CollapsibleTrigger render={<Button variant="ghost" />}>
+            Details
+          </CollapsibleTrigger>
         </div>
         <CollapsibleContent className="mt-3 flex flex-col gap-3">
+          <p className="text-body text-text-secondary m-0">{row.settlement.detail}</p>
           <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {contrast.replaced ? (
               <>
-                <Figure label="Agreed settlement" value={formatPhp(contrast.agreedMinor)} />
+                <Figure
+                  label="Agreed settlement"
+                  value={formatPhp(contrast.agreedMinor)}
+                />
                 {contrast.originalMinor != null ? (
                   <Figure
                     label="Original price"
@@ -478,9 +538,15 @@ function StagedJob({
                 ) : null}
               </>
             ) : (
-              <Figure label="You earn on this job" value={formatMoneyOrUnavailable(row.earnsMinor, formatPhp)} />
+              <Figure
+                label="You earn on this job"
+                value={formatMoneyOrUnavailable(row.earnsMinor, formatPhp)}
+              />
             )}
-            <Figure label="Released to you" value={formatMoneyOrUnavailable(split.releasedMinor, formatPhp)} />
+            <Figure
+              label="Released to you"
+              value={formatMoneyOrUnavailable(split.releasedMinor, formatPhp)}
+            />
             <Figure label="Still to come" value={formatPhp(unreleasedMinor(split))} />
           </dl>
           <MilestoneList order={row.order} />
@@ -505,11 +571,22 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   );
 }
 
-function Bucket({ label, amount, hint }: { label: string; amount: number; hint: string }) {
+function Bucket({
+  label,
+  amount,
+  hint,
+}: {
+  label: string;
+  amount: number;
+  hint: string;
+}) {
   return (
     <div className="min-w-0">
       <dt className="text-caption text-text-muted m-0">{label}</dt>
-      <dd className="text-body text-text-primary m-0 mt-0.5 tabular-nums" style={{ fontFamily: "var(--font-medium)" }}>
+      <dd
+        className="text-body text-text-primary m-0 mt-0.5 tabular-nums"
+        style={{ fontFamily: "var(--font-medium)" }}
+      >
         {formatPhp(amount)}
       </dd>
       <p className="text-caption text-text-muted m-0 mt-0.5">{hint}</p>

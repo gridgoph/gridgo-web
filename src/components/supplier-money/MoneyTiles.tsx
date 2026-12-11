@@ -52,7 +52,7 @@ export function MoneyTiles({
   const notice = payGridgo ? payGridgoNotice(payGridgo, balances, now) : null;
   // An open request already says when it is due; the rule would repeat it.
   const next =
-    notice && balances.netMinor < 0 ? null : nextPayoutLine(balances, schedule, now);
+    notice && balances.netMinor < 0 ? null : nextPayoutLine({ ...balances, nextPayoutAt: cashOutIso }, schedule, now);
   const when = cashOutLine(cashOutIso, now);
   const bothSides = balances.owedMinor > 0 && balances.owingMinor > 0;
 
@@ -90,9 +90,9 @@ export function MoneyTiles({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div
-          className="flex min-w-0 flex-col gap-1 rounded-card bg-black p-4 text-white"
+          className="col-span-2 flex min-w-0 flex-col gap-1 rounded-card border border-outline bg-black p-4 text-white md:col-span-1"
           data-testid="next-cash-out"
         >
           <p className="text-caption m-0 text-white/75">Next QR cash-out</p>
@@ -111,7 +111,7 @@ export function MoneyTiles({
           testId="balance-owed"
           amountMinor={balances.owedMinor}
           label="GRIDGO owes you"
-          hint="Your shop pay, earned and not yet sent: QR jobs and every part still to come"
+          hint="Shop pay earned, not yet sent"
         />
 
         <Tile
@@ -119,7 +119,6 @@ export function MoneyTiles({
           amountMinor={balances.owingMinor}
           label="You owe GRIDGO"
           hint={feeTileLine(schedule)}
-          tone={balances.owingMinor > 0 ? "owing" : "plain"}
         />
 
         <PayoutAccountTile />
@@ -136,15 +135,7 @@ export function MoneyTiles({
           >
             {bothSides ? `After the cash fees: ${net.label}` : net.label}
           </p>
-          <p
-            className={`gg-shop-num text-h3 m-0 ${
-              net.tone === "owed"
-                ? "text-success"
-                : net.tone === "owing"
-                  ? "text-error"
-                  : "text-text-primary"
-            }`}
-          >
+          <p className="gg-shop-num text-body-lg text-text-primary m-0">
             <span className="sr-only">{net.label}: </span>
             {formatPhp(Math.abs(balances.netMinor))}
           </p>
@@ -167,18 +158,16 @@ function Tile({
   amountMinor,
   label,
   hint,
-  tone = "plain",
 }: {
   testId: string;
   amountMinor: number;
   label: string;
   hint: string;
-  tone?: "plain" | "owing";
 }) {
   return (
     <div className="gg-card flex min-w-0 flex-col gap-1" data-testid={testId}>
       <p
-        className={`gg-shop-num m-0 text-[1.75rem] leading-tight ${tone === "owing" ? "text-error" : "text-text-primary"}`}
+        className="gg-shop-num text-text-primary m-0 text-[1.375rem] leading-tight md:text-[1.75rem]"
       >
         <span className="sr-only">{label}: </span>
         {formatPhp(amountMinor)}
@@ -222,7 +211,7 @@ function PayoutAccountTile() {
 
   const account = state.kind === "ready" ? state.account : null;
   return (
-    <div className="gg-card flex min-w-0 flex-col gap-1" data-testid="payout-destination">
+    <div className="gg-card col-span-2 flex min-w-0 flex-col gap-1 md:col-span-1" data-testid="payout-destination">
       <p className="text-caption text-text-muted m-0">Where GRIDGO pays you</p>
       {state.kind === "loading" ? (
         <p className="text-body text-text-muted m-0">Loading…</p>
