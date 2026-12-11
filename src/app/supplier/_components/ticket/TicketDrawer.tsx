@@ -33,7 +33,6 @@ import { ChevronDown, ExternalLink } from "lucide-react";
 import { AcceptWindowCard } from "@/app/supplier/_components/AcceptWindowCard";
 import { ChangeRequestCard } from "@/app/supplier/_components/ChangeRequestCard";
 import { PackagingChecklist } from "@/app/supplier/_components/PackagingChecklist";
-import { ShopLeaveJob } from "@/app/supplier/_components/ShopLeaveJob";
 import { ShopPickup } from "@/app/supplier/_components/ShopPickup";
 import { SpecialInstructionsCard } from "@/app/supplier/_components/SpecialInstructionsCard";
 import { SupplierCounterRead } from "@/app/supplier/_components/SupplierCounterRead";
@@ -179,10 +178,15 @@ export function TicketDrawer({
         if (!open) onClose();
       }}
     >
+      {/*
+        The panel itself takes focus on open so a screen reader starts at the
+        ticket; it is a container, not a control, so it draws no focus ring
+        (every control inside keeps the global one).
+      */}
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
+        className="border-outline-subtle w-full outline-none focus-visible:outline-none gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
         data-testid="ticket-drawer"
       >
         {orderId ? (
@@ -320,7 +324,7 @@ function LaneSteps({ steps }: { steps: TicketStep[] }) {
           />
           <span
             className={cn(
-              "text-caption truncate",
+              "text-caption leading-tight break-words",
               step.at === "next" ? "text-text-muted" : "text-text-primary",
             )}
             style={{ fontFamily: step.at === "now" ? "var(--font-bold)" : undefined }}
@@ -581,9 +585,12 @@ function Ticket({
           />
         </section>
 
+        {/*
+          The Owner's cancel and later ready-by forms stay on the full page:
+          they are long forms, not a ticket's step.
+        */}
         {shopStaff ? null : (
           <div className="flex flex-col items-start gap-2">
-            <ShopLeaveJob order={job} onChanged={() => void load()} />
             <Link
               href={`/supplier/report?orderId=${encodeURIComponent(job.id)}&title=${encodeURIComponent(job.title)}`}
               className="text-body text-text-primary min-h-11 underline"
