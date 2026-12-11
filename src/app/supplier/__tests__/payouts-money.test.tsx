@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   listIssues: vi.fn(),
   getMyShopMoney: vi.fn(),
   getShopMoneySchedule: vi.fn(),
+  getMyPayoutAccount: vi.fn(),
 }));
 
 vi.stubGlobal("React", React);
@@ -127,6 +128,7 @@ beforeEach(() => {
   api.listJobs.mockResolvedValue([]);
   api.listIssues.mockResolvedValue([]);
   api.getShopMoneySchedule.mockResolvedValue(SCHEDULE);
+  api.getMyPayoutAccount.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -330,7 +332,175 @@ describe("Staff, Managers and PIN workers", () => {
     await screen.findByText(/You are paid in parts of your own price/);
     expect(api.getMyShopMoney).not.toHaveBeenCalled();
     expect(api.getShopMoneySchedule).not.toHaveBeenCalled();
+    expect(api.getMyPayoutAccount).not.toHaveBeenCalled();
     expect(screen.queryByTestId("shop-balances")).toBeNull();
+    expect(screen.queryByTestId("next-cash-out")).toBeNull();
+    expect(screen.queryByTestId("qr-cash-out")).toBeNull();
     expect(screen.queryByText(/GRIDGO owes you/)).toBeNull();
+  });
+});
+
+/** The shipped calendar fields `GET /settings` sends beside the times. */
+const CALENDAR = {
+  businessWeekdays: [1, 2, 3, 4, 5],
+  holidays: [],
+  extraBusinessDates: [],
+  weeklyNettingEnabled: false,
+  overduePauseEnabled: false,
+  weeklyDueWeekday: 1,
+  weeklyDueTime: "23:59",
+};
+
+function scheduleWith(overrides: Record<string, unknown> = {}) {
+  return readShopMoneySchedule({
+    payoutTime: "16:00",
+    minimumMinor: 10000,
+    payDeadline: "18:00",
+    reminderTime: "17:00",
+    bonusRateBps: 2000,
+    bonusDays: 7,
+    bonusCapMinor: 50000,
+    ...CALENDAR,
+    ...overrides,
+  });
+}
+
+function job(extra: Record<string, unknown>) {
+  return {
+    title: "Document printing, A4",
+    clientId: "client_1",
+    supplierId: "shop_1",
+    timeline: [],
+    payoutHold: false,
+    payoutMilestones: [],
+    createdAt: "2026-11-23T00:00:00.000Z",
+    updatedAt: "2026-11-23T01:00:00.000Z",
+    ...extra,
+  };
+}
+
+const EXPRESS_DONE = job({
+  id: "ord_e1a2b3c4d5e6",
+  state: "completed",
+  orderType: "express",
+  clientPayment: { methods: ["in_app_qr"], settlement: "daily" },
+  payoutMilestones: [
+    { code: "delivered", label: "Express delivered", sharePercent: 100, releaseRequires: "delivery_proof", amountMinor: 7500, status: "pending", pofFileIds: [] },
+  ],
+});
+const EXPRESS_CASH = job({
+  id: "ord_c4c4c4c4c4c4",
+  title: "Document printing, colour",
+  state: "ready_for_dispatch",
+  orderType: "express",
+  fulfillmentMode: "pickup",
+  clientPayment: { methods: ["counter_cash"], settlement: "daily" },
+  expressOrder: { counterCollection: { amountMinor: 14400 } },
+});
+const REGULAR = job({
+  id: "ord_7c41a90b22d8",
+  title: "Flyers, A5",
+  state: "production",
+  clientPayment: { methods: ["in_app_qr"], settlement: "staged" },
+  supplierPriceMinor: 100000,
+  payoutPlanVersion: 2,
+  payoutMilestones: [
+    { code: "production_started", label: "Start of production", sharePercent: 40, releaseRequires: "shop_proof", amountMinor: 40000, status: "released", pofFileIds: ["f1"], releasedAt: "2026-11-22T05:00:00.000Z" },
+    { code: "delivered", label: "Delivered", sharePercent: 35, releaseRequires: "delivery_proof", amountMinor: 35000, status: "pending_pof", pofFileIds: [] },
+    { code: "issue_window", label: "Issue window closed", sharePercent: 25, releaseRequires: "issue_window_closed", amountMinor: 25000, status: "pending", pofFileIds: [] },
+  ],
+});
+
+describe("Money in the redesign's shape", () => {
+  it("shows the next QR cash-out from GRIDGO's time with a countdown, the fee deadline and where GRIDGO pays", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.getMyPayoutAccount.mockResolvedValue({
+      supplierId: "shop_1",
+      provider: "gcash",
+      accountName: "Sample Print Shop",
+      accountNumber: "+639170004821",
+      institution: null,
+      qr: null,
+      version: 1,
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    api.listJobs.mockResolvedValue([EXPRESS_DONE, EXPRESS_CASH, REGULAR]);
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+
+    const next = await screen.findByTestId("next-cash-out");
+    expect(next).toHaveTextContent("Next QR cash-out");
+    expect(within(next).getByTestId("next-cash-out-when")).toHaveTextContent("today, 4:00 PM (in 6 h)");
+    await waitFor(() => expect(next).toHaveTextContent("₱75.00"));
+    expect(screen.getByTestId("balance-owing")).toHaveTextContent(
+      "GRIDGO fee from cash orders, settle by 6:00 PM on cash-out days",
+    );
+    const destination = await screen.findByTestId("payout-destination");
+    await waitFor(() => expect(destination).toHaveTextContent("GCash, Sample Print Shop"));
+    expect(destination).toHaveTextContent("Ending in 4821");
+    expect(destination).not.toHaveTextContent("+63917");
+    expect(within(destination).getByRole("link", { name: "Change" })).toHaveAttribute("href", "/supplier/payout-account");
+
+    // Daily-paid jobs: QR in the cash-out list, counter cash with GRIDGO's figure.
+    const qr = screen.getByTestId("qr-cash-out");
+    expect(qr).toHaveTextContent("GRIDGO sends what you finished at 4:00 PM, Monday to Friday");
+    expect(within(qr).getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveTextContent("In next cash-out");
+    expect(within(qr).getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveAttribute(
+      "href",
+      "/supplier/jobs/ord_e1a2b3c4d5e6",
+    );
+    const cash = screen.getByTestId("counter-cash");
+    expect(within(cash).getByTestId("money-row-ord_c4c4c4c4c4c4")).toHaveTextContent("Collect ₱144.00");
+    expect(cash).toHaveTextContent("anything left is due by 6:00 PM that day, or new orders pause.");
+
+    // The staged list keeps only the staged job, its parts in the API's order.
+    const staged = await screen.findByTestId("staged-jobs");
+    expect(within(staged).queryByTestId("staged-job-ord_e1a2b3c4d5e6")).toBeNull();
+    const regular = within(staged).getByTestId("staged-job-ord_7c41a90b22d8");
+    const parts = within(regular).getByRole("list", { name: "Parts of your pay" });
+    expect(within(parts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^40% · Start of production₱400\.00Released/),
+      expect.stringMatching(/^35% · Delivered₱350\.00/),
+      expect.stringMatching(/^25% · Issue window closed₱250\.00/),
+    ]);
+  });
+
+  it("says tomorrow once today's cut-off has passed", async () => {
+    vi.setSystemTime(MONDAY_7PM);
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.getMyShopMoney.mockResolvedValue(
+      money({ balances: { ...BALANCES, nextPayoutAt: "2026-11-24T08:00:00.000Z" } }),
+    );
+    renderPage();
+    expect(await screen.findByTestId("next-cash-out-when")).toHaveTextContent("tomorrow, 4:00 PM");
+  });
+
+  it("names the Monday run on a weekend", async () => {
+    // Saturday 28 Nov 2026, 10:00 Manila. An older read without nextPayoutAt.
+    vi.setSystemTime(new Date("2026-11-28T02:00:00.000Z"));
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.getMyShopMoney.mockResolvedValue(money({ balances: { ...BALANCES, nextPayoutAt: null } }));
+    renderPage();
+    expect(await screen.findByTestId("next-cash-out-when")).toHaveTextContent("Mon, 30 Nov, 4:00 PM");
+  });
+
+  it("says weekly when GRIDGO nets cash fees weekly", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith({ weeklyNettingEnabled: true, overduePauseEnabled: true }));
+    api.listJobs.mockResolvedValue([EXPRESS_CASH]);
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+    const owing = await screen.findByTestId("balance-owing");
+    expect(owing).toHaveTextContent("GRIDGO fee from cash orders, settle weekly by Monday 11:59 PM");
+    const cash = await screen.findByTestId("counter-cash");
+    expect(cash).toHaveTextContent("The fee settles weekly");
+    expect(screen.getByTestId("qr-cash-out")).toHaveTextContent("once a week, Mondays at 4:00 PM");
+  });
+
+  it("says cash on counter is off when GRIDGO has it off for the shop", async () => {
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+    expect(await screen.findByTestId("counter-cash")).toHaveTextContent(
+      "Cash on counter is off for your shop.",
+    );
   });
 });
