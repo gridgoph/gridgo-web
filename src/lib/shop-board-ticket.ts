@@ -9,7 +9,15 @@
  */
 
 import type { Order } from "@/lib/api/types";
-import { expressView, isExpressDocumentOrder, workLine } from "@/lib/express-shop";
+import {
+  COUNTER_CODE_VERB,
+  EXPRESS_READY_VERB,
+  expressNeedsRegularSteps,
+  expressStage,
+  expressView,
+  isExpressDocumentOrder,
+  workLine,
+} from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
 import { quantityBounds } from "@/lib/quantity";
 import { orderTypeLabel, orderTypeOf, paymentLabel, paymentOf } from "@/lib/shop-labels";
@@ -98,7 +106,18 @@ export function ticketNextStep(
   now: Date = new Date(),
 ): string | null {
   if (!ticket.yourMove || ticket.lane === "new") return null;
-  const action = primaryAction(ticket.order, now);
+  const order = ticket.order;
+  // An Express job is worked from its own card, whose step names differ from
+  // the regular chain (It's ready posts ready straight from accepted). The
+  // regular steps lead only while the API still gates it like a regular job,
+  // as on the job page (`useJobWork`).
+  if (isExpressDocumentOrder(order) && !expressNeedsRegularSteps(order)) {
+    const stage = expressStage(order);
+    if (stage === "working") return EXPRESS_READY_VERB;
+    if (stage === "counter") return COUNTER_CODE_VERB;
+    return null;
+  }
+  const action = primaryAction(order, now);
   if (!action || action.blockedReason) return null;
   return action.label;
 }

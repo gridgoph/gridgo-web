@@ -1842,7 +1842,8 @@ export function contextTitleForPath(
 ): string {
   // Nested workspaces that share a list parent
   if (/^\/supplier\/jobs\/[^/]+\/files$/.test(pathname)) return "Job files";
-  if (pathname.startsWith("/supplier/jobs/")) return "Order workspace";
+  // A shop opens a job, not an order workspace (Operations' word).
+  if (pathname.startsWith("/supplier/jobs/")) return "Job";
   if (pathname === "/supplier/catalogue/new") return "Custom product";
   if (pathname === "/supplier/catalogue/add") return "Add a product";
   if (pathname === "/supplier/catalogue/ask") return "Ask GRIDGO";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Order } from "@/lib/api/types";
-import { boardSearchHref } from "@/lib/board-search";
+import { boardSearchHref, shellNavPath } from "@/lib/board-search";
 import { boardColumns } from "@/lib/shop-board";
 import {
   boardSummary,
@@ -10,9 +10,11 @@ import {
   ticketEarningsMinor,
   ticketMatches,
   ticketName,
+  ticketNextStep,
   ticketQuantity,
   ticketWhen,
 } from "@/lib/shop-board-ticket";
+import type { BoardTicket } from "@/lib/shop-board";
 import { BOARD_FIXTURE_LANES, boardFixtures } from "@/test/board-fixtures";
 
 // Local noon, so "today" and "tomorrow" do not depend on the test machine's zone.
@@ -208,5 +210,62 @@ describe("boardSearchHref", () => {
       "/supplier/board?view=table",
     );
     expect(boardSearchHref("", "")).toBe("/supplier/board");
+  });
+});
+
+describe("ticketNextStep", () => {
+  const ticket = (order: Order, lane: BoardTicket["lane"]): BoardTicket => ({
+    order,
+    lane,
+    express: order.orderType === "express",
+    keyInfo: { kind: "none" },
+    yourMove: true,
+  });
+  const express = (extra: Partial<Order>) =>
+    job({
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      expressOrder: {
+        printSettings: [
+          { fileId: "f", pages: { printed: 3, total: 3 }, copies: 1, paper: "a4", colour: "bw", sides: "one" },
+        ],
+      },
+      ...extra,
+    });
+
+  it("names the Express card's own step, the one the drawer offers", () => {
+    // Accepted and paid: the drawer's only step is It's ready, never Start production.
+    expect(ticketNextStep(ticket(express({ state: "payment_authorized" }), "printing"), NOW)).toBe(
+      "It's ready",
+    );
+    expect(ticketNextStep(ticket(express({ state: "ready_for_dispatch" }), "ready"), NOW)).toBe(
+      "Type code",
+    );
+  });
+
+  it("keeps the regular step while the API still gates Express like a regular job", () => {
+    expect(
+      ticketNextStep(ticket(express({ state: "production" }), "printing"), NOW),
+    ).not.toBe("It's ready");
+  });
+
+  it("names the regular step on a Regular job", () => {
+    expect(ticketNextStep(ticket(job({ state: "payment_authorized" }), "printing"), NOW)).toBe(
+      "Start production",
+    );
+  });
+});
+
+describe("shellNavPath (pre-release QA N4)", () => {
+  it("keeps a job page opened from the Board under the Board", () => {
+    expect(shellNavPath("/supplier/jobs/ord_1", "?from=board")).toBe("/supplier/board");
+    expect(shellNavPath("/supplier/jobs/ord_1", "")).toBe("/supplier/jobs/ord_1");
+    expect(shellNavPath("/supplier/jobs/ord_1", "?from=today")).toBe("/supplier/jobs/ord_1");
+    // Only the job page itself: its files page and every other page read their own path.
+    expect(shellNavPath("/supplier/jobs/ord_1/files", "?from=board")).toBe(
+      "/supplier/jobs/ord_1/files",
+    );
+    expect(shellNavPath("/supplier/jobs", "?from=board")).toBe("/supplier/jobs");
+    expect(shellNavPath("/ops/orders/ord_1", "?from=board")).toBe("/ops/orders/ord_1");
   });
 });

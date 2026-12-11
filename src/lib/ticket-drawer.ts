@@ -16,6 +16,7 @@ import { formatPhp } from "@/lib/format";
 import {
   ALREADY_PAID,
   counterCashMinor,
+  expressPaymentNotChosen,
   expressView,
   fulfilmentLine,
   isExpressDocumentOrder,
@@ -40,14 +41,17 @@ export type TicketStep = {
 /**
  * The lanes this ticket passes through, with where it is now. GRIDGO checks
  * is drawn only for an order whose finished photos GRIDGO reviews (a
- * rider-packs handover) or that is in that lane now (default D2-A): an
- * Express pickup never stops there. Empty when the job is off the board (let
+ * rider-packs handover) or that is in that lane now (default D2-A). Express
+ * skips it: the API projects the rider-packs flow on Express orders too, but
+ * an Express job goes New, Printing, Ready, Done. Empty when the job is off the board (let
  * go, timed out, moved or cancelled): the status says where it stands.
  */
 export function ticketSteps(order: Order, now: Date = new Date()): TicketStep[] {
   const home = boardHome(order, now);
   if (home === "off") return [];
-  const checks = home === "checks" || ridersPack(order) || shopFinishedStep(order) != null;
+  const checks =
+    home === "checks" ||
+    (!isExpressDocumentOrder(order) && (ridersPack(order) || shopFinishedStep(order) != null));
   const lanes = BOARD_LANES.filter((lane) => lane.id !== "checks" || checks);
   const index = lanes.findIndex((lane) => lane.id === home);
   return lanes.map((lane, position) => ({
@@ -97,6 +101,8 @@ export function goesTo(order: Order): string {
 export type TicketPay =
   /** GRIDGO pays the shop's price in the daily cash-out. */
   | { kind: "daily"; payment: ShopPaymentLabel | null; amountMinor: number | null }
+  /** An accept-first offer: the client chooses how to pay after the shop accepts. */
+  | { kind: "not_chosen"; amountMinor: number | null }
   /** The client pays at the counter. */
   | { kind: "cash"; amountMinor: number | null; collectMinor: number | null }
   /** GRIDGO releases the shop's price in parts, by the order's own stages. */
@@ -111,6 +117,7 @@ export type TicketPay =
 export function ticketPayOf(order: Order, { staff }: { staff: boolean }): TicketPay {
   const own = order.supplierSubtotalMinor ?? order.supplierPriceMinor;
   const amountMinor = !staff && typeof own === "number" ? own : null;
+  if (expressPaymentNotChosen(order)) return { kind: "not_chosen", amountMinor };
   const payment = paymentOf(order);
   if (payment === "cash") {
     return { kind: "cash", amountMinor, collectMinor: counterCashMinor(order) };
@@ -145,6 +152,12 @@ export function payBoxWords(
         body: `${amount ?? "Your price"} goes out ${when} once the order is done.`,
       };
     }
+    case "not_chosen":
+      // The offer card already shows what the shop earns: said once.
+      return {
+        title: "How you get paid",
+        body: "The client chooses how to pay after you accept. This box shows how you get paid once they have.",
+      };
     case "cash": {
       if (pay.collectMinor === 0) {
         return { title: priced("Cash on counter"), body: ALREADY_PAID };

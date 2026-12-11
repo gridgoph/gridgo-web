@@ -310,18 +310,80 @@ export function paymentKind(
   return null;
 }
 
+type PaymentChoiceFields = Partial<
+  Pick<
+    Order,
+    | "orderType"
+    | "expressOrder"
+    | "state"
+    | "paymentMethod"
+    | "payments"
+    | "clientPayment"
+    | "paymentClassification"
+  >
+>;
+
+/** States an accept-first order holds before the client has paid. */
+const BEFORE_CLIENT_PAYS = new Set(["supplier_assigned", "awaiting_initial_payment"]);
+
+/**
+ * An accept-first Express order (`expressOrder.acceptFlow` 2) whose client has
+ * not chosen how to pay yet. The client pays only after the shop accepts, and
+ * may then pay by QR or in cash at the counter, so until then the order's
+ * default installment (`qr_manual`) says nothing about how this job is paid.
+ * It counts as chosen once cash is picked (`counter_cash`, or `cash` in the
+ * Staff projection) or a payment was sent (`pending_confirmation` and on).
+ * An API without `acceptFlow` reads as chosen, as today.
+ */
+export function expressPaymentNotChosen(
+  order: PaymentChoiceFields | null | undefined,
+): boolean {
+  if (!order || !isExpressDocumentOrder(order)) return false;
+  if (obj(order.expressOrder)?.acceptFlow !== 2) return false;
+  if (!order.state || !BEFORE_CLIENT_PAYS.has(order.state)) return false;
+  if (order.paymentMethod === "counter_cash" || order.paymentMethod === "cash") return false;
+  const methods = order.clientPayment?.methods;
+  if (Array.isArray(methods) && methods.includes("counter_cash")) return false;
+  const first = order.payments?.downpayment;
+  if (first?.method === "cash") return false;
+  return first?.status == null || first.status === "not_submitted";
+}
+
+/** An Express job the client collects at the shop's counter with a code. */
+export function isExpressCounterPickup(
+  order: Partial<Pick<Order, "orderType" | "fulfillmentMode">> | null | undefined,
+): boolean {
+  return isExpressDocumentOrder(order) && order?.fulfillmentMode === "pickup";
+}
+
+export const PAYMENT_NOT_CHOSEN = "Payment not chosen yet";
+
 const PAYMENT_LINE: Record<PaymentKind, string> = {
   in_app: "Paid in app",
   cash: "Cash to the rider",
   voucher: "Paid by voucher",
 };
 
+/**
+ * How the client pays, in the card's words. Cash on a pickup is taken at the
+ * shop's own counter; only a delivery's cash goes to the rider.
+ */
 export function paymentLine(
-  order: Partial<Pick<Order, "paymentClassification" | "paymentMethod" | "payments">>,
+  order: PaymentChoiceFields & Partial<Pick<Order, "fulfillmentMode">>,
 ): string | null {
-  const kind = paymentKind(order);
+  if (expressPaymentNotChosen(order)) return PAYMENT_NOT_CHOSEN;
+  const methods = order.clientPayment?.methods;
+  const counterCash =
+    order.paymentMethod === "counter_cash" ||
+    (Array.isArray(methods) && methods.includes("counter_cash"));
+  const kind = counterCash ? "cash" : paymentKind(order);
+  if (kind === "cash" && isExpressCounterPickup(order)) return "Cash at your counter";
   return kind ? PAYMENT_LINE[kind] : null;
 }
+
+/** The Express card's action words; the board ticket names the same step. */
+export const EXPRESS_READY_VERB = "It's ready";
+export const COUNTER_CODE_VERB = "Type code";
 
 /**
  * Nothing to collect at the counter: only when GRIDGO says the client paid in

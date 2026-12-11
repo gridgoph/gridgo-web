@@ -670,9 +670,7 @@ describe("Tracker visibility", () => {
 
 describe("nav helpers", () => {
   it("resolves nested job and QA titles", () => {
-    expect(contextTitleForPath("/supplier/jobs/ord_1", "supplier")).toBe(
-      "Order workspace",
-    );
+    expect(contextTitleForPath("/supplier/jobs/ord_1", "supplier")).toBe("Job");
     expect(contextTitleForPath("/ops/orders/ord_1", "ops_admin")).toBe("Order workspace");
     expect(contextTitleForPath("/admin/orders/ord_1", "super_admin")).toBe(
       "Order workspace",

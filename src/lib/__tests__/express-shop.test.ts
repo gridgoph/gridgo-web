@@ -32,6 +32,8 @@ import {
   viewerBlobType,
   viewerKind,
   workLine,
+  expressPaymentNotChosen,
+  isExpressCounterPickup,
 } from "@/lib/express-shop";
 
 function express(over: Partial<Order> = {}): Order {
@@ -429,5 +431,63 @@ describe("expressPaymentReview", () => {
         },
       }),
     ).toBeNull();
+  });
+});
+
+describe("how the client pays, before and after they choose (pre-release QA)", () => {
+  const acceptFirst = (over: Partial<Order> = {}) =>
+    express({
+      expressOrder: { ...express().expressOrder, acceptFlow: 2 },
+      payments: {
+        downpayment: {
+          amountMinor: 900, method: "qr_manual", status: "not_submitted", reference: null,
+          submittedAt: null, confirmedAt: null, confirmedBy: null, confirmationSource: null,
+        },
+      },
+      ...over,
+    });
+
+  it("says cash at the shop's own counter on a pickup, and to the rider on a delivery", () => {
+    expect(paymentLine(express({ paymentClassification: "cash" }))).toBe("Cash at your counter");
+    expect(paymentLine(express({ paymentMethod: "counter_cash" }))).toBe("Cash at your counter");
+    expect(
+      paymentLine(express({ paymentClassification: "cash", fulfillmentMode: "delivery" })),
+    ).toBe("Cash to the rider");
+  });
+
+  it("reads an accept-first offer as not chosen until the client chooses", () => {
+    expect(expressPaymentNotChosen(acceptFirst())).toBe(true);
+    expect(paymentLine(acceptFirst())).toBe("Payment not chosen yet");
+    // Accepted, the client still choosing.
+    expect(expressPaymentNotChosen(acceptFirst({ state: "awaiting_initial_payment" }))).toBe(true);
+    // Staff see no payments, only the default method: still not chosen.
+    expect(expressPaymentNotChosen(acceptFirst({ payments: undefined }))).toBe(true);
+  });
+
+  it("follows the client's choice", () => {
+    expect(
+      expressPaymentNotChosen(
+        acceptFirst({ state: "awaiting_initial_payment", paymentMethod: "counter_cash" }),
+      ),
+    ).toBe(false);
+    expect(
+      expressPaymentNotChosen(acceptFirst({ state: "awaiting_initial_payment", paymentMethod: "cash" })),
+    ).toBe(false);
+    const sent = acceptFirst({ state: "awaiting_initial_payment" });
+    sent.payments!.downpayment!.status = "pending_confirmation";
+    expect(expressPaymentNotChosen(sent)).toBe(false);
+    expect(expressPaymentNotChosen(acceptFirst({ state: "payment_authorized" }))).toBe(false);
+  });
+
+  it("leaves pay-at-checkout Express and every other order as they are", () => {
+    expect(expressPaymentNotChosen(express())).toBe(false);
+    expect(paymentLine(express())).toBe("Paid in app");
+    expect(expressPaymentNotChosen(acceptFirst({ orderType: undefined }))).toBe(false);
+  });
+
+  it("knows a counter pickup from a delivery and from a regular job", () => {
+    expect(isExpressCounterPickup(express())).toBe(true);
+    expect(isExpressCounterPickup(express({ fulfillmentMode: "delivery" }))).toBe(false);
+    expect(isExpressCounterPickup(express({ orderType: undefined }))).toBe(false);
   });
 });

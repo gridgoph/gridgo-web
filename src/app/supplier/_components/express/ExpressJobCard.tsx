@@ -12,6 +12,8 @@ import { acceptExpressJob, declineExpressJob, getOrder } from "@/lib/api/client"
 import type { Order } from "@/lib/api/types";
 import { jobEarningsMinor } from "@/app/supplier/_lib/dashboard";
 import {
+  COUNTER_CODE_VERB,
+  EXPRESS_READY_VERB,
   expressStage,
   expressView,
   fulfilmentLine,
@@ -27,7 +29,7 @@ import { useAcceptClock } from "@/lib/use-accept-clock";
 import { useShortcut } from "@/lib/use-shortcut";
 import { cn } from "@/lib/utils";
 
-import { CounterCodeSheet } from "./CounterCodeSheet";
+import { CounterCodeForm, CounterCodeSheet } from "./CounterCodeSheet";
 import { ExpressDeclineDialog } from "./ExpressDeclineDialog";
 import { acceptErrorMessage, markExpressReady } from "./express-actions";
 
@@ -58,7 +60,10 @@ function ActionLabel({ verb, local, shortcut }: { verb: string; local: string; s
  * ready (R). Ready at the counter, it opens the client's code.
  *
  * `shortcuts` is true for one card on a page, so A and R press one job only.
- * `stacked` keeps it in one column at every width (the ticket drawer), and
+ * `stacked` keeps it in one column at every width (the ticket drawer, which
+ * already names the work in its title and facts, so the card leaves out its
+ * own print line, and takes the client's code right in the card instead of a
+ * second sheet over the drawer), and
  * `lead` gives it the yellow step without shortcuts (the drawer is its own
  * dialog, where the page's keys stay quiet); it defaults to `shortcuts`.
  */
@@ -200,7 +205,7 @@ export function ExpressJobCard({
             )}
             <span className="text-caption text-text-primary">{chip}</span>
           </span>
-          <h3 className="text-h2 text-text-primary m-0">{headline}</h3>
+          {stacked ? null : <h3 className="text-h2 text-text-primary m-0">{headline}</h3>}
           <p className="text-body text-text-secondary m-0">
             {how}
             {showDetailsLink ? (
@@ -322,18 +327,18 @@ export function ExpressJobCard({
               {busy === "ready" ? (
                 "Marking ready…"
               ) : (
-                <ActionLabel verb="It's ready" local="Andam na" shortcut={shortcuts ? "R" : undefined} />
+                <ActionLabel verb={EXPRESS_READY_VERB} local="Andam na" shortcut={shortcuts ? "R" : undefined} />
               )}
             </Button>
           </>
         ) : null}
-        {stage === "counter" ? (
+        {stage === "counter" && !stacked ? (
           <Button
             variant={lead}
             className="h-16 w-full min-w-44 px-8 md:w-auto"
             onClick={() => setCodeOpen(true)}
           >
-            <ActionLabel verb="Type code" local="Ihatag" />
+            <ActionLabel verb={COUNTER_CODE_VERB} local="Ihatag" />
           </Button>
         ) : null}
         {stage === "rider" ? (
@@ -350,7 +355,19 @@ export function ExpressJobCard({
         onCancel={() => setDeclineOpen(false)}
         onDecline={(reason) => void decline(reason)}
       />
-      {stage === "counter" ? (
+      {stage === "counter" && stacked ? (
+        <CounterCodeForm
+          order={order}
+          inline
+          className="border-outline-subtle w-full border-t pt-4"
+          onHandedOver={() => {
+            void getOrder(order.id)
+              .catch(() => order)
+              .then((fresh) => onHandedOver(fresh));
+          }}
+        />
+      ) : null}
+      {stage === "counter" && !stacked ? (
         <CounterCodeSheet
           order={order}
           open={codeOpen}

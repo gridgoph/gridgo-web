@@ -350,9 +350,19 @@ export function shopHandoverChip(
  * never by where the review stands now.
  */
 export function shopTimelineState(
-  order: FlowSource & Parameters<typeof presentOrderState>[1],
+  order: FlowSource &
+    Partial<Pick<Order, "orderType" | "fulfillmentMode">> &
+    Parameters<typeof presentOrderState>[1],
   state: string,
 ): StatePresentation {
+  // An Express counter pickup has no rider: the client comes with a code.
+  if (
+    state === "ready_for_dispatch" &&
+    order?.orderType === "express" &&
+    order.fulfillmentMode === "pickup"
+  ) {
+    return { label: "Ready for the client", tone: "success", icon: "circle-check" };
+  }
   if (ridersPack(order ?? {})) {
     if (state === "supplier_self_qc") {
       return { label: "GRIDGO review", tone: "info", icon: "clock" };

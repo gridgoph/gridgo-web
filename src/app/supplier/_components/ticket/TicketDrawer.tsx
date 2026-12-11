@@ -69,6 +69,8 @@ import { getShopMoneySchedule } from "@/lib/api/client";
 import { useShopAccess } from "@/lib/auth/shop-access";
 import type { Order } from "@/lib/api/types";
 import { deliveryPositionLabel } from "@/lib/baskets";
+import { BOARD_PATH, FROM_BOARD } from "@/lib/board-search";
+import { expressStage, isExpressCounterPickup } from "@/lib/express-shop";
 import { formatDateTime } from "@/lib/format";
 import { instructionsReadAt } from "@/lib/order-changes";
 import { orderReference } from "@/lib/order-reference";
@@ -444,10 +446,16 @@ function Ticket({
     earlierChanges,
     acting,
   } = work;
+  const pathname = usePathname();
   const reference = orderReference(job.id);
   const position = deliveryPositionLabel(job);
   const steps = ticketSteps(job, now);
   const fullPage = `/supplier/jobs/${encodeURIComponent(job.id)}`;
+  // From the Board, the full page keeps the Board as its place in the rail.
+  const fullPageLink = pathname === BOARD_PATH ? `${fullPage}?${FROM_BOARD}` : fullPage;
+  // The Express card says where an Express job stands in its own words; the
+  // order's status chip would say it again, in the regular flow's words.
+  const expressCardShown = expressDoc && expressStage(job) !== null;
   const readyBy = job.readyBy || job.deadline;
   const showsSteps = !expressDoc || expressRegular;
 
@@ -477,9 +485,11 @@ function Ticket({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-        <div className="flex">
-          <StatusChip tone={status.tone} label={status.label} icon={status.icon} />
-        </div>
+        {expressCardShown ? null : (
+          <div className="flex">
+            <StatusChip tone={status.tone} label={status.label} icon={status.icon} />
+          </div>
+        )}
 
         {expressDoc ? (
           <ExpressJobCard
@@ -566,7 +576,8 @@ function Ticket({
           addDisabled={acting !== null}
         />
 
-        <HandoverTimeline order={job} audience="shop" />
+        {/* A counter pickup has no rider: the client's code is the hand-over. */}
+        {isExpressCounterPickup(job) ? null : <HandoverTimeline order={job} audience="shop" />}
         <ShopPickup order={job} stopped={stopped} onJobChanged={() => void load()} />
 
         <Collapsible>
@@ -605,7 +616,7 @@ function Ticket({
         */}
         {shopStaff ? null : (
           <div className="flex flex-col items-start gap-2">
-            <Link href={fullPage} className="text-body text-text-primary min-h-11 underline">
+            <Link href={fullPageLink} className="text-body text-text-primary min-h-11 underline">
               Cancel or ask for a later ready-by
             </Link>
             <Link
@@ -621,7 +632,7 @@ function Ticket({
       <footer className="flex max-h-[45dvh] flex-col gap-3 overflow-y-auto border-t border-outline-subtle px-5 py-3">
         {showsSteps ? <JobActionBar work={work} showFiles={false} compact /> : null}
         <Link
-          href={fullPage}
+          href={fullPageLink}
           className="text-body text-text-primary inline-flex min-h-11 w-fit items-center gap-1.5 underline"
         >
           <ExternalLink className="size-4" aria-hidden />
