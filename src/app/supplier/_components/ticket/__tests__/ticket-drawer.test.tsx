@@ -103,7 +103,7 @@ function regularStaged(): Order {
     state: "supplier_assigned",
     title: "Event lanyards with ID",
     quantity: 300,
-    unit: "sets",
+    unit: "piece",
     size: "ID size",
     supplierSubtotalMinor: 1_650_000,
     readyBy: "2026-12-12T07:00:00.000Z",
@@ -237,7 +237,7 @@ describe("ticket drawer", () => {
     const { user, drawer } = await openDrawer(regularStaged());
 
     expect(within(drawer).getByText("Regular")).toBeVisible();
-    expect(within(drawer).getByText("300 sets · ID size")).toBeVisible();
+    expect(within(drawer).getByText("300 pieces · ID size")).toBeVisible();
     expect(within(drawer).getByText("A GRIDGO rider collects it from your shop")).toBeVisible();
     expect(within(drawer).getByRole("heading", { name: "GRIDGO pays you in parts · ₱16,500.00" })).toBeVisible();
     expect(
@@ -277,6 +277,46 @@ describe("ticket drawer", () => {
     expect(within(drawer).getByRole("heading", { name: "What happened" })).toBeVisible();
     expect(within(drawer).getByText("Ana · Staff")).toBeVisible();
     expect(within(drawer).queryByRole("button", { name: /Send finished work/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps an approved job in GRIDGO checks with the checks step done and Ready next (QA X3)", async () => {
+    const approved = handoverReview();
+    approved.shopHandover = {
+      ...approved.shopHandover!,
+      review: { at: "2026-12-11T05:30:00.000Z", by: "ops_1", decision: "approved", note: "" },
+    } as Order["shopHandover"];
+    const { drawer } = await openDrawer(approved);
+
+    expect(step(drawer, "GRIDGO checks")).toHaveAttribute("data-step", "done");
+    expect(step(drawer, "Printing")).toHaveAttribute("data-step", "done");
+    expect(step(drawer, "Ready")).toHaveAttribute("data-step", "next");
+    expect(within(drawer).getByRole("button", { name: /Ready for rider pickup/ })).toBeVisible();
+  });
+
+  it("tells a cash-on-delivery shop the rider pays it in cash at pickup, never GRIDGO (QA X2)", async () => {
+    const cash = base({
+      id: "ord_cash_1",
+      state: "supplier_assigned",
+      title: "Flyers",
+      quantity: 200,
+      unit: "pack100",
+      supplierSubtotalMinor: 40_000,
+      clientPayment: { methods: ["cash_to_rider"], settlement: "staged" },
+      payoutPlanVersion: 3,
+      payoutMilestones: [
+        { code: "cash_shop", label: "Cash paid at shop", sharePercent: 100, amountMinor: 40_000, status: "pending_pof", pofFileIds: [], releasedAt: null, releasedBy: null, releaseRequires: "cash_shop_receipt" },
+      ],
+    } as Partial<Order>);
+    const { drawer } = await openDrawer(cash);
+
+    expect(within(drawer).getByRole("heading", { name: "The rider pays you in cash · ₱400.00" })).toBeVisible();
+    expect(within(drawer).getByText("The GRIDGO rider pays you ₱400.00 in cash at pickup.")).toBeVisible();
+    expect(within(drawer).queryByText(/GRIDGO pays you/)).not.toBeInTheDocument();
+    // The plan's own stage list stays, as before the fix.
+    expect(within(drawer).getByText("Cash paid at shop")).toBeVisible();
+    // QA X4: the ticket's unit words, never the raw code.
+    expect(within(drawer).getByText(/200 packs of 100/)).toBeVisible();
+    expect(within(drawer).queryByText(/pack100/)).not.toBeInTheDocument();
   });
 
   it("opens a ready Express cash ticket with GRIDGO's amount and the counter code", async () => {
@@ -396,6 +436,9 @@ describe("ticket drawer", () => {
     expect(within(drawer).getAllByText(/₱75\.00/)).toHaveLength(1);
     expect(within(drawer).getByText(/You accepted\. The client is choosing how to pay now/)).toBeVisible();
     expect(within(drawer).queryByText(/after you accept/)).not.toBeInTheDocument();
+    // QA X1: Express is paid in full, so no downpayment chip.
+    expect(within(drawer).getByText("Waiting for the client's payment")).toBeVisible();
+    expect(within(drawer).queryByText(/downpayment/i)).not.toBeInTheDocument();
   });
 
   it("links the full page without Board context when opened anywhere but the Board", async () => {

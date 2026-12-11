@@ -13,7 +13,8 @@
  *   All jobs table still lists it.
  * - GRIDGO checks holds only a job whose finished photos GRIDGO is reviewing,
  *   or that GRIDGO moved on itself (`shopFinishedStep`, rider-packs handover).
- *   An approved review is back with the shop, in Printing, to mark ready.
+ *   An approved review stays there, the shop's move to mark it ready: a job
+ *   never moves back to Printing once its finished photos were sent.
  *   Express jobs go from accepted straight to ready, so they never stop here
  *   unless the API itself says their photos are under review.
  * - A job the shop let go, whose answer time ran out, or that GRIDGO moved to
@@ -126,7 +127,8 @@ export type BoardTicket = {
   yourMove: boolean;
 };
 
-const PAYMENT_WAIT: Readonly<Record<string, string>> = {
+/** What the shop waits on while the client pays; the drawer's Express chip says the same. */
+export const PAYMENT_WAIT: Readonly<Record<string, string>> = {
   supplier_accepted: "Waiting for the client's payment",
   awaiting_checkout: "Waiting for the client's payment",
   awaiting_initial_payment: "Waiting for the client's payment",
@@ -154,7 +156,7 @@ export function boardHome(order: Order, now: Date = new Date()): BoardHome {
 
   if (order.state === "supplier_self_qc") {
     const stage = shopFinishedStep(order)?.stage;
-    if (stage === "in_review" || stage === "with_gridgo") return "checks";
+    if (stage === "in_review" || stage === "with_gridgo" || stage === "approved") return "checks";
   }
   return home;
 }
@@ -169,10 +171,12 @@ export function boardKeyInfo(order: Order, lane: BoardLaneId, now: Date = new Da
       if (wait) return { kind: "waiting", text: wait };
       return { kind: "ready_by", readyBy: order.readyBy ?? null };
     }
-    case "checks":
-      return shopFinishedStep(order)?.stage === "in_review"
-        ? { kind: "waiting", text: "GRIDGO is checking your photos" }
-        : { kind: "waiting", text: "GRIDGO takes the next step" };
+    case "checks": {
+      const stage = shopFinishedStep(order)?.stage;
+      if (stage === "in_review") return { kind: "waiting", text: "GRIDGO is checking your photos" };
+      if (stage === "approved") return { kind: "waiting", text: "GRIDGO approved your photos" };
+      return { kind: "waiting", text: "GRIDGO takes the next step" };
+    }
     case "ready":
       return readyKeyInfo(order);
     case "done":

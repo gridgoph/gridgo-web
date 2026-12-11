@@ -77,6 +77,7 @@ import { orderReference } from "@/lib/order-reference";
 import { shopTimelineState } from "@/lib/shop-handover";
 import { shopLetJobGo } from "@/lib/supplier-actions";
 import {
+  drawerStatusOf,
   goesTo,
   payBoxWords,
   ticketPayOf,
@@ -392,7 +393,7 @@ function PayBox({ job, stopped, onAddProof, addDisabled }: {
       {words.body ? (
         <p className="text-caption text-text-secondary m-0 max-w-prose">{words.body}</p>
       ) : null}
-      {pay.kind === "staged" && job.payoutMilestones?.length ? (
+      {(pay.kind === "staged" || pay.kind === "rider_cash") && job.payoutMilestones?.length ? (
         <MilestoneList
           order={job}
           onAddProof={stopped ? undefined : (milestone) => onAddProof(milestone.code)}
@@ -456,6 +457,7 @@ function Ticket({
   // The Express card says where an Express job stands in its own words; the
   // order's status chip would say it again, in the regular flow's words.
   const expressCardShown = expressDoc && expressStage(job) !== null;
+  const chip = drawerStatusOf(job, status);
   const readyBy = job.readyBy || job.deadline;
   const showsSteps = !expressDoc || expressRegular;
 
@@ -487,7 +489,7 @@ function Ticket({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
         {expressCardShown ? null : (
           <div className="flex">
-            <StatusChip tone={status.tone} label={status.label} icon={status.icon} />
+            <StatusChip tone={chip.tone} label={chip.label} icon={chip.icon} />
           </div>
         )}
 
