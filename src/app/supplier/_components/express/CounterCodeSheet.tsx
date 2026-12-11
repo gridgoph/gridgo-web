@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Sheet,
   SheetContent,
@@ -17,11 +18,13 @@ import {
   ALREADY_PAID,
   COUNTER_CODE_LENGTH,
   alreadyPaidAtCounter,
+  counterCashMinor,
   counterCodeDigits,
+  pickupPinLockedByGridgo,
   counterCodeOutcome,
   workLine,
 } from "@/lib/express-shop";
-import { formatClock } from "@/lib/format";
+import { formatClock, formatPhp } from "@/lib/format";
 import { orderReference } from "@/lib/order-reference";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +32,16 @@ import { cn } from "@/lib/utils";
  * Hand over: the client shows six numbers on their phone and the shop types
  * them here. It hands over by itself on the sixth digit; there is nothing else
  * to press. A wrong code clears the boxes and says so.
+ *
+ * Cash at the counter is the exception (`expressOrder.counterCollection`, the
+ * amount exactly as GRIDGO sends it): the shop ticks "Collect ₱X cash" and
+ * presses the hand-over button, which tells GRIDGO the cash was taken
+ * (`cashReceived`), as the phone app's PIN hand-over does. Without that field
+ * nothing changes.
  */
+const PIN_LOCKED =
+  "Too many wrong codes. Don't hand over. GRIDGO will send the client a new code.";
+
 export function CounterCodeSheet({
   order,
   open,
@@ -46,46 +58,88 @@ export function CounterCodeSheet({
   const [message, setMessage] = useState<string | null>(null);
   const [lockedUntil, setLockedUntil] = useState<Date | null>(null);
   const [noCode, setNoCode] = useState(false);
+  const [cashTaken, setCashTaken] = useState(false);
+  const [pinLocked, setPinLocked] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const sent = useRef<string | null>(null);
+  const inFlight = useRef(false);
+  const collectMinor = counterCashMinor(order);
+  const cash = collectMinor != null && collectMinor > 0;
 
   useEffect(() => {
     if (!open) return;
     setDigits("");
     setMessage(null);
     setNoCode(false);
+    setCashTaken(false);
+    setPinLocked(false);
     sent.current = null;
   }, [open]);
 
+  // A fresh order from GRIDGO says whether the PIN is still locked: after
+  // Operations resets it the sheet opens again without a reload.
   useEffect(() => {
-    if (digits.length !== COUNTER_CODE_LENGTH || busy || sent.current === digits) return;
-    sent.current = digits;
-    setBusy(true);
-    setMessage(null);
-    void enterExpressPickupCode(order.id, digits)
-      .then(() => onHandedOver())
-      .catch((error: unknown) => {
-        const outcome = counterCodeOutcome(error);
-        setDigits("");
-        sent.current = null;
-        if (outcome.kind === "wrong") {
-          setMessage("That code doesn't match. Ask the client to read it again.");
-        } else if (outcome.kind === "locked") {
-          setLockedUntil(outcome.until);
-          setMessage(
-            outcome.until
-              ? `Too many wrong codes. Try again after ${formatClock(outcome.until)}, or message GRIDGO.`
-              : "Too many wrong codes. Wait a few minutes, or message GRIDGO.",
-          );
-        } else if (outcome.kind === "unpaid") {
-          setMessage("GRIDGO has not confirmed the client's payment yet. Keep the prints and message GRIDGO.");
-        } else {
-          setMessage("The code did not reach GRIDGO. Check this PC's connection and type it again.");
-        }
-        requestAnimationFrame(() => input.current?.focus());
-      })
-      .finally(() => setBusy(false));
-  }, [digits, busy, order.id, onHandedOver]);
+    setPinLocked(false);
+  }, [order]);
+
+  const send = useCallback(
+    (code: string, cashReceived: boolean) => {
+      // One request at a time: a second press before the first answers is dropped.
+      if (inFlight.current) return;
+      inFlight.current = true;
+      sent.current = code;
+      setBusy(true);
+      setMessage(null);
+      void (
+        cashReceived
+          ? enterExpressPickupCode(order.id, code, { cashReceived: true })
+          : enterExpressPickupCode(order.id, code)
+      )
+        .then(() => onHandedOver())
+        .catch((error: unknown) => {
+          const outcome = counterCodeOutcome(error);
+          setDigits("");
+          sent.current = null;
+          if (outcome.kind === "wrong") {
+            setMessage("That code doesn't match. Ask the client to read it again.");
+          } else if (outcome.kind === "locked") {
+            setLockedUntil(outcome.until);
+            setMessage(
+              outcome.until
+                ? `Too many wrong codes. Try again after ${formatClock(outcome.until)}, or message GRIDGO.`
+                : "Too many wrong codes. Wait a few minutes, or message GRIDGO.",
+            );
+          } else if (outcome.kind === "unpaid") {
+            setMessage(
+              "GRIDGO has not confirmed the client's payment yet. Keep the prints and message GRIDGO.",
+            );
+          } else if (outcome.kind === "pin_locked") {
+            setPinLocked(true);
+          } else if (outcome.kind === "cash_required") {
+            setMessage(
+              "GRIDGO needs the cash confirmed with this hand-over. Keep the prints and message GRIDGO.",
+            );
+          } else {
+            setMessage(
+              "The code did not reach GRIDGO. Check this PC's connection and type it again.",
+            );
+          }
+          requestAnimationFrame(() => input.current?.focus());
+        })
+        .finally(() => {
+          inFlight.current = false;
+          setBusy(false);
+        });
+    },
+    [order.id, onHandedOver],
+  );
+
+  // No cash to take: it hands over by itself on the sixth digit.
+  useEffect(() => {
+    if (cash || digits.length !== COUNTER_CODE_LENGTH || busy || sent.current === digits)
+      return;
+    send(digits, false);
+  }, [cash, digits, busy, send]);
 
   // Unlock at GRIDGO's retry time: a render on its own never comes.
   useEffect(() => {
@@ -104,14 +158,17 @@ export function CounterCodeSheet({
     return () => window.clearTimeout(timer);
   }, [lockedUntil]);
 
-  const locked = lockedUntil != null && lockedUntil.getTime() > Date.now();
+  const pinHeld = pinLocked || pickupPinLockedByGridgo(order);
+  const locked = pinHeld || (lockedUntil != null && lockedUntil.getTime() > Date.now());
+  const complete = digits.length === COUNTER_CODE_LENGTH;
+  const canHandOver = cash && complete && cashTaken && !busy && !locked;
   const reference = orderReference(order.id);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full gap-0 overflow-y-auto sm:max-w-md"
+        className="w-full gap-0 overflow-y-auto data-[side=right]:w-full sm:max-w-md"
         initialFocus={input}
       >
         <SheetHeader className="p-4 pr-14">
@@ -122,13 +179,21 @@ export function CounterCodeSheet({
           </p>
           <SheetTitle>
             {/* Type size on a plain span: tailwind-merge drops it on SheetTitle. */}
-            <span className="text-h2 text-text-primary">Type the client&rsquo;s code</span>
+            <span className="text-h2 text-text-primary">
+              Type the client&rsquo;s code
+            </span>
           </SheetTitle>
           <SheetDescription>
             The client shows 6 numbers on their phone. Type them on your keyboard.
           </SheetDescription>
         </SheetHeader>
-        <div className="flex flex-col gap-4 px-4 pb-4">
+        <form
+          className="flex flex-col gap-4 px-4 pb-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canHandOver) send(digits, true);
+          }}
+        >
           <div className="relative w-fit">
             <div className="flex gap-2" aria-hidden>
               {Array.from({ length: COUNTER_CODE_LENGTH }, (_, index) => {
@@ -170,18 +235,64 @@ export function CounterCodeSheet({
               {ALREADY_PAID}
             </p>
           ) : null}
+          {cash ? (
+            <label
+              className={cn(
+                "flex min-h-11 cursor-pointer items-start gap-3 rounded-card border-2 p-3",
+                cashTaken ? "border-text-primary" : "border-outline",
+              )}
+            >
+              <Checkbox
+                className="mt-0.5"
+                checked={cashTaken}
+                disabled={busy || pinHeld}
+                onCheckedChange={(checked) => setCashTaken(Boolean(checked))}
+              />
+              <span className="flex flex-col gap-0.5">
+                <span
+                  className="text-body text-text-primary"
+                  style={{ fontFamily: "var(--font-bold)" }}
+                >
+                  Collect <span className="gg-shop-num">{formatPhp(collectMinor)}</span>{" "}
+                  cash
+                </span>
+                <span className="text-caption text-text-secondary">
+                  The client&rsquo;s price plus the GRIDGO fee, as GRIDGO sent it. Tick it
+                  once the cash is in your drawer.
+                </span>
+              </span>
+            </label>
+          ) : null}
           <p className="text-body text-text-secondary m-0" aria-live="polite">
             {busy
               ? "Checking the code…"
-              : "It hands over by itself when the 6th number is in. Nothing else to click."}
+              : cash
+                ? "Type the code, take the cash and tick it, then hand it over."
+                : "It hands over by itself when the 6th number is in. Nothing else to click."}
           </p>
-          {message ? (
+          {pinHeld || message ? (
             <p className="text-body text-error m-0" role="alert">
-              {message}
+              {pinHeld ? PIN_LOCKED : message}
             </p>
+          ) : null}
+          {cash ? (
+            <Button
+              type="submit"
+              variant="primary"
+              className="h-auto min-h-11 py-2"
+              disabled={!canHandOver}
+            >
+              <span className="flex flex-col items-center leading-tight">
+                <span>{busy ? "Checking…" : "Code matches. Hand it over"}</span>
+                <span className="text-caption opacity-75" lang="ceb">
+                  Tugma ang code
+                </span>
+              </span>
+            </Button>
           ) : null}
           <div className="border-outline-subtle mt-4 border-t pt-3">
             <Button
+              type="button"
               variant="link"
               className="px-0"
               aria-expanded={noCode}
@@ -191,13 +302,13 @@ export function CounterCodeSheet({
             </Button>
             {noCode ? (
               <p className="text-body text-text-secondary m-0 max-w-prose">
-                The code is on the client&rsquo;s order in the GRIDGO app once it says Ready.
-                Without it the job cannot be handed over, so don&rsquo;t give the prints
-                away. If the client still can&rsquo;t see it, message GRIDGO.
+                The code is on the client&rsquo;s order in the GRIDGO app once it says
+                Ready. Without it the job cannot be handed over, so don&rsquo;t give the
+                prints away. If the client still can&rsquo;t see it, message GRIDGO.
               </p>
             ) : null}
           </div>
-        </div>
+        </form>
       </SheetContent>
     </Sheet>
   );

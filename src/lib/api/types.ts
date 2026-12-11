@@ -3920,6 +3920,7 @@ export type ExpressOrderFacts = {
    * client is on the way and until hand-over (gridgo-api `pickup-pin.js`).
    * GRIDGO's figure (price plus fee); the web never computes it. Absent on an
    * older API or a paid-in-app order.
+   * Read it through `counterCashMinor` (`src/lib/express-shop.ts`).
    */
   counterCollection?: { amountMinor: number } | null;
   [field: string]: unknown;

@@ -247,6 +247,109 @@ describe("typed handover", () => {
   });
 });
 
+describe("cash handover", () => {
+  const cashOrder = (amountMinor: number) =>
+    express({
+      state: "ready_for_dispatch",
+      paymentClassification: "cash",
+      expressOrder: {
+        pickupHandover: "on_my_way_pin",
+        counterCollection: { amountMinor },
+        printSettings: [],
+      },
+    });
+
+  it("waits for the cash tick, then sends cashReceived with the code", async () => {
+    m.pickup.mockResolvedValue(undefined);
+    const onHandedOver = vi.fn();
+    render(
+      <CounterCodeSheet order={cashOrder(11_520)} open onOpenChange={() => {}} onHandedOver={onHandedOver} />,
+    );
+    expect(screen.queryByText("Already paid. Don't collect cash.")).not.toBeInTheDocument();
+    expect(screen.getByText("₱115.20")).toBeVisible();
+    const button = screen.getByRole("button", { name: /Code matches. Hand it over/ });
+    const input = screen.getByLabelText("Client's code, 6 numbers");
+    fireEvent.change(input, { target: { value: "012345" } });
+    // A full code alone hands nothing over on a cash order.
+    await act(async () => {});
+    expect(m.pickup).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(m.pickup).toHaveBeenCalledWith("ord_3ff0128e105a", "012345", { cashReceived: true }),
+    );
+    expect(m.pickup).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onHandedOver).toHaveBeenCalled());
+  });
+
+  it("keeps the button shut until all six numbers are in", () => {
+    render(<CounterCodeSheet order={cashOrder(9_600)} open onOpenChange={() => {}} onHandedOver={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText("Client's code, 6 numbers"), { target: { value: "0123" } });
+    expect(screen.getByRole("button", { name: /Code matches. Hand it over/ })).toBeDisabled();
+  });
+
+  it("leaves today's typed handover when GRIDGO says there is nothing to collect", async () => {
+    m.pickup.mockResolvedValue(undefined);
+    render(<CounterCodeSheet order={cashOrder(0)} open onOpenChange={() => {}} onHandedOver={() => {}} />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hand it over/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Client's code, 6 numbers"), { target: { value: "012345" } });
+    await waitFor(() => expect(m.pickup).toHaveBeenCalledWith("ord_3ff0128e105a", "012345"));
+    expect(m.pickup.mock.calls[0]).toHaveLength(2);
+  });
+
+  it("locks the counter when GRIDGO locks the PIN", async () => {
+    m.pickup.mockRejectedValue(new ApiError(423, { error: "express_pickup_pin_locked" }));
+    render(<CounterCodeSheet order={cashOrder(11_520)} open onOpenChange={() => {}} onHandedOver={() => {}} />);
+    const input = screen.getByLabelText("Client's code, 6 numbers");
+    fireEvent.change(input, { target: { value: "999999" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /Code matches. Hand it over/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Don't hand over");
+    expect(input).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Code matches. Hand it over/ })).toBeDisabled();
+  });
+});
+
+describe("PIN lock across reopen", () => {
+  const order = (pickupPinLocked?: boolean) =>
+    express({
+      state: "ready_for_dispatch",
+      paymentClassification: "cash",
+      expressOrder: {
+        pickupHandover: "on_my_way_pin",
+        counterCollection: { amountMinor: 11_520 },
+        printSettings: [],
+        ...(pickupPinLocked === undefined ? {} : { pickupPinLocked }),
+      },
+    });
+
+  it("keeps saying why while GRIDGO holds the PIN, and opens again after a reset", async () => {
+    m.pickup.mockRejectedValue(new ApiError(423, { error: "express_pickup_pin_locked" }));
+    const props = { onOpenChange: () => {}, onHandedOver: () => {} };
+    const { rerender } = render(<CounterCodeSheet order={order()} open {...props} />);
+    fireEvent.change(screen.getByLabelText("Client's code, 6 numbers"), { target: { value: "999999" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /Code matches. Hand it over/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Don't hand over");
+
+    // Closed and reopened on GRIDGO's locked order: still locked, still explained.
+    rerender(<CounterCodeSheet order={order(true)} open={false} {...props} />);
+    rerender(<CounterCodeSheet order={order(true)} open {...props} />);
+    expect(screen.getByLabelText("Client's code, 6 numbers")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Don't hand over");
+
+    // Operations reset the PIN: the fresh order opens the counter again.
+    rerender(<CounterCodeSheet order={order(false)} open={false} {...props} />);
+    rerender(<CounterCodeSheet order={order(false)} open {...props} />);
+    await waitFor(() => expect(screen.getByLabelText("Client's code, 6 numbers")).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("typed handover lockout", () => {
   it("unlocks the code field when GRIDGO's retry time passes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
