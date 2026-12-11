@@ -86,6 +86,7 @@ vi.stubGlobal("React", React);
 vi.mock("next/navigation", () => ({
   usePathname: () => pathnameRef.current,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("@/lib/auth/AuthProvider", () => ({
