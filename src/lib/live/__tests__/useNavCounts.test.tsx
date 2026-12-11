@@ -110,20 +110,17 @@ it.each([true, false])(
       remove: async () => {},
       refreshInbox: async () => {},
     };
-    const tree = (live: boolean) => (
-      <LiveContext.Provider value={{ ...context, live }}>
+    const tree = (live: boolean, starting = false) => (
+      <LiveContext.Provider value={{ ...context, live, starting }}>
         <NavCountsProvider sources={["issue-reports-new"]} pathname="/ops/overview">
           <Badges />
         </NavCountsProvider>
       </LiveContext.Provider>
     );
     try {
-      const { rerender } = render(tree(false));
+      const { rerender } = render(tree(false, true));
       expect(listIssueReports).not.toHaveBeenCalled();
-      if (quick) rerender(tree(true));
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(500);
-      });
+      await act(async () => rerender(tree(quick)));
       expect(listIssueReports).toHaveBeenCalledTimes(1);
       expect(screen.getByText("reports 7")).toBeInTheDocument();
       rerender(tree(false));
