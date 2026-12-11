@@ -50,21 +50,22 @@ describe("ROLE_NAV", () => {
     const hrefs = ROLE_NAV.supplier.map((n) => n.href);
     expect(hrefs).toEqual([
       "/supplier/dashboard",
+      "/supplier/board",
       "/supplier/jobs",
       "/supplier/schedule",
       "/supplier/performance",
       "/supplier/chat",
       "/supplier/payouts",
       "/supplier/payout-account",
-      "/supplier/my-shop",
       "/supplier/catalogue",
-      "/supplier/team",
+      "/supplier/capacity",
       "/supplier/shop-hours",
+      "/supplier/my-shop",
+      "/supplier/team",
       "/supplier/shop",
       "/supplier/documents",
       "/supplier/product-types",
       "/supplier/services",
-      "/supplier/capacity",
       "/supplier/record",
       "/supplier/legal",
       "/supplier/privacy",
@@ -326,6 +327,7 @@ describe("ROLE_NAV", () => {
       "/ops/supplier-invoices",
       "/ops/top-shop-stickers",
       "/ops/vouchers",
+      "/supplier/board",
       "/supplier/capacity",
       "/supplier/catalogue",
       "/supplier/chat",
@@ -564,6 +566,7 @@ describe("ROLE_NAV", () => {
       ROLE_NAV_GROUPS.supplier.find((g) => g.id === id)?.items.map((n) => n.href);
     expect(supplierGroup("supplier-todo")).toEqual([
       "/supplier/dashboard",
+      "/supplier/board",
       "/supplier/jobs",
       "/supplier/schedule",
       "/supplier/performance",
@@ -573,13 +576,35 @@ describe("ROLE_NAV", () => {
       "/supplier/payouts",
       "/supplier/payout-account",
     ]);
-    // My shop draws six rows; the rest are linked from the My shop page.
+    // My shop draws four rows matching the shop redesign prototype; the rest
+    // stay routable and linked from Shop details and team.
     expect(
       ROLE_NAV_GROUPS.supplier
         .find((g) => g.id === "supplier-shop")
         ?.items.filter((n) => !n.railHidden)
         .map((n) => n.label),
-    ).toEqual(["Overview", "Products", "Staff", "Hours", "Shop details", "Shop papers"]);
+    ).toEqual([
+      "Listings",
+      "Capacity",
+      "Hours and closed days",
+      "Shop details and team",
+    ]);
+    expect(
+      ROLE_NAV_GROUPS.supplier
+        .find((g) => g.id === "supplier-shop")
+        ?.items.filter((n) => n.railHidden)
+        .map((n) => n.href),
+    ).toEqual([
+      "/supplier/team",
+      "/supplier/shop",
+      "/supplier/documents",
+      "/supplier/product-types",
+      "/supplier/services",
+      "/supplier/record",
+      "/supplier/legal",
+      "/supplier/privacy",
+      "/supplier/report",
+    ]);
 
     const grouped = Object.values(ROLE_NAV_GROUPS).flatMap((groups) =>
       groups.flatMap((group) => group.items.map((item) => item.href)),
@@ -810,6 +835,57 @@ describe("rider handoff reminders", () => {
   });
 });
 
+describe("supplier rail by shop role", () => {
+  const visibleLabels = (scope: { shopStaff?: boolean; shopManager?: boolean } = {}) =>
+    navGroupsForRole("supplier", scope).map((group) => [
+      group.label ?? group.items[0]?.label,
+      group.items.filter((item) => !item.railHidden).map((item) => item.label),
+    ]);
+
+  it("shows Owner To do with Board, Messages, Money, and My shop's four rows", () => {
+    expect(visibleLabels()).toEqual([
+      ["To do", ["Today", "Board", "All jobs", "Schedule", "How the shop is doing"]],
+      ["Messages", ["Messages"]],
+      ["Money", ["Payouts", "Where you get paid"]],
+      ["My shop", ["Listings", "Capacity", "Hours and closed days", "Shop details and team"]],
+    ]);
+    expect(navItemForPath("/supplier/board", "supplier")).toMatchObject({
+      id: "supplier-board",
+      icon: "board",
+      label: "Board",
+      title: "Board",
+    });
+    // Every railHidden My shop page stays routable with a resolved nav item.
+    for (const hidden of [
+      "/supplier/team",
+      "/supplier/shop",
+      "/supplier/documents",
+      "/supplier/product-types",
+      "/supplier/services",
+      "/supplier/record",
+      "/supplier/legal",
+      "/supplier/privacy",
+      "/supplier/report",
+    ]) {
+      expect(navItemForPath(hidden, "supplier")?.href).toBe(hidden);
+    }
+  });
+
+  it("shows Manager work pages, Listings, Hours and closed days, and Shop details and team — never Money or Capacity", () => {
+    expect(visibleLabels({ shopStaff: true, shopManager: true })).toEqual([
+      ["To do", ["Today", "Board", "All jobs", "Schedule"]],
+      ["My shop", ["Listings", "Hours and closed days", "Shop details and team"]],
+    ]);
+  });
+
+  it("shows Staff Today, Board, All jobs, and Shop details and team — never Money, Messages, Listings, Capacity, or Hours", () => {
+    expect(visibleLabels({ shopStaff: true })).toEqual([
+      ["To do", ["Today", "Board", "All jobs"]],
+      ["My shop", ["Shop details and team"]],
+    ]);
+  });
+});
+
 describe("rider review", () => {
   it("sits after Handoff reminders for Operations and Super Admin, and titles one rider", () => {
     for (const [role, tree] of [["ops_admin", "ops"], ["super_admin", "admin"]] as const) {
@@ -829,5 +905,56 @@ describe("rider review", () => {
     );
     expect(field?.items.map((item) => item.href)).toContain("/ops/rider-reviews");
     expect(testOperationsAllowsPath("/ops/handoff-reminders")).toBe(false);
+  });
+});
+
+describe("supplier rail by shop role", () => {
+  const visibleLabels = (scope: { shopStaff?: boolean; shopManager?: boolean } = {}) =>
+    navGroupsForRole("supplier", scope).map((group) => [
+      group.label ?? group.items[0]?.label,
+      group.items.filter((item) => !item.railHidden).map((item) => item.label),
+    ]);
+
+  it("shows Owner To do with Board, Messages, Money, and My shop's four rows", () => {
+    expect(visibleLabels()).toEqual([
+      ["To do", ["Today", "Board", "All jobs", "Schedule", "How the shop is doing"]],
+      ["Messages", ["Messages"]],
+      ["Money", ["Payouts", "Where you get paid"]],
+      ["My shop", ["Listings", "Capacity", "Hours and closed days", "Shop details and team"]],
+    ]);
+    expect(navItemForPath("/supplier/board", "supplier")).toMatchObject({
+      id: "supplier-board",
+      icon: "board",
+      label: "Board",
+      title: "Board",
+    });
+    // Every railHidden My shop page stays routable with a resolved nav item.
+    for (const hidden of [
+      "/supplier/team",
+      "/supplier/shop",
+      "/supplier/documents",
+      "/supplier/product-types",
+      "/supplier/services",
+      "/supplier/record",
+      "/supplier/legal",
+      "/supplier/privacy",
+      "/supplier/report",
+    ]) {
+      expect(navItemForPath(hidden, "supplier")?.href).toBe(hidden);
+    }
+  });
+
+  it("shows Manager work pages, Listings, Hours and closed days, and Shop details and team — never Money or Capacity", () => {
+    expect(visibleLabels({ shopStaff: true, shopManager: true })).toEqual([
+      ["To do", ["Today", "Board", "All jobs", "Schedule"]],
+      ["My shop", ["Listings", "Hours and closed days", "Shop details and team"]],
+    ]);
+  });
+
+  it("shows Staff Today, Board, All jobs, and Shop details and team — never Money, Messages, Listings, Capacity, or Hours", () => {
+    expect(visibleLabels({ shopStaff: true })).toEqual([
+      ["To do", ["Today", "Board", "All jobs"]],
+      ["My shop", ["Shop details and team"]],
+    ]);
   });
 });

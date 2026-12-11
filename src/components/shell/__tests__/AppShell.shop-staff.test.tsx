@@ -109,10 +109,11 @@ const forbiddenRef = vi.hoisted(() => {
   };
 });
 
-const { listOrdersMock, countMocks } = vi.hoisted(() => {
+const { listOrdersMock, countMocks, getMyShopStatusMock } = vi.hoisted(() => {
   const ordersRef = { current: [] as Array<Record<string, unknown>> };
   return {
     ordersRef,
+    getMyShopStatusMock: vi.fn(async () => null as Record<string, unknown> | null),
     listOrdersMock: vi.fn(async () => ordersRef.current),
     // Every other rail count reads an empty list unless a test says otherwise.
     countMocks: {
@@ -189,6 +190,10 @@ vi.mock("@/lib/api/support-chat", () => ({
   listSupportChatThreads: countMocks.listSupportChatThreads,
 }));
 
+vi.mock("@/lib/api/shop-status", () => ({
+  getMyShopStatus: getMyShopStatusMock,
+}));
+
 vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({
     isLoaded: true,
@@ -242,6 +247,7 @@ afterEach(() => {
     refreshInbox: async () => undefined,
   };
   vi.clearAllMocks();
+  getMyShopStatusMock.mockResolvedValue(null);
 });
 
 // ---- Shop Owner and Staff (gridgo-api docs/SHOP_TEAM_API.md) ----
@@ -294,36 +300,47 @@ const OWNER_ONLY_PATHS = [
 ];
 
 describe("AppShell shop Staff mode", () => {
-  it("shows Staff To do's Today and All jobs, My shop and the team, with no Money or Messages", () => {
+  it("shows Staff To do's Today, Board and All jobs, My shop and the team, with no Money or Messages", () => {
     renderSupplier("/supplier/jobs", STAFF_SHOP);
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     expect(within(nav).getByRole("link", { name: /Today/ })).toHaveAttribute("href", "/supplier/dashboard");
+    expect(within(nav).getByRole("link", { name: /Board/ })).toHaveAttribute("href", "/supplier/board");
     expect(within(nav).getByRole("link", { name: /All jobs/ })).toHaveAttribute("href", "/supplier/jobs");
     expect(within(nav).getByText("My shop")).toBeInTheDocument();
     expect(within(nav).queryByText("Money")).not.toBeInTheDocument();
     expect(within(nav).queryByText("Messages")).not.toBeInTheDocument();
     expect(within(nav).queryByText("Payouts")).not.toBeInTheDocument();
-    expect(within(nav).queryByText("Hours")).not.toBeInTheDocument();
-    expect(within(nav).queryByText("Products")).not.toBeInTheDocument();
+    expect(within(nav).queryByText("Hours and closed days")).not.toBeInTheDocument();
+    expect(within(nav).queryByText("Listings")).not.toBeInTheDocument();
+    expect(within(nav).queryByText("Capacity")).not.toBeInTheDocument();
     expect(screen.getByText("Workspace body")).toBeVisible();
+    // Staff shop box never links to Hours (which is Owner/Manager-only).
+    const box = document.querySelector('[data-slot="shop-status-box"]');
+    expect(box?.tagName).not.toBe("A");
+    // ...but it still has a name a screen reader reads, and a keyboard stop.
+    expect(box).toHaveAttribute("role", "status");
+    expect(box?.getAttribute("aria-label")).toBeTruthy();
+    expect(box).toHaveAttribute("tabindex", "0");
   });
 
-  it("lets Staff open My shop and the team", () => {
-    for (const path of ["/supplier/my-shop", "/supplier/team"]) {
+  it("lets Staff open Board, My shop and the team", () => {
+    for (const path of ["/supplier/board", "/supplier/my-shop", "/supplier/team"]) {
       renderSupplier(path, STAFF_SHOP);
       expect(screen.getByText("Workspace body")).toBeVisible();
       cleanup();
     }
   });
 
-  it("lets a Manager open products and hours, never Money", () => {
+  it("lets a Manager open products and hours, never Money or Capacity, and links the shop box to Hours", () => {
     const manager = { ...STAFF_SHOP, role: "manager" as never };
-    for (const path of ["/supplier/catalogue", "/supplier/catalogue/new", "/supplier/shop-hours", "/supplier/schedule"]) {
+    for (const path of ["/supplier/board", "/supplier/catalogue", "/supplier/catalogue/new", "/supplier/shop-hours", "/supplier/schedule"]) {
       renderSupplier(path, manager);
       expect(screen.getByText("Workspace body")).toBeVisible();
+      const box = document.querySelector('[data-slot="shop-status-box"]');
+      expect(box?.getAttribute("href")).toBe("/supplier/shop-hours");
       cleanup();
     }
-    for (const path of ["/supplier/payouts", "/supplier/payout-account", "/supplier/shop"]) {
+    for (const path of ["/supplier/payouts", "/supplier/payout-account", "/supplier/shop", "/supplier/capacity"]) {
       renderSupplier(path, manager);
       expect(screen.getByTestId("shop-owner-only")).toBeVisible();
       cleanup();
@@ -390,7 +407,7 @@ describe("AppShell shop Staff mode", () => {
     expect(home).toHaveAttribute("href", "/supplier/dashboard");
   });
 
-  it("keeps the Owner's rail whole, Team included, with no shop line", () => {
+  it("keeps the Owner's rail whole, with Team routable and My shop open, with no shop line", () => {
     renderSupplier("/supplier/team", { ...STAFF_SHOP, role: "owner" as never });
     expect(screen.queryByTestId("shop-owner-only")).not.toBeInTheDocument();
     expect(screen.getByText("Workspace body")).toBeVisible();
@@ -399,7 +416,8 @@ describe("AppShell shop Staff mode", () => {
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
     expect(hrefs.length).toBeGreaterThan(1);
-    expect(hrefs).toContain("/supplier/team");
+    expect(hrefs).toContain("/supplier/my-shop");
+    expect(hrefs).toContain("/supplier/capacity");
     expect(screen.queryByText(/· Staff/)).not.toBeInTheDocument();
   });
 

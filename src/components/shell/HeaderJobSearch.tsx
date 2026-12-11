@@ -20,26 +20,26 @@ export function HeaderJobSearch() {
     router.push(q ? `/supplier/jobs?q=${encodeURIComponent(q)}` : "/supplier/jobs");
   };
   return (
-      <form
-        role="search"
-        className="relative hidden md:block"
-        onSubmit={(event) => {
-          event.preventDefault();
-          go();
-        }}
-      >
-        <Search
-          className="text-text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Find a job"
-          aria-label="Find a job"
-          className="h-11 w-48 rounded-full pl-9 lg:w-64"
-        />
-      </form>
+    <form
+      role="search"
+      className="relative hidden md:block"
+      onSubmit={(event) => {
+        event.preventDefault();
+        go();
+      }}
+    >
+      <Search
+        className="text-text-muted pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+        aria-hidden
+      />
+      <Input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Find a job"
+        aria-label="Find a job"
+        className="bg-surface border-outline h-11 w-52 rounded-pill pr-4 pl-10 lg:w-64"
+      />
+    </form>
   );
 }

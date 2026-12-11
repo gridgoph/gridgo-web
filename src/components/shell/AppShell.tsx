@@ -1,7 +1,9 @@
 "use client";
 import {
   Award,
+  CircleHelp,
   FileDiff,
+  Kanban,
   LayoutGrid,
   ListTodo,
   Sun,
@@ -224,6 +226,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   dashboard: Gauge,
+  board: Kanban,
   jobs: Package,
   catalogue: BookOpen,
   schedule: CalendarDays,
@@ -311,6 +314,59 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
 };
 
 /** The rows a group draws; `railHidden` pages are reached from their section's page. */
+/**
+ * The header's page title: a breadcrumb back to the rail page on nested
+ * workspaces, else the plain title. One copy for every role so the supplier
+ * and staff headers cannot drift apart.
+ */
+function HeaderTitle({
+  title,
+  parentItem,
+  className,
+}: {
+  title: string;
+  parentItem: NavItem | null;
+  className?: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center">
+      {parentItem ? (
+        <>
+          <h1 className="sr-only">{title}</h1>
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <BreadcrumbLink
+                        render={<Link href={parentItem.href} />}
+                        aria-label={`Back to ${parentItem.label}`}
+                      />
+                    }
+                  >
+                    {parentItem.label}
+                  </TooltipTrigger>
+                  <TooltipContent>{`Back to ${parentItem.label}`}</TooltipContent>
+                </Tooltip>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage className="text-h3 text-text-primary truncate">
+                  {title}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        </>
+      ) : (
+        // Plain concatenation, not cn(): tailwind-merge reads text-h3 as a colour.
+        <h1 className={`${className ?? "text-h3"} text-text-primary m-0 truncate`}>{title}</h1>
+      )}
+    </div>
+  );
+}
+
 function railItems(group: NavGroup): readonly NavItem[] {
   return group.items.filter((item) => !item.railHidden);
 }
@@ -335,6 +391,13 @@ const ICON_CELL =
  */
 const ACTIVE_PAGE =
   "text-[var(--rail-active)] hover:text-[var(--rail-active)] data-active:font-medium data-active:text-[var(--rail-active)]";
+
+/** Supplier rail prototype styling: solid ink pill on the active parent/top row, warm soft yellow tint on the active sub-row. */
+const SUPPLIER_ACTIVE_PARENT =
+  "rounded-md bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground data-active:bg-primary data-active:text-primary-foreground dark:bg-canvas dark:text-foreground dark:hover:bg-canvas dark:hover:text-foreground dark:data-active:bg-canvas dark:data-active:text-foreground";
+
+const SUPPLIER_ACTIVE_SUB =
+  "rounded-md bg-action-yellow/30 text-text-primary hover:bg-action-yellow/30 hover:text-text-primary data-active:bg-action-yellow/30 data-active:text-text-primary data-active:font-medium dark:bg-action-yellow/18 dark:hover:bg-action-yellow/18 dark:data-active:bg-action-yellow/18";
 
 /** Operational settings are Super Admin only. */
 function settingsHrefForRole(role: Role): "/admin/settings" | null {
@@ -595,10 +658,12 @@ function RailNavItem({
   item,
   pathname,
   onNavigate,
+  supplier = false,
 }: {
   item: NavItem;
   pathname: string;
   onNavigate: () => void;
+  supplier?: boolean;
 }) {
   const active = isActiveHref(pathname, item.href);
   const Icon = NAV_ICONS[item.icon];
@@ -616,10 +681,21 @@ function RailNavItem({
         aria-label={phrase ? countedName(item.label, phrase) : undefined}
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
-        className={cn("relative", ICON_CELL, active && ACTIVE_PAGE)}
+        className={cn(
+          "relative",
+          ICON_CELL,
+          supplier
+            ? active
+              ? SUPPLIER_ACTIVE_PARENT
+              : "rounded-md"
+            : active && ACTIVE_PAGE,
+        )}
       >
         <Icon strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-        <span className="min-w-0 truncate group-data-[collapsible=icon]:hidden">
+        <span
+          className="min-w-0 truncate group-data-[collapsible=icon]:hidden"
+          style={supplier ? { fontFamily: "var(--font-bold)" } : undefined}
+        >
           {item.label}
         </span>
         <NavCountBadge count={count} attention={attention} />
@@ -634,10 +710,12 @@ function RailNavSubItem({
   item,
   pathname,
   onNavigate,
+  supplier = false,
 }: {
   item: NavItem;
   pathname: string;
   onNavigate: () => void;
+  supplier?: boolean;
 }) {
   const active = isActiveHref(pathname, item.href);
   const counts = useNavCounts();
@@ -650,9 +728,21 @@ function RailNavSubItem({
         aria-label={phrase ? countedName(item.label, phrase) : undefined}
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
-        className={cn("min-h-11", active && ACTIVE_PAGE)}
+        className={cn(
+          "min-h-11",
+          supplier
+            ? active
+              ? SUPPLIER_ACTIVE_SUB
+              : "text-text-secondary hover:text-text-primary rounded-md"
+            : active && ACTIVE_PAGE,
+        )}
       >
-        <span className="min-w-0 truncate">{item.label}</span>
+        <span
+          className="min-w-0 truncate"
+          style={supplier && active ? { fontFamily: "var(--font-bold)" } : undefined}
+        >
+          {item.label}
+        </span>
         <NavCountBadge
           count={itemCount(item, counts)}
           attention={itemNeedsAttention(item, counts)}
@@ -677,12 +767,14 @@ function RailNavParent({
   open,
   onOpenChange,
   onNavigate,
+  supplier = false,
 }: {
   group: NavGroup;
   pathname: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNavigate: () => void;
+  supplier?: boolean;
 }) {
   const Icon = NAV_ICONS[group.icon ?? "overview"];
   const counts = useNavCounts();
@@ -695,11 +787,27 @@ function RailNavParent({
       render={<SidebarMenuItem data-nav-group={group.id} />}
     >
       <CollapsibleTrigger
-        render={<SidebarMenuButton isActive={holdsCurrentPage && !open} />}
+        render={
+          <SidebarMenuButton
+            isActive={supplier ? holdsCurrentPage : holdsCurrentPage && !open}
+            className={
+              supplier
+                ? holdsCurrentPage
+                  ? SUPPLIER_ACTIVE_PARENT
+                  : "rounded-md"
+                : undefined
+            }
+          />
+        }
         aria-label={phrase ? countedName(group.label ?? "", phrase) : undefined}
       >
-        <Icon strokeWidth={1.75} aria-hidden />
-        <span className="min-w-0 truncate">{group.label}</span>
+        <Icon strokeWidth={supplier && holdsCurrentPage ? 2.25 : 1.75} aria-hidden />
+        <span
+          className="min-w-0 truncate"
+          style={supplier ? { fontFamily: "var(--font-bold)" } : undefined}
+        >
+          {group.label}
+        </span>
         <NavCountBadge
           count={
             open && !showOpenGroupTotal(group, counts) ? 0 : groupCount(group, counts)
@@ -709,17 +817,28 @@ function RailNavParent({
         />
         <ChevronRight
           aria-hidden
-          className="ml-auto text-sidebar-foreground/60 transition-transform duration-200 ease-out group-data-[panel-open]/menu-button:rotate-90 motion-reduce:transition-none"
+          className={cn(
+            "ml-auto transition-transform duration-200 ease-out group-data-[panel-open]/menu-button:rotate-90 motion-reduce:transition-none",
+            supplier && holdsCurrentPage
+              ? "text-current opacity-80"
+              : "text-sidebar-foreground/60",
+          )}
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
-        <SidebarMenuSub className="mt-0.5 gap-0.5">
+        <SidebarMenuSub
+          className={cn(
+            "mt-0.5 gap-0.5",
+            supplier && "mx-0 border-l-0 pr-0 pl-7",
+          )}
+        >
           {railItems(group).map((item) => (
             <RailNavSubItem
               key={item.id}
               item={item}
               pathname={pathname}
               onNavigate={onNavigate}
+              supplier={supplier}
             />
           ))}
         </SidebarMenuSub>
@@ -895,6 +1014,7 @@ function RailNavGroups({
             <SidebarGroupContent>
               <SidebarMenu>
                 {section.groups.map((group) => {
+                  const supplier = role === "supplier";
                   if (!group.label) {
                     return railItems(group).map((item) => (
                       <RailNavItem
@@ -902,6 +1022,7 @@ function RailNavGroups({
                         item={item}
                         pathname={pathname}
                         onNavigate={onNavigate}
+                        supplier={supplier}
                       />
                     ));
                   }
@@ -915,6 +1036,7 @@ function RailNavGroups({
                       open={Boolean(openGroups[group.id])}
                       onOpenChange={(open) => setGroupOpen(group.id, open)}
                       onNavigate={onNavigate}
+                      supplier={supplier}
                     />
                   );
                 })}
@@ -927,6 +1049,63 @@ function RailNavGroups({
   );
 }
 
+/**
+ * Supplier-only footer links matching the shop redesign prototype: Help and
+ * Get the phone app. Both land on `/supplier/phone-app` (allowed for Owner,
+ * Manager and Staff, never Owner-only).
+ */
+function SupplierRailFooter({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string;
+  onNavigate: () => void;
+}) {
+  const onPhoneApp = pathname === "/supplier/phone-app";
+  return (
+    <SidebarMenu data-slot="supplier-rail-footer">
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          render={<Link href="/supplier/phone-app#shop-help" />}
+          tooltip="Help"
+          onClick={onNavigate}
+          className={cn("rounded-md", ICON_CELL)}
+        >
+          <CircleHelp strokeWidth={1.75} aria-hidden />
+          <span
+            className="min-w-0 truncate group-data-[collapsible=icon]:hidden"
+            style={{ fontFamily: "var(--font-bold)" }}
+          >
+            Help
+          </span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          render={<Link href="/supplier/phone-app" />}
+          isActive={onPhoneApp}
+          tooltip="Get the phone app"
+          onClick={onNavigate}
+          aria-current={onPhoneApp ? "page" : undefined}
+          className={cn(
+            "rounded-md",
+            ICON_CELL,
+            onPhoneApp && SUPPLIER_ACTIVE_PARENT,
+          )}
+        >
+          <Smartphone strokeWidth={onPhoneApp ? 2.25 : 1.75} aria-hidden />
+          <span
+            className="min-w-0 truncate group-data-[collapsible=icon]:hidden"
+            style={{ fontFamily: "var(--font-bold)" }}
+          >
+            Get the phone app
+          </span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
 function PortalSidebar({ role }: Pick<Props, "role">) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
@@ -936,14 +1115,21 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
   const countSources = railCountSources(role, {
     testOperations,
     shopStaff: shopAccess.staff,
+    shopManager: shopAccess.manager,
   });
   const home = shopAccess.staff ? SHOP_STAFF_HOME : homeForRole(role);
+  const isSupplier = role === "supplier";
 
   return (
     <Sidebar collapsible="icon">
       {/* ── Identity: the mark is the rail's home control, and all that survives
              collapse. There is no second toggle here — the header owns that. ── */}
-      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
+      <SidebarHeader
+        className={cn(
+          "h-14 justify-center",
+          !isSupplier && "border-b border-sidebar-border",
+        )}
+      >
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -964,7 +1150,7 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
                   GRIDGO
                 </span>
                 <span className="text-caption text-text-muted truncate">
-                  {workspaceLabel(role, shopAccess)}
+                  {isSupplier ? "for shops" : workspaceLabel(role, shopAccess)}
                 </span>
               </div>
             </SidebarMenuButton>
@@ -973,8 +1159,8 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
       </SidebarHeader>
 
       <SidebarContent className="pt-1">
-        {role === "supplier" ? (
-          <div className="px-2 pt-2">
+        {isSupplier ? (
+          <div className="px-2 pt-1 pb-1">
             <ShopStatusPill onNavigate={closeMobile} />
           </div>
         ) : null}
@@ -988,6 +1174,9 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
       {/* The rule is the footer's own top edge, like the header's bottom edge,
           so it spans the rail wall to wall at every width and when folded. */}
       <SidebarFooter className="border-t border-sidebar-border">
+        {isSupplier ? (
+          <SupplierRailFooter pathname={pathname} onNavigate={closeMobile} />
+        ) : null}
         <NavUser role={role} />
       </SidebarFooter>
 
@@ -1041,6 +1230,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
   // never asks for permission (`src/lib/pwa/webPush.ts`).
   const { user: account } = useAuth();
   const accountId = account?.id ?? null;
+  const isSupplier = role === "supplier";
   // A shared shop PC never registers the signed-in account's push: the API
   // refuses personal notification routes there, and they are not the worker's.
   const device = useShopDevice();
@@ -1071,55 +1261,41 @@ export function AppShell({ role, testOperations = false, children }: Props) {
           <PortalSidebar role={role} />
 
           <SidebarInset className="bg-canvas min-w-0">
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-stretch gap-2 border-b border-outline bg-surface pl-1.5 pr-3">
-              {/* The only navigation toggle in the shell. Tight left padding keeps
-                it next to the rail; the header has no second account control. */}
-              <div className="flex items-center">
-                <SidebarTrigger aria-label="Toggle primary navigation" />
-              </div>
-              <Separator orientation="vertical" className="hidden sm:block" />
+            {isSupplier ? (
+              <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center gap-2 border-b border-outline-subtle bg-canvas py-2 pl-2 pr-3 md:px-4">
+                <div className="flex items-center">
+                  <SidebarTrigger aria-label="Toggle primary navigation" />
+                </div>
 
-              <div className="flex min-w-0 flex-1 items-center">
-                {isNested && parentItem ? (
-                  <>
-                    <h1 className="sr-only">{title}</h1>
-                    <Breadcrumb className="min-w-0">
-                      <BreadcrumbList>
-                        <BreadcrumbItem>
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={
-                                <BreadcrumbLink
-                                  render={<Link href={parentItem.href} />}
-                                  aria-label={`Back to ${parentItem.label}`}
-                                />
-                              }
-                            >
-                              {parentItem.label}
-                            </TooltipTrigger>
-                            <TooltipContent>{`Back to ${parentItem.label}`}</TooltipContent>
-                          </Tooltip>
-                        </BreadcrumbItem>
-                        <BreadcrumbSeparator />
-                        <BreadcrumbItem>
-                          <BreadcrumbPage className="text-h3 text-text-primary truncate">
-                            {title}
-                          </BreadcrumbPage>
-                        </BreadcrumbItem>
-                      </BreadcrumbList>
-                    </Breadcrumb>
-                  </>
-                ) : (
-                  <h1 className="text-h3 text-text-primary m-0 truncate">{title}</h1>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                {role === "supplier" && worker ? <WorkerBar worker={worker} /> : null}
-                {role === "supplier" ? <HeaderJobSearch /> : null}
-                <ThemeToggle />
-                {sharedDevice ? null : <InboxBell role={role} />}
-              </div>
-            </header>
+                <HeaderTitle
+                  title={title}
+                  parentItem={isNested ? parentItem : null}
+                  className="text-h3 md:text-h2 leading-tight"
+                />
+
+                <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+                  {worker ? <WorkerBar worker={worker} /> : null}
+                  <HeaderJobSearch />
+                  <ThemeToggle />
+                  {sharedDevice ? null : <InboxBell role={role} />}
+                </div>
+              </header>
+            ) : (
+              <header className="sticky top-0 z-30 flex h-14 shrink-0 items-stretch gap-2 border-b border-outline bg-surface pl-1.5 pr-3">
+                {/* The only navigation toggle in the shell. Tight left padding keeps
+                  it next to the rail; the header has no second account control. */}
+                <div className="flex items-center">
+                  <SidebarTrigger aria-label="Toggle primary navigation" />
+                </div>
+                <Separator orientation="vertical" className="hidden sm:block" />
+
+                <HeaderTitle title={title} parentItem={isNested ? parentItem : null} />
+                <div className="flex items-center gap-1">
+                  <ThemeToggle />
+                  {sharedDevice ? null : <InboxBell role={role} />}
+                </div>
+              </header>
+            )}
 
             {testOperations ? <TestOperationsBanner /> : null}
 
