@@ -1852,6 +1852,8 @@ export function contextTitleForPath(
   if (pathname === "/supplier/setup/ready") return "Setup done";
   if (pathname === "/supplier/setup") return "Set up your shop";
   if (pathname === "/supplier/phone-app") return "Phone app";
+  // The rail says Capacity; the page says what it is for (shop redesign PR 12).
+  if (pathname === "/supplier/capacity") return "How much you can make";
   if (pathname === "/supplier/notice") return "Opening update";
   if (pathname.startsWith("/supplier/catalogue/")) return "Product";
   if (pathname === "/admin/catalogue/jobs/new") return "Add print job";
