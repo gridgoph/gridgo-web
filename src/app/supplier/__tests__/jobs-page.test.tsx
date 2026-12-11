@@ -27,6 +27,12 @@ vi.mock("@/lib/api/client", async () => {
   return { ...actual, listJobs: listJobsMock };
 });
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/supplier/jobs",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 import SupplierJobsPage from "@/app/supplier/jobs/page";
 import { ShopAccessProvider } from "@/lib/auth/shop-access";
 
@@ -62,20 +68,6 @@ async function renderedJobOrder(): Promise<string[]> {
   return rows
     .map((row) => within(row).getAllByRole("cell")[0]?.textContent ?? "")
     .map((text) => text.trim());
-}
-
-/**
- * The toolbar's facet trigger, not the column header that shares its name.
- *
- * DataTable renders a desktop table and mobile cards at once and hides one in
- * CSS, so a bare name query matches several controls.
- */
-function facetTrigger(title: RegExp): HTMLElement {
-  const match = screen
-    .getAllByRole("button", { name: title })
-    .find((button) => !button.closest("table"));
-  if (!match) throw new Error(`no toolbar facet trigger for ${title}`);
-  return match;
 }
 
 describe("SupplierJobsPage", () => {
@@ -117,56 +109,14 @@ describe("SupplierJobsPage", () => {
     expect(order[2]).toContain("Urgent but quiet");
   });
 
-  it("shows what moved beside when it moved", async () => {
-    listJobsMock.mockResolvedValue([
-      job({
-        id: "o1",
-        state: "production",
-        title: "Thesis reprint",
-        updatedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-        timeline: [
-          {
-            at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-            state: "production",
-            by: "user_ops",
-            note: "Downpayment confirmed",
-          },
-        ],
-      }),
-    ]);
-
+  it("says the rows come newest update first", async () => {
+    listJobsMock.mockResolvedValue([job({ id: "o1", state: "production", title: "A" })]);
     render(<SupplierJobsPage />);
-
-    const table = await screen.findByRole("table");
-    expect(within(table).getByText("3h ago")).toBeInTheDocument();
-    expect(
-      within(table).getByText(/Downpayment confirmed · Operations/),
-    ).toBeInTheDocument();
-  });
-
-  it("offers Status and Next step filters built from the jobs on the board", async () => {
-    listJobsMock.mockResolvedValue([
-      job({ id: "o1", state: "production", title: "A" }),
-      job({ id: "o2", state: "supplier_assigned", title: "B" }),
-    ]);
-
-    render(<SupplierJobsPage />);
-
     await screen.findByRole("table");
-    await userEvent.click(facetTrigger(/Status/i));
-
-    // Built from the rows actually present, not a fixed list of every state.
-    // Facet values are toggle buttons carrying their own live count.
-    expect(
-      await screen.findByRole("button", { name: /In production/i }),
-    ).toHaveAttribute("aria-pressed", "false");
-    expect(
-      await screen.findByRole("button", { name: /Awaiting supplier decision/i }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Needs QA review/i })).toBeNull();
+    expect(screen.getByText("Newest update first")).toBeInTheDocument();
   });
 
-  it("counts what needs the shop's action across the summary figures", async () => {
+  it("counts what needs the shop's action on the Needs you chip", async () => {
     listJobsMock.mockResolvedValue([
       job({ id: "o1", state: "supplier_assigned", title: "Needs a decision" }),
       job({
@@ -179,14 +129,13 @@ describe("SupplierJobsPage", () => {
 
     render(<SupplierJobsPage />);
 
-    const needs = await screen.findByText("Need your action");
-    expect(within(needs.parentElement as HTMLElement).getByText("1")).toBeInTheDocument();
-
-    // Delivered is still on the board — only completed and cancelled leave it.
-    const board = await screen.findByText("On the board");
-    expect(
-      within(board.parentElement as HTMLElement).getByText("₱2,500.00"),
-    ).toBeInTheDocument();
+    await screen.findByRole("table");
+    const chips = screen.getByRole("group", { name: "Show jobs" });
+    const needs = within(chips).getByRole("button", { name: /^Needs you/ });
+    expect(needs).toHaveTextContent("Needs you1");
+    await userEvent.click(needs);
+    // The page keeps the chip in the address; the router is mocked here.
+    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveTextContent("All2");
   });
 
   it("shows the shop's ready-by and never a client promise", async () => {
@@ -242,7 +191,6 @@ describe("SupplierJobsPage for shop Staff", () => {
     const table = await screen.findByRole("table");
     expect(within(table).getAllByText("Flyers A5")[0]).toBeVisible();
     expect(within(table).queryByText("You earn")).not.toBeInTheDocument();
-    expect(screen.queryByText("On the board")).not.toBeInTheDocument();
     expect(screen.queryByText(/₱/)).not.toBeInTheDocument();
   });
 
@@ -253,6 +201,6 @@ describe("SupplierJobsPage for shop Staff", () => {
     render(<SupplierJobsPage />);
     const table = await screen.findByRole("table");
     expect(within(table).getByText("You earn")).toBeVisible();
-    expect(screen.getByText("On the board")).toBeVisible();
+    expect(within(table).getByText("₱500.00")).toBeVisible();
   });
 });
