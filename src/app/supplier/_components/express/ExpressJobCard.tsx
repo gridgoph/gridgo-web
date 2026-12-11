@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bike, Check, FileText, FolderOpen, KeyRound, Printer, Zap } from "lucide-react";
 
+import { AnswerClock } from "@/components/shop/AnswerClock";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { acceptExpressJob, declineExpressJob, getOrder } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import { jobEarningsMinor } from "@/app/supplier/_lib/dashboard";
 import {
-  EXPRESS_ACCEPT_SECONDS,
   expressStage,
   expressView,
-  formatOfferClock,
   fulfilmentLine,
   offerSecondsLeft,
   paymentLine,
@@ -24,62 +23,13 @@ import {
 import { formatPhp } from "@/lib/format";
 import { hasSpecialInstructions, itemInstructions } from "@/lib/order-changes";
 import { orderReference } from "@/lib/order-reference";
+import { useAcceptClock } from "@/lib/use-accept-clock";
 import { useShortcut } from "@/lib/use-shortcut";
 import { cn } from "@/lib/utils";
 
 import { CounterCodeSheet } from "./CounterCodeSheet";
 import { ExpressDeclineDialog } from "./ExpressDeclineDialog";
 import { acceptErrorMessage, markExpressReady } from "./express-actions";
-
-/** A second-by-second clock while an offer runs. */
-function useTick(on: boolean): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    if (!on) return;
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, [on]);
-  return now;
-}
-
-/** The five minutes as a ring: the arc that is left, the time in words inside. */
-function OfferClock({ seconds }: { seconds: number }) {
-  const r = 26;
-  const length = 2 * Math.PI * r;
-  const left = Math.min(1, seconds / EXPRESS_ACCEPT_SECONDS);
-  const urgent = seconds <= 60;
-  return (
-    <div
-      className="relative flex size-16 shrink-0 items-center justify-center"
-      role="timer"
-      aria-label={`${formatOfferClock(seconds)} left to accept`}
-    >
-      <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="5" stroke="var(--color-outline)" />
-        <circle
-          cx="32"
-          cy="32"
-          r={r}
-          fill="none"
-          strokeWidth="5"
-          strokeLinecap="round"
-          stroke={urgent ? "var(--color-error)" : "var(--color-text-primary)"}
-          strokeDasharray={length}
-          strokeDashoffset={length * (1 - left)}
-        />
-      </svg>
-      <span className="flex flex-col items-center leading-none">
-        <span
-          className="text-body-lg text-text-primary tabular-nums"
-          style={{ fontFamily: "var(--font-bold)" }}
-        >
-          {formatOfferClock(seconds)}
-        </span>
-        <span className="text-caption text-text-muted">left</span>
-      </span>
-    </div>
-  );
-}
 
 /** The two-line label on a big action: the verb, then Bisaya and its key. */
 function ActionLabel({ verb, local, shortcut }: { verb: string; local: string; shortcut?: string }) {
@@ -126,7 +76,7 @@ export function ExpressJobCard({
 }) {
   const router = useRouter();
   const stage = expressStage(order);
-  const now = useTick(stage === "offer");
+  const now = useAcceptClock(stage === "offer" ? order : null);
   const [busy, setBusy] = useState<"accept" | "ready" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsStep, setNeedsStep] = useState(false);
@@ -310,7 +260,7 @@ export function ExpressJobCard({
           ) : null}
           {expired ? (
             <p className="text-body text-text-secondary m-0" role="status">
-              The five minutes ran out. GRIDGO is sending it to the next shop.
+              Time to accept ran out. GRIDGO is sending it to the next shop.
             </p>
           ) : null}
         </div>
@@ -323,7 +273,7 @@ export function ExpressJobCard({
             <span className="text-h2 text-text-primary tabular-nums">{formatPhp(earn)}</span>
           </div>
         ) : null}
-        {offer && seconds != null ? <OfferClock seconds={seconds} /> : null}
+        {offer ? <AnswerClock order={order} now={now} /> : null}
         {offer ? (
           <Button
             variant={lead}

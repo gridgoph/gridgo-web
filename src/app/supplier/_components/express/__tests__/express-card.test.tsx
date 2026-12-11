@@ -97,9 +97,40 @@ describe("Express offer card", () => {
     expect(screen.getByRole("heading", { name: /12 pages · B&W/ })).toBeVisible();
     expect(screen.getByText(/Client picks up · Paid in app/)).toBeVisible();
     expect(screen.getByRole("timer")).toBeInTheDocument();
+    expect(screen.getByText("to accept")).toBeVisible();
     expect(screen.getByText("₱120.00")).toBeVisible();
     expect(screen.getByRole("button", { name: /Accept/ })).toHaveAttribute("aria-keyshortcuts", "A");
     expect(screen.getByRole("button", { name: /Accept/ })).toHaveTextContent("Dawata · or press A");
+  });
+
+  it("uses AnswerClock with windowSeconds and turns red with Hurry under 15 s", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-11T08:00:48.000Z"));
+      const offer = express({
+        shopAcceptance: {
+          supplierId: "shop_1",
+          assignedAt: "2026-12-11T08:00:00.000Z",
+          deadlineAt: "2026-12-11T08:01:00.000Z",
+          workingMinutes: 1,
+          windowSeconds: 60,
+          status: "pending",
+        },
+        expressOrder: {
+          acceptBy: "2026-12-11T08:01:00.000Z",
+          printSettings: [
+            { fileId: "file_a", pages: { printed: 12, total: 12 }, copies: 1, paper: "a4", colour: "bw", sides: "one" },
+          ],
+        },
+      });
+      card(offer);
+      expect(screen.getByText("0:12")).toBeVisible();
+      expect(screen.getByText("Hurry · to accept")).toBeVisible();
+      expect(screen.getByText("Express: 1 minute")).toBeVisible();
+      expect(screen.getByRole("timer")).toHaveAttribute("data-clock-urgent", "true");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never shows Staff what the job pays", () => {

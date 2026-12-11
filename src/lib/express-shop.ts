@@ -226,7 +226,7 @@ export function awaitsCounterCode(order: Order): boolean {
 }
 
 /** Seconds left on an offer, never below zero; null when no clock runs. */
-export function offerSecondsLeft(order: Order, now: Date): number | null {
+export function offerSecondsLeft(order: ExpressFields, now: Date): number | null {
   const at = Date.parse(expressView(order)?.acceptBy ?? "");
   if (!Number.isFinite(at)) return null;
   return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
@@ -238,8 +238,54 @@ export function formatOfferClock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The five minutes, for the ring's fraction. */
+/** Legacy five-minute fallback when `shopAcceptance.windowSeconds` is absent. */
 export const EXPRESS_ACCEPT_SECONDS = 5 * 60;
+
+/** Express answer clock turns red strictly under 15 seconds. */
+export const EXPRESS_URGENT_SECONDS = 15;
+
+/**
+ * Known Express acceptance window length in seconds from `shopAcceptance.windowSeconds`,
+ * or null when absent (older API / legacy v1 offer). Never guesses a duration.
+ */
+export function offerWindowSeconds(order: ExpressFields | null | undefined): number | null {
+  const value = order?.shopAcceptance?.windowSeconds;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Remaining fraction (0–1) of an Express offer's answer window. Uses
+ * `shopAcceptance.windowSeconds` when the order carries it and falls back to
+ * `EXPRESS_ACCEPT_SECONDS` (300 s) when absent. Null when no clock runs.
+ */
+export function offerWindowFraction(order: ExpressFields, now: Date): number | null {
+  const left = offerSecondsLeft(order, now);
+  if (left == null) return null;
+  const total = offerWindowSeconds(order) ?? EXPRESS_ACCEPT_SECONDS;
+  return Math.min(1, Math.max(0, left / total));
+}
+
+/** True when an active Express offer has strictly under 15 seconds left. */
+export function isExpressOfferUrgent(seconds: number): boolean {
+  return seconds > 0 && seconds < EXPRESS_URGENT_SECONDS;
+}
+
+/** Plain-language window duration: 60 → "1 minute", 300 → "5 minutes", 3600 → "1 hour". */
+export function formatAnswerWindowSeconds(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total === 0) return "0 seconds";
+  if (total < 60) {
+    return `${total} ${total === 1 ? "second" : "seconds"}`;
+  }
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} ${hours === 1 ? "hour" : "hours"}`);
+  if (minutes > 0) parts.push(`${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
+  if (secs > 0) parts.push(`${secs} ${secs === 1 ? "second" : "seconds"}`);
+  return parts.join(" ");
+}
 
 /* -------------------------------------------------------------------------- */
 /* Words on the card                                                           */
