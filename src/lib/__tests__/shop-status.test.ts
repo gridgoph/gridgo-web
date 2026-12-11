@@ -102,7 +102,7 @@ describe("railShopStatus", () => {
     });
   });
 
-  it("uses an active night window's end time while open", () => {
+  it("uses My shop's night wording in an active night window", () => {
     const night = status({
       nightWindow: {
         night: "2026-11-22",
@@ -112,7 +112,7 @@ describe("railShopStatus", () => {
     });
     expect(railShopStatus(night, NOW)).toEqual({
       open: true,
-      line: "Open until 11:00 PM",
+      line: "Night jobs until 11 PM",
     });
   });
 
@@ -123,23 +123,52 @@ describe("railShopStatus", () => {
     });
   });
 
-  it("shows Closed for now when closed, temporarily closed, or paused", () => {
+  it("says Closed outside opening hours, or when it opens next", () => {
     expect(railShopStatus(status({ isOpenNow: false }), NOW)).toEqual({
       open: false,
-      line: "Closed for now",
+      line: "Closed",
     });
+    // 2026-11-23T00:00:00Z = 8:00 AM Monday in Manila.
+    expect(
+      railShopStatus(
+        status({ isOpenNow: false, nextOpeningAt: "2026-11-23T00:00:00Z" }),
+        NOW,
+      ).line,
+    ).toMatch(/^Opens .*8 AM$/);
+  });
+
+  it("keeps Closed for now for the Owner's manual close only", () => {
     expect(
       railShopStatus(
         status({
           hours: { temporarilyClosed: true, isOpenNow: false, schedule: { week: [] } },
+          isOpenNow: false,
         }),
         NOW,
       ),
     ).toEqual({ open: false, line: "Closed for now" });
-    expect(railShopStatus(status({ pausedUntil: "2026-11-22T03:00:00Z" }), NOW)).toEqual({
-      open: false,
-      line: "Closed for now",
+  });
+
+  it("says until when a pause lasts", () => {
+    const paused = railShopStatus(status({ pausedUntil: "2026-11-22T03:00:00Z" }), NOW);
+    expect(paused.open).toBe(false);
+    expect(paused.line).toMatch(/^Paused until 11/);
+  });
+
+  it("adds Express off when the shop switched Express off, and nothing on an older server", () => {
+    expect(railShopStatus(status({ expressEnabled: false }), NOW)).toEqual({
+      open: true,
+      line: "Open until 6:00 PM · Express off",
     });
+    expect(
+      railShopStatus(status({ expressEnabled: false, isOpenNow: false }), NOW),
+    ).toEqual({
+      open: false,
+      line: "Closed · Express off",
+    });
+    expect(railShopStatus(status({ expressEnabled: undefined }), NOW).line).toBe(
+      "Open until 6:00 PM",
+    );
   });
 
   it("ignores an already-elapsed pause when open", () => {

@@ -15,8 +15,9 @@ import {
 } from "@/lib/shop-status";
 
 /**
- * The shop box at the top of the supplier rail: shop name with "Open until …"
- * or "Closed for now" from `GET /me/shop-status`. Owners and Managers open
+ * The shop box at the top of the supplier rail: shop name with its status
+ * line from `GET /me/shop-status` (`railShopStatus`: "Open until …", "Opens …",
+ * "Closed for now" for the Owner's manual close, " · Express off"). Owners and Managers open
  * Hours and closed days on click; Staff see the status without a link to an
  * Owner/Manager-only screen. On older servers without `/me/shop-status`, the
  * status line stays empty rather than guessing.

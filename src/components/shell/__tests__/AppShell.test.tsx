@@ -1350,7 +1350,8 @@ describe("supplier rail and top bar redesign", () => {
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
-    await screen.findByRole("link", { name: "Sample Print Shop, Closed for now" });
+    // Outside hours, the box says when it opens next, not "Closed for now".
+    await screen.findByRole("link", { name: /^Sample Print Shop, Opens .*1 PM$/ });
     expect(getMyShopStatusMock.mock.calls.length).toBeGreaterThan(reads);
   });
 

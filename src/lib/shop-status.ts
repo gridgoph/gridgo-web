@@ -1,9 +1,10 @@
 /**
  * The shop's status box on the rail (and shared status-changed event):
- * "Open until …" or "Closed for now" from `GET /me/shop-status`. Pure, so it
+ * "Open until …", "Opens …", "Closed for now" and the rest from
+ * `GET /me/shop-status`. Pure, so it
  * can be tested without React or fetch.
  */
-import { isPaused, type MyShopStatus } from "@/lib/my-shop-status";
+import { isPaused, signOf, type MyShopStatus } from "@/lib/my-shop-status";
 import { manilaClock, timeLabel } from "@/lib/shop-hours";
 
 export type RailShopStatus = {
@@ -48,10 +49,15 @@ export function closingMinuteToday(status: MyShopStatus, now: Date): number | nu
 }
 
 /**
- * The one-line status under the shop's name in the supplier rail:
- * - "Open until 6:00 PM" while open (from `openUntil`, active night window,
- *   or today's closing time / extension)
- * - "Closed for now" while paused, temporarily closed, or outside open hours
+ * The one-line status under the shop's name in the supplier rail. It reads
+ * the payload through My shop's `signOf`, so the rail and the hanging sign
+ * never disagree:
+ * - open: "Open until 6:00 PM" (from `openUntil`, or the window the shop is
+ *   in now), "Night jobs until 11:00 PM" in an active night window, else
+ *   "Open now"
+ * - outside opening hours: "Opens 8 AM" from `nextOpeningAt`, else "Closed"
+ * - "Closed for now" only for the Owner's manual close; a pause says until when
+ * - " · Express off" when the shop switched Express off
  * - "" when status is unknown (older server or still loading)
  */
 export function railShopStatus(
@@ -59,18 +65,26 @@ export function railShopStatus(
   now: Date = new Date(),
 ): RailShopStatus {
   if (!status) return { open: null, line: "" };
-  if (isPaused(status, now) || status.temporarilyClosed || !status.isOpenNow) {
-    return { open: false, line: "Closed for now" };
+  const sign = signOf(status, now);
+  const express = status.expressEnabled === false ? " · Express off" : "";
+  if (!sign.open) {
+    const line =
+      sign.action === "open"
+        ? "Closed for now"
+        : sign.action === "hours" && !status.nextOpeningAt
+          ? "Closed"
+          : sign.line;
+    return { open: false, line: line + express };
   }
-  const untilIso = status.openUntil ?? status.nightWindow?.endsAt ?? null;
-  if (untilIso) {
-    const minute = Math.floor(manilaClock(new Date(untilIso)).minute);
-    return { open: true, line: `Open until ${timeLabel(minute)}` };
+  if (status.nightWindow) return { open: true, line: sign.line + express };
+  if (status.openUntil) {
+    const minute = Math.floor(manilaClock(new Date(status.openUntil)).minute);
+    return { open: true, line: `Open until ${timeLabel(minute)}${express}` };
   }
   const closes = closingMinuteToday(status, now);
   return {
     open: true,
-    line: closes != null ? `Open until ${timeLabel(closes)}` : "Open now",
+    line: (closes != null ? `Open until ${timeLabel(closes)}` : "Open now") + express,
   };
 }
 
