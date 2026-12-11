@@ -52,17 +52,22 @@ export type ExpressJobActions = {
  * a second press is dropped the same way in both.
  *
  * `shortcuts` is true for one card on a page, so A and R press one job only.
+ * `codeSheet` false leaves the code sheet out of `dialogs`, for a card that
+ * takes the code in place.
  */
 export function useExpressJobActions({
   order,
   shortcuts,
   onChanged,
   onHandedOver,
+  codeSheet = true,
 }: {
   order: Order;
   shortcuts: boolean;
   onChanged: (order: Order | null) => void;
   onHandedOver: (order: Order) => void;
+  /** False when the caller takes the client's code in place (the ticket drawer). */
+  codeSheet?: boolean;
 }): ExpressJobActions {
   const stage = expressStage(order);
   const now = useAcceptClock(stage === "offer" ? order : null);
@@ -145,7 +150,7 @@ export function useExpressJobActions({
         onCancel={() => setDeclineOpen(false)}
         onDecline={(reason) => void decline(reason)}
       />
-      {stage === "counter" ? (
+      {stage === "counter" && codeSheet ? (
         <CounterCodeSheet
           order={order}
           open={codeOpen}

@@ -7,17 +7,34 @@ import { Bike, Check, FileText, FolderOpen, KeyRound, Printer, Zap } from "lucid
 import { AnswerClock } from "@/components/shop/AnswerClock";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { getOrder } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import { jobEarningsMinor } from "@/app/supplier/_lib/dashboard";
-import { fulfilmentLine, paymentLine, settingsLine, workLine } from "@/lib/express-shop";
+import {
+  COUNTER_CODE_VERB,
+  EXPRESS_READY_VERB,
+  fulfilmentLine,
+  paymentLine,
+  settingsLine,
+  workLine,
+} from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 import { orderReference } from "@/lib/order-reference";
 import { cn } from "@/lib/utils";
 
+import { CounterCodeForm } from "./CounterCodeSheet";
 import { useExpressJobActions } from "./useExpressJobActions";
 
 /** The two-line label on a big action: the verb, then Bisaya and its key. */
-export function ActionLabel({ verb, local, shortcut }: { verb: string; local: string; shortcut?: string }) {
+export function ActionLabel({
+  verb,
+  local,
+  shortcut,
+}: {
+  verb: string;
+  local: string;
+  shortcut?: string;
+}) {
   return (
     <span className="flex flex-col items-center leading-tight">
       <span className="text-body-lg" style={{ fontFamily: "var(--font-bold)" }}>
@@ -43,7 +60,10 @@ export function ActionLabel({ verb, local, shortcut }: { verb: string; local: st
  * ready (R). Ready at the counter, it opens the client's code.
  *
  * `shortcuts` is true for one card on a page, so A and R press one job only.
- * `stacked` keeps it in one column at every width (the ticket drawer), and
+ * `stacked` keeps it in one column at every width (the ticket drawer, which
+ * already names the work in its title and facts, so the card leaves out its
+ * own print line, and takes the client's code right in the card instead of a
+ * second sheet over the drawer), and
  * `lead` gives it the yellow step without shortcuts (the drawer is its own
  * dialog, where the page's keys stay quiet); it defaults to `shortcuts`.
  */
@@ -67,7 +87,13 @@ export function ExpressJobCard({
   lead?: boolean;
 }) {
   const router = useRouter();
-  const actions = useExpressJobActions({ order, shortcuts, onChanged, onHandedOver });
+  const actions = useExpressJobActions({
+    order,
+    shortcuts,
+    onChanged,
+    onHandedOver,
+    codeSheet: !stacked,
+  });
   const {
     stage,
     view,
@@ -93,7 +119,13 @@ export function ExpressJobCard({
   const lead = leads ? "primary" : "default";
   const headline = [workLine(order), settingsLine(order)].filter(Boolean).join(" · ");
   const how = [fulfilmentLine(order), paymentLine(order)].filter(Boolean).join(" · ");
-  const Icon = offer ? FileText : stage === "working" ? Printer : stage === "counter" ? KeyRound : Bike;
+  const Icon = offer
+    ? FileText
+    : stage === "working"
+      ? Printer
+      : stage === "counter"
+        ? KeyRound
+        : Bike;
   const chip = offer
     ? "New Express job · do this first"
     : stage === "working"
@@ -122,13 +154,23 @@ export function ExpressJobCard({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="gg-chip border-outline w-fit">
             {offer ? (
-              <Zap size={13} strokeWidth={2} aria-hidden style={{ color: "var(--color-info)" }} />
+              <Zap
+                size={13}
+                strokeWidth={2}
+                aria-hidden
+                style={{ color: "var(--color-info)" }}
+              />
             ) : (
-              <Check size={13} strokeWidth={2} aria-hidden style={{ color: "var(--color-success)" }} />
+              <Check
+                size={13}
+                strokeWidth={2}
+                aria-hidden
+                style={{ color: "var(--color-success)" }}
+              />
             )}
             <span className="text-caption text-text-primary">{chip}</span>
           </span>
-          <h3 className="text-h2 text-text-primary m-0">{headline}</h3>
+          {stacked ? null : <h3 className="text-h2 text-text-primary m-0">{headline}</h3>}
           <p className="text-body text-text-secondary m-0">
             {how}
             {showDetailsLink ? (
@@ -165,7 +207,9 @@ export function ExpressJobCard({
                 checked={noteRead}
                 onCheckedChange={(checked) => actions.setNoteRead(Boolean(checked))}
               />
-              <span className="text-body text-text-primary">I&rsquo;ve read the client&rsquo;s note</span>
+              <span className="text-body text-text-primary">
+                I&rsquo;ve read the client&rsquo;s note
+              </span>
             </label>
           ) : null}
           {tickMissing && !noteRead ? (
@@ -205,7 +249,9 @@ export function ExpressJobCard({
         {offer && earn > 0 ? (
           <div className="flex flex-col">
             <span className="text-caption text-text-muted">You earn</span>
-            <span className="text-h2 text-text-primary tabular-nums">{formatPhp(earn)}</span>
+            <span className="text-h2 text-text-primary tabular-nums">
+              {formatPhp(earn)}
+            </span>
           </div>
         ) : null}
         {offer ? <AnswerClock order={order} now={now} /> : null}
@@ -220,7 +266,11 @@ export function ExpressJobCard({
             {busy === "accept" ? (
               "Accepting…"
             ) : (
-              <ActionLabel verb="Accept" local="Dawata" shortcut={shortcuts ? "A" : undefined} />
+              <ActionLabel
+                verb="Accept"
+                local="Dawata"
+                shortcut={shortcuts ? "A" : undefined}
+              />
             )}
           </Button>
         ) : null}
@@ -244,18 +294,22 @@ export function ExpressJobCard({
               {busy === "ready" ? (
                 "Marking ready…"
               ) : (
-                <ActionLabel verb="It's ready" local="Andam na" shortcut={shortcuts ? "R" : undefined} />
+                <ActionLabel
+                  verb={EXPRESS_READY_VERB}
+                  local="Andam na"
+                  shortcut={shortcuts ? "R" : undefined}
+                />
               )}
             </Button>
           </>
         ) : null}
-        {stage === "counter" ? (
+        {stage === "counter" && !stacked ? (
           <Button
             variant={lead}
             className="h-16 w-full min-w-44 px-8 md:w-auto"
             onClick={actions.openCode}
           >
-            <ActionLabel verb="Type code" local="Ihatag" />
+            <ActionLabel verb={COUNTER_CODE_VERB} local="Ihatag" />
           </Button>
         ) : null}
         {stage === "rider" ? (
@@ -266,6 +320,18 @@ export function ExpressJobCard({
       </div>
 
       {actions.dialogs}
+      {stage === "counter" && stacked ? (
+        <CounterCodeForm
+          order={order}
+          inline
+          className="border-outline-subtle w-full border-t pt-4"
+          onHandedOver={() => {
+            void getOrder(order.id)
+              .catch(() => order)
+              .then((fresh) => onHandedOver(fresh));
+          }}
+        />
+      ) : null}
     </section>
   );
 }

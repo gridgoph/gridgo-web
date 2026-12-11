@@ -13,6 +13,7 @@ import { OrderLabels } from "@/components/shop/OrderLabels";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Order } from "@/lib/api/types";
+import { COUNTER_CODE_VERB, EXPRESS_READY_VERB } from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 import type { BoardTicket } from "@/lib/shop-board";
 import { ticketEarningsMinor, ticketQuantity, ticketWhen } from "@/lib/shop-board-ticket";
@@ -177,13 +178,13 @@ function ExpressFirst({
                 aria-keyshortcuts={shortcuts ? "R" : undefined}
                 onClick={() => void actions.ready()}
               >
-                {busy === "ready" ? "Marking ready…" : <ActionLabel verb="It's ready" local="Andam na" shortcut={shortcuts ? "R" : undefined} />}
+                {busy === "ready" ? "Marking ready…" : <ActionLabel verb={EXPRESS_READY_VERB} local="Andam na" shortcut={shortcuts ? "R" : undefined} />}
               </Button>
             </>
           ) : null}
           {stage === "counter" ? (
             <Button variant="default" className={cn(INK, "h-14 min-w-32 px-5")} onClick={actions.openCode}>
-              <ActionLabel verb="Type code" local="Ihatag" />
+              <ActionLabel verb={COUNTER_CODE_VERB} local="Ihatag" />
             </Button>
           ) : null}
           {actions.dialogs}

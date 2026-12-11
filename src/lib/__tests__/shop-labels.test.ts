@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { Order } from "@/lib/api/types";
 import { paymentKind } from "@/lib/express-shop";
 import {
+  NOT_CHOSEN_WORDS,
   orderTypeLabel,
   orderTypeOf,
   paymentLabel,
+  paymentNotChosen,
   paymentOf,
   type ShopOrderType,
   type ShopPaymentLabel,
@@ -226,5 +228,41 @@ describe("label words", () => {
       expect(paymentLabel(p, "long")).not.toContain("₱");
       expect(paymentLabel(p, "short")).not.toContain("₱");
     }
+  });
+});
+
+describe("an accept-first offer before the client pays (pre-release QA S3)", () => {
+  const offer = {
+    orderType: "express",
+    state: "supplier_assigned",
+    paymentMethod: "qr_manual",
+    paymentClassification: "in_app",
+    clientPayment: { methods: ["in_app_qr"], settlement: "daily" },
+    expressOrder: { acceptFlow: 2 },
+  } as O;
+
+  it("draws no QR label, and says the payment is not chosen yet", () => {
+    expect(paymentOf(offer)).toBeNull();
+    expect(paymentNotChosen(offer)).toBe(true);
+    expect(NOT_CHOSEN_WORDS).toEqual({ long: "Payment not chosen yet", short: "Not paid yet" });
+  });
+
+  it("labels the payment once the client has chosen", () => {
+    expect(
+      paymentOf({
+        ...offer,
+        state: "payment_authorized",
+        paymentMethod: "counter_cash",
+        clientPayment: { methods: ["counter_cash"], settlement: "daily" },
+      } as O),
+    ).toBe("cash");
+    expect(paymentOf({ ...offer, state: "payment_authorized" } as O)).toBe("qr");
+    expect(paymentNotChosen({ ...offer, state: "payment_authorized" } as O)).toBe(false);
+  });
+
+  it("leaves an Express order paid at checkout as it was", () => {
+    const paid = { ...offer, expressOrder: {} } as O;
+    expect(paymentOf(paid)).toBe("qr");
+    expect(paymentNotChosen(paid)).toBe(false);
   });
 });

@@ -184,6 +184,7 @@ import { endWorkerTurn, WorkerBar } from "@/components/shop-device/WorkerBar";
 import { useShopDevice } from "@/components/shop-device/useShopDevice";
 import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { useShellNavPath } from "@/lib/board-search";
 import { LiveProvider } from "@/lib/live/LiveProvider";
 import { syncWebPush } from "@/lib/pwa/webPush";
 import { NavCountsProvider, useNavCounts } from "@/lib/live/useNavCounts";
@@ -1108,6 +1109,8 @@ function SupplierRailFooter({
 
 function PortalSidebar({ role }: Pick<Props, "role">) {
   const pathname = usePathname();
+  // The page the rail marks: a job page opened from the Board marks Board.
+  const navPath = useShellNavPath(pathname);
   const { setOpenMobile } = useSidebar();
   const closeMobile = () => setOpenMobile(false);
   const testOperations = useTestOperations();
@@ -1166,7 +1169,7 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
         ) : null}
         <nav aria-label="Primary navigation" className="flex min-h-0 flex-col gap-0">
           <NavCountsProvider sources={countSources} pathname={pathname}>
-            <RailNavGroups role={role} pathname={pathname} onNavigate={closeMobile} />
+            <RailNavGroups role={role} pathname={navPath} onNavigate={closeMobile} />
           </NavCountsProvider>
         </nav>
       </SidebarContent>
@@ -1223,7 +1226,9 @@ export function AppShell({ role, testOperations = false, children }: Props) {
     if (staffLanding) router.replace(SHOP_STAFF_HOME);
   }, [staffLanding, router]);
   const title = ownerOnly ? "Owner only" : contextTitleForPath(pathname, role);
-  const parentItem = navItemForPath(pathname, role);
+  // A job page opened from the Board keeps the Board as its parent.
+  const navPath = useShellNavPath(pathname);
+  const parentItem = navItemForPath(navPath, role);
   const isNested = Boolean(!ownerOnly && parentItem && pathname !== parentItem.href);
 
   // A shop's phone keeps its push subscription current with the API; this

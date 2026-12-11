@@ -10,7 +10,12 @@
  * job's money).
  */
 import type { Order, ShopClientPaymentMethod } from "@/lib/api/types";
-import { isExpressDocumentOrder, paymentKind } from "@/lib/express-shop";
+import {
+  PAYMENT_NOT_CHOSEN,
+  expressPaymentNotChosen,
+  isExpressDocumentOrder,
+  paymentKind,
+} from "@/lib/express-shop";
 import { EXPRESS_LABEL } from "@/lib/express";
 
 export type ShopOrderType = "express" | "regular" | "big";
@@ -21,7 +26,13 @@ type TypeFields = Partial<Pick<Order, "orderType" | "bigOrder">>;
 type PaymentFields = Partial<
   Pick<
     Order,
-    "orderType" | "clientPayment" | "paymentClassification" | "paymentMethod" | "payments"
+    | "orderType"
+    | "clientPayment"
+    | "paymentClassification"
+    | "paymentMethod"
+    | "payments"
+    | "expressOrder"
+    | "state"
   >
 >;
 
@@ -78,6 +89,9 @@ export function paymentOf(
   order: PaymentFields | null | undefined,
 ): ShopPaymentLabel | null {
   if (!order) return null;
+  // An accept-first offer has a default QR installment before the client has
+  // chosen anything: no label until they do (`paymentNotChosen`).
+  if (expressPaymentNotChosen(order)) return null;
   const snapshot = fromClientPayment(order);
   if (snapshot !== undefined) return snapshot;
   if (order.paymentMethod === "counter_cash") return "cash";
@@ -97,6 +111,20 @@ const PAYMENT_WORDS: Record<ShopPaymentLabel, Record<ShopLabelForm, string>> = {
   qr: { long: "QR · GRIDGO pays you", short: "QR" },
   cash: { long: "Cash on counter", short: "Cash" },
   voucher: { long: "Voucher · GRIDGO pays you", short: "Voucher" },
+};
+
+/**
+ * True while an accept-first Express offer waits for the client to choose how
+ * to pay (`expressPaymentNotChosen`): the ticket says so instead of a payment
+ * label it cannot know yet.
+ */
+export function paymentNotChosen(order: PaymentFields | null | undefined): boolean {
+  return expressPaymentNotChosen(order);
+}
+
+export const NOT_CHOSEN_WORDS: Record<ShopLabelForm, string> = {
+  long: PAYMENT_NOT_CHOSEN,
+  short: "Not paid yet",
 };
 
 /** The order-type words; the same in both forms. */

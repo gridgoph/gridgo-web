@@ -85,3 +85,26 @@ describe("OrderLabelsLegend", () => {
     expect(screen.getByText("QR")).toBeVisible();
   });
 });
+
+describe("an accept-first offer before the client pays (pre-release QA S3)", () => {
+  const offer = {
+    orderType: "express",
+    state: "supplier_assigned",
+    clientPayment: { methods: ["in_app_qr" as const] },
+    expressOrder: { acceptFlow: 2 },
+  };
+
+  it("says the payment is not chosen yet, never QR", () => {
+    const { container } = render(<OrderLabels order={offer} />);
+    expect(screen.getByText("Payment not chosen yet")).toBeVisible();
+    expect(screen.queryByText("QR · GRIDGO pays you")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-label="payment-not-chosen"]')).toHaveClass("gg-shop-label");
+  });
+
+  it("shortens it on a mini ticket and reads the whole sentence aloud", () => {
+    const { container } = render(<OrderLabels form="short" order={offer} />);
+    const label = container.querySelector('[data-label="payment-not-chosen"]') as HTMLElement;
+    expect(within(label).getByText("Not paid yet")).toHaveAttribute("aria-hidden");
+    expect(within(label).getByText("Payment not chosen yet")).toHaveClass("sr-only");
+  });
+});

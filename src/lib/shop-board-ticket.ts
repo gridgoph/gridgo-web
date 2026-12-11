@@ -9,10 +9,25 @@
  */
 
 import type { Order } from "@/lib/api/types";
-import { expressView, isExpressDocumentOrder, workLine } from "@/lib/express-shop";
+import {
+  COUNTER_CODE_VERB,
+  EXPRESS_READY_VERB,
+  expressNeedsRegularSteps,
+  expressStage,
+  expressView,
+  isExpressDocumentOrder,
+  workLine,
+} from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
 import { quantityBounds } from "@/lib/quantity";
-import { orderTypeLabel, orderTypeOf, paymentLabel, paymentOf } from "@/lib/shop-labels";
+import {
+  NOT_CHOSEN_WORDS,
+  orderTypeLabel,
+  orderTypeOf,
+  paymentLabel,
+  paymentNotChosen,
+  paymentOf,
+} from "@/lib/shop-labels";
 import { primaryAction } from "@/lib/supplier-actions";
 import type { BoardColumn, BoardKeyInfo, BoardTicket } from "@/lib/shop-board";
 
@@ -98,7 +113,18 @@ export function ticketNextStep(
   now: Date = new Date(),
 ): string | null {
   if (!ticket.yourMove || ticket.lane === "new") return null;
-  const action = primaryAction(ticket.order, now);
+  const order = ticket.order;
+  // An Express job is worked from its own card, whose step names differ from
+  // the regular chain (It's ready posts ready straight from accepted). The
+  // regular steps lead only while the API still gates it like a regular job,
+  // as on the job page (`useJobWork`).
+  if (isExpressDocumentOrder(order) && !expressNeedsRegularSteps(order)) {
+    const stage = expressStage(order);
+    if (stage === "working") return EXPRESS_READY_VERB;
+    if (stage === "counter") return COUNTER_CODE_VERB;
+    return null;
+  }
+  const action = primaryAction(order, now);
   if (!action || action.blockedReason) return null;
   return action.label;
 }
@@ -132,6 +158,8 @@ export function ticketMatches(order: Order, query: string): boolean {
     isExpressDocumentOrder(order) ? workLine(order) : null,
     orderTypeLabel(orderTypeOf(order)),
     payment ? paymentLabel(payment, "long") : null,
+    // The dashed label's words, long and short, so "not paid" finds it too.
+    paymentNotChosen(order) ? `${NOT_CHOSEN_WORDS.long} ${NOT_CHOSEN_WORDS.short}` : null,
   ]
     .filter((part): part is string => typeof part === "string" && part.length > 0)
     .join(" ")
