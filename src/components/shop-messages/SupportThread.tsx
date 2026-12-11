@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ChatAttachButton } from "@/components/chat/ChatAttachButton";
-import { ChatTranscript } from "@/components/chat/ChatTranscript";
+import { ChatImage } from "@/components/chat/ChatImage";
+import { chatDayKey, chatDayLabel } from "@/components/chat/groupChatRuns";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SUPPORT_CHAT_IMAGE_MAX_COUNT, validateSupportChatImage } from "@/lib/chatImages";
 import { formatDateTime } from "@/lib/format";
 
-import { Composer, ThreadHeader } from "./ThreadParts";
+import {
+  Composer,
+  DayChip,
+  IconTip,
+  MessageBubble,
+  ThreadHeader,
+  Transcript,
+} from "./ThreadParts";
 import type { SupportChat } from "./useSupportChat";
 
 /**
@@ -30,17 +38,13 @@ export function SupportThread({
 }) {
   const [draft, setDraft] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  const endRef = useRef<HTMLDivElement | null>(null);
   const { messages, threadLoading, error, sending, selected } = support;
+  let lastDay: string | null = null;
 
   useEffect(() => {
     setDraft("");
     setPendingFiles([]);
   }, [threadId]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages.length, threadId]);
 
   function addFiles(list: FileList | null) {
     if (!list?.length) return;
@@ -83,7 +87,11 @@ export function SupportThread({
         onBack={onBack}
         aside={aside}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+      <Transcript
+        key={threadId}
+        label="Messages with GRIDGO Operations"
+        count={messages.length}
+      >
         {threadLoading && messages.length === 0 ? (
           <p className="text-body text-text-muted m-0">Loading messages…</p>
         ) : messages.length === 0 && !error ? (
@@ -92,14 +100,34 @@ export function SupportThread({
             body="Ask about a job, a payout, or anything the desk needs to settle. They write back here."
           />
         ) : (
-          <ChatTranscript
-            messages={messages}
-            party={{ kind: "operations" }}
-            otherName={() => "Operations"}
-          />
+          messages.flatMap((message) => {
+            const day = chatDayKey(message.createdAt);
+            const chip =
+              day !== lastDay ? (
+                <DayChip key={`day-${day}`} label={chatDayLabel(message.createdAt)} />
+              ) : null;
+            lastDay = day;
+            return [
+              chip,
+              <MessageBubble
+                key={message.id}
+                side={message.mine ? "mine" : "theirs"}
+                srName={message.mine ? undefined : "GRIDGO Operations"}
+                time={message.createdAt}
+              >
+                {message.body ? (
+                  <span className="m-0 whitespace-pre-wrap break-words">
+                    {message.body}
+                  </span>
+                ) : null}
+                {message.attachments?.map((attachment) => (
+                  <ChatImage key={attachment.fileId} attachment={attachment} />
+                ))}
+              </MessageBubble>,
+            ];
+          })
         )}
-        <div ref={endRef} />
-      </div>
+      </Transcript>
       {error && support.threads ? (
         <div
           role="alert"
@@ -120,7 +148,11 @@ export function SupportThread({
         placeholder="Write to GRIDGO Operations"
         label="Message GRIDGO Operations"
         maxLength={4000}
-        attach={<ChatAttachButton disabled={sending} onFiles={addFiles} />}
+        attach={
+          <IconTip label="Add photos">
+            <ChatAttachButton disabled={sending} onFiles={addFiles} />
+          </IconTip>
+        }
         pending={
           pendingFiles.length
             ? pendingFiles.length === 1

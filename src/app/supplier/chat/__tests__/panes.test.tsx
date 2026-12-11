@@ -199,6 +199,57 @@ describe("Messages: Riders", () => {
     const ticket = screen.getByRole("complementary", { name: "The ticket" });
     expect(within(ticket).getByText(/Plans, A1 whiteprint/)).toBeInTheDocument();
   });
+
+  it("draws the rider chat with the same bubbles and composer as the other chats", async () => {
+    const at = new Date().toISOString();
+    api.getPickupChat.mockResolvedValue({
+      chat: { status: "open", riderFirstName: "Mia", unread: 0 },
+      messages: [
+        {
+          id: "r1",
+          senderRole: "rider",
+          body: "Outside now",
+          createdAt: at,
+          mine: false,
+        },
+        {
+          id: "r2",
+          senderRole: "supplier",
+          body: "Side door",
+          createdAt: at,
+          mine: false,
+        },
+        { id: "r3", senderRole: "supplier", body: "Coming", createdAt: at, mine: true },
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Mia, your rider/ }));
+    const log = await screen.findByRole("log", { name: "Messages with the rider" });
+    await within(log).findByText("Outside now");
+    const sides = within(log)
+      .getAllByTestId("chat-bubble")
+      .map((bubble) => bubble.getAttribute("data-side"));
+    expect(sides).toEqual(["theirs", "team", "mine"]);
+    // One head for the pane, no second "Message Mia" header inside it.
+    expect(screen.queryByRole("heading", { name: /Message Mia/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveTextContent("Send");
+    expect(screen.getByLabelText("Message Mia").tagName).toBe("TEXTAREA");
+    expect(screen.getByLabelText("Message Mia")).toHaveClass("resize-none");
+  });
+
+  it("reads the jobs again once the rider's unread messages are opened", async () => {
+    api.getPickupChat.mockResolvedValue({
+      chat: { status: "open", riderFirstName: "Mia", unread: 0 },
+      messages: [],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Mia, your rider/ }));
+    const reads = vi.mocked(apiClient.listJobs).mock.calls.length;
+    await waitFor(() => expect(api.getPickupChat).toHaveBeenCalledWith(RIDER_ID));
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.listJobs).mock.calls.length).toBeGreaterThan(reads),
+    );
+  });
 });
 
 describe("Messages: who sees what", () => {

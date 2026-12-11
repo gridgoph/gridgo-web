@@ -140,8 +140,8 @@ export function PriceBar({
         </p>
         <Button
           type="button"
-          variant="link"
-          className="h-auto min-h-11 px-0 py-0"
+          variant="ghost"
+          className="text-text-primary -mr-2 underline underline-offset-2"
           onClick={onClose}
         >
           Cancel

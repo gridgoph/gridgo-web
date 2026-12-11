@@ -120,6 +120,18 @@ describe("client chat pane", () => {
     const log = await screen.findByRole("log", { name: "Chat with the client" });
     expect(within(log).getByText("Call me at [number hidden]")).toBeInTheDocument();
     expect(within(log).getByText("Jen")).toBeInTheDocument();
+    // The shop is one side: a teammate's reply sits right, in a quieter tint than yours.
+    const teammate = within(log)
+      .getByText("Glossy is fine")
+      .closest("[data-testid=chat-bubble]");
+    expect(teammate).toHaveAttribute("data-side", "team");
+    expect(teammate).toHaveClass("self-end");
+    expect(teammate).not.toHaveClass("bg-action-yellow");
+    const client = within(log)
+      .getByText("Call me at [number hidden]")
+      .closest("[data-testid=chat-bubble]");
+    expect(client).toHaveAttribute("data-side", "theirs");
+    expect(client).toHaveClass("self-start");
     const mine = within(log).getByText("Ready by 3").closest("[data-testid=chat-bubble]");
     expect(mine).toHaveAttribute("data-mine", "true");
     expect(within(log).getByTestId("chat-system")).toHaveTextContent(

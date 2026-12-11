@@ -5,11 +5,7 @@ import { FileText } from "lucide-react";
 
 import { ChatAttachButton } from "@/components/chat/ChatAttachButton";
 import { ChatImage } from "@/components/chat/ChatImage";
-import {
-  chatDayKey,
-  chatDayLabel,
-  formatChatTime,
-} from "@/components/chat/groupChatRuns";
+import { chatDayKey, chatDayLabel } from "@/components/chat/groupChatRuns";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonDetail } from "@/components/ui/loading";
@@ -48,10 +44,17 @@ import {
   type ShopChatMessage,
 } from "@/lib/shop-inbox";
 import { uploadErrorMessage } from "@/lib/upload-errors";
-import { cn } from "@/lib/utils";
 
 import { PriceBar, PriceLockedLine } from "./PriceBar";
-import { Composer, ThreadHeader } from "./ThreadParts";
+import {
+  Composer,
+  DayChip,
+  IconTip,
+  MessageBubble,
+  ThreadHeader,
+  Transcript,
+  type BubbleSide,
+} from "./ThreadParts";
 
 const ATTACH_ACCEPT =
   "image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf";
@@ -148,28 +151,20 @@ function Bubble({
       </p>
     );
   }
-  const name = senderName(message);
+  const side: BubbleSide = message.mine
+    ? "mine"
+    : message.senderLabel === "Print shop"
+      ? "team"
+      : "theirs";
   return (
-    <div
-      className={cn(
-        "flex max-w-[75%] flex-col gap-1 rounded-2xl px-3.5 py-2 text-[14px] leading-snug",
-        message.mine
-          ? "bg-action-yellow text-action-yellow-on self-end"
-          : "bg-surface-variant text-text-primary self-start",
-      )}
-      data-testid="chat-bubble"
-      data-mine={message.mine ? "true" : undefined}
+    <MessageBubble
+      side={side}
+      name={
+        side === "theirs" && message.senderLabel === "Client" ? null : senderName(message)
+      }
+      srName={side === "theirs" ? "The client" : undefined}
+      time={message.createdAt}
     >
-      {name ? (
-        <span
-          className="text-[11.5px] leading-4"
-          style={{ fontFamily: "var(--font-bold)" }}
-        >
-          {name}
-        </span>
-      ) : (
-        <span className="sr-only">You</span>
-      )}
       {message.body ? (
         <span className="m-0 whitespace-pre-wrap break-words">{message.body}</span>
       ) : null}
@@ -193,15 +188,7 @@ function Bubble({
             : `GRIDGO hid ${message.hiddenAttachments} files that showed a number.`}
         </span>
       ) : null}
-      <span
-        className={cn(
-          "text-[11px] leading-3",
-          message.mine ? "opacity-70" : "text-text-muted",
-        )}
-      >
-        {formatChatTime(message.createdAt)}
-      </span>
-    </div>
+    </MessageBubble>
   );
 }
 
@@ -246,8 +233,6 @@ export function ClientThread({
   const [locked, setLocked] = useState<string | null>(null);
   const [switchOn, setSwitchOn] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const transcriptRef = useRef<HTMLDivElement | null>(null);
-  const pinned = useRef(true);
   const onReadRef = useRef(onRead);
   onReadRef.current = onRead;
 
@@ -297,12 +282,6 @@ export function ClientThread({
     };
   }, [owner, express]);
 
-  const count = read?.messages.length ?? 0;
-  useEffect(() => {
-    const box = transcriptRef.current;
-    if (box && pinned.current) box.scrollTop = box.scrollHeight;
-  }, [count]);
-
   function addFiles(list: FileList | null) {
     if (!list?.length) return;
     const next = [...files];
@@ -343,7 +322,6 @@ export function ClientThread({
       const posted = await postShopClientChat(orderId, body, ids);
       setDraft("");
       setFiles([]);
-      pinned.current = true;
       setRead((current) =>
         current
           ? {
@@ -413,16 +391,10 @@ export function ClientThread({
   return (
     <>
       {header}
-      <div
-        ref={transcriptRef}
-        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4"
-        role="log"
-        aria-label="Chat with the client"
-        data-testid="client-chat-transcript"
-        onScroll={(event) => {
-          const box = event.currentTarget;
-          pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-        }}
+      <Transcript
+        label="Chat with the client"
+        count={read.messages.length}
+        testId="client-chat-transcript"
       >
         {read.messages.length === 0 ? (
           <p className="text-body text-text-muted m-0">
@@ -435,13 +407,7 @@ export function ClientThread({
             const day = chatDayKey(message.createdAt);
             const chip =
               day !== lastDay ? (
-                <p
-                  key={`day-${day}`}
-                  className="text-caption text-text-muted m-0 self-center"
-                  data-testid="chat-day"
-                >
-                  {chatDayLabel(message.createdAt)}
-                </p>
+                <DayChip key={`day-${day}`} label={chatDayLabel(message.createdAt)} />
               ) : null;
             lastDay = day;
             return [
@@ -455,7 +421,7 @@ export function ClientThread({
             {typing[0].role === "client" ? "The client" : typing[0].firstName} is writing…
           </p>
         ) : null}
-      </div>
+      </Transcript>
 
       {chat?.warning ? (
         <p
@@ -502,12 +468,14 @@ export function ClientThread({
           label="Message the client"
           maxLength={CLIENT_SHOP_CHAT_BODY_MAX}
           attach={
-            <ChatAttachButton
-              disabled={sending}
-              onFiles={addFiles}
-              accept={ATTACH_ACCEPT}
-              label="Attach photos or a PDF"
-            />
+            <IconTip label="Attach photos or a PDF">
+              <ChatAttachButton
+                disabled={sending}
+                onFiles={addFiles}
+                accept={ATTACH_ACCEPT}
+                label="Attach photos or a PDF"
+              />
+            </IconTip>
           }
           extra={
             bar?.kind === "open" && !barOpen ? (

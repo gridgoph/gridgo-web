@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MessageRow, MessageSection, MessageThreadKey } from "@/lib/shop-messages";
 import { sameThread } from "@/lib/shop-messages";
 import { cn } from "@/lib/utils";
@@ -111,47 +112,46 @@ export function ThreadList({
   status?: Partial<Record<MessageSection["id"], ReactNode>>;
 }) {
   return (
-    <nav
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-      aria-label="Conversations"
-    >
-      {sections.map((section) => (
-        <section key={section.id} aria-labelledby={`messages-${section.id}`}>
-          <div className="flex min-h-9 items-center justify-between gap-2 px-3.5 pt-2 pb-1">
-            <h2
-              id={`messages-${section.id}`}
-              className="text-text-muted m-0 text-[11.5px] leading-4"
-              style={{ fontFamily: "var(--font-bold)" }}
-            >
-              {section.heading}
-            </h2>
-            {headerAction?.[section.id] ?? null}
-          </div>
-          {status?.[section.id] ? (
-            <div className="border-outline-subtle border-b px-3.5 pb-3">
-              {status[section.id]}
+    <ScrollArea className="min-h-0 flex-1">
+      <nav className="flex flex-col" aria-label="Conversations">
+        {sections.map((section) => (
+          <section key={section.id} aria-labelledby={`messages-${section.id}`}>
+            <div className="flex min-h-9 items-center justify-between gap-2 px-3.5 pt-2 pb-1">
+              <h2
+                id={`messages-${section.id}`}
+                className="text-text-muted m-0 text-[11.5px] leading-4"
+                style={{ fontFamily: "var(--font-bold)" }}
+              >
+                {section.heading}
+              </h2>
+              {headerAction?.[section.id] ?? null}
             </div>
-          ) : section.rows.length ? (
-            <ul className="m-0 list-none p-0">
-              {section.rows.map((row) => (
-                <ThreadRow
-                  key={`${row.key.kind}:${row.key.kind === "gridgo" ? row.key.threadId : row.key.orderId}`}
-                  row={row}
-                  active={sameThread(row.key, selected)}
-                  onSelect={onSelect}
-                />
-              ))}
-            </ul>
-          ) : (
-            <div className="text-text-muted border-outline-subtle border-b px-3.5 pb-3 text-[12.5px] leading-4">
-              {empty[section.id]}
-            </div>
-          )}
-          {footer?.[section.id] ? (
-            <div className="px-3.5 py-2">{footer[section.id]}</div>
-          ) : null}
-        </section>
-      ))}
-    </nav>
+            {status?.[section.id] ? (
+              <div className="border-outline-subtle border-b px-3.5 pb-3">
+                {status[section.id]}
+              </div>
+            ) : section.rows.length ? (
+              <ul className="m-0 list-none p-0">
+                {section.rows.map((row) => (
+                  <ThreadRow
+                    key={`${row.key.kind}:${row.key.kind === "gridgo" ? row.key.threadId : row.key.orderId}`}
+                    row={row}
+                    active={sameThread(row.key, selected)}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <div className="text-text-muted border-outline-subtle border-b px-3.5 pb-3 text-[12.5px] leading-4">
+                {empty[section.id]}
+              </div>
+            )}
+            {footer?.[section.id] ? (
+              <div className="px-3.5 py-2">{footer[section.id]}</div>
+            ) : null}
+          </section>
+        ))}
+      </nav>
+    </ScrollArea>
   );
 }

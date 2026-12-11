@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Info, Plus, Ticket } from "lucide-react";
 
-import { PickupConversation } from "@/app/supplier/_components/ShopPickup";
 import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 import { ConversationDetails } from "@/components/chat/ConversationDetails";
 import {
@@ -17,7 +16,8 @@ import { ClientThread } from "@/components/shop-messages/ClientThread";
 import { LinkedTicket } from "@/components/shop-messages/LinkedTicket";
 import { SupportThread } from "@/components/shop-messages/SupportThread";
 import { ThreadList } from "@/components/shop-messages/ThreadList";
-import { ThreadHeader } from "@/components/shop-messages/ThreadParts";
+import { RiderThread } from "@/components/shop-messages/RiderThread";
+import { IconTip, ThreadHeader } from "@/components/shop-messages/ThreadParts";
 import { useSupportChat } from "@/components/shop-messages/useSupportChat";
 import {
   AlertDialog,
@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { listJobs } from "@/lib/api/client";
 import { listShopChats } from "@/lib/api/shop-chats";
 import type { Order } from "@/lib/api/types";
@@ -223,56 +224,59 @@ function SupplierMessages() {
           onBack={() => select(null)}
           aside={ticketButton}
         />
-        <div className="flex min-h-0 flex-1 flex-col px-4 py-4">
-          {chat ? (
-            <PickupConversation
-              key={selected.orderId}
-              orderId={selected.orderId}
-              fallback={chat}
-              fill
-            />
-          ) : (
-            <p className="text-body text-text-secondary m-0">
-              {jobs.length
-                ? "This rider chat is closed. GRIDGO keeps a rider chat for a day after the pickup."
-                : "Loading the rider chat…"}
-            </p>
-          )}
-        </div>
+        {chat ? (
+          <RiderThread
+            key={selected.orderId}
+            orderId={selected.orderId}
+            fallback={chat}
+            onRead={() => void loadJobs()}
+          />
+        ) : (
+          <p className="text-body text-text-secondary m-0 p-4">
+            {jobs.length
+              ? "This rider chat is closed. GRIDGO keeps a rider chat for a day after the pickup."
+              : "Loading the rider chat…"}
+          </p>
+        )}
       </>
     );
   } else {
     middle = detailsOpen ? (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 lg:hidden">
-        <ConversationDetails
-          name="Operations"
-          subtitle="GRIDGO operations"
-          imageUrl={support.messages.find((message) => !message.mine)?.senderImageUrl}
-          searchValue={support.messageQuery}
-          onSearchValueChange={support.setMessageQuery}
-          searchResults={support.searchResults}
-          photos={support.photos}
-          onDelete={() => setConfirmDelete(true)}
-          onClose={() => setDetailsOpen(false)}
-        />
-      </div>
+      <ScrollArea className="min-h-0 flex-1 lg:hidden">
+        <div className="p-4">
+          <ConversationDetails
+            name="Operations"
+            subtitle="GRIDGO operations"
+            imageUrl={support.messages.find((message) => !message.mine)?.senderImageUrl}
+            searchValue={support.messageQuery}
+            onSearchValueChange={support.setMessageQuery}
+            searchResults={support.searchResults}
+            photos={support.photos}
+            onDelete={() => setConfirmDelete(true)}
+            onClose={() => setDetailsOpen(false)}
+          />
+        </div>
+      </ScrollArea>
     ) : (
       <SupportThread
         support={support}
         threadId={selected.threadId}
         onBack={() => select(null)}
         aside={
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon"
-            className="lg:hidden"
-            aria-label="Conversation details"
-            aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen(true)}
-          >
-            <Info />
-          </Button>
+          <span className="inline-flex lg:hidden">
+            <IconTip label="Conversation details">
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                aria-label="Conversation details"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen(true)}
+              >
+                <Info aria-hidden />
+              </Button>
+            </IconTip>
+          </span>
         }
       />
     );
@@ -429,10 +433,12 @@ function SupplierMessages() {
         </section>
 
         <aside
-          className="hidden min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3.5 lg:flex"
+          className="hidden min-h-0 min-w-0 flex-col lg:flex"
           aria-label={selected?.kind === "gridgo" ? "Conversation details" : "The ticket"}
         >
-          {right}
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="flex flex-col gap-3 p-3.5">{right}</div>
+          </ScrollArea>
         </aside>
       </div>
 
