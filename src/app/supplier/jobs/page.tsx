@@ -31,6 +31,7 @@ import { needsSupplierAction, presentSupplierJobStatus, primaryAction } from "@/
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { activitySortValue, jobActivity, relativeTime } from "../_lib/job-activity";
 import { deliveryPositionLabel } from "@/lib/baskets";
+import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 
 /** The label the queue shows — and therefore facets on — for a job with nothing owed. */
 const NO_ACTION = "No action needed";
@@ -130,6 +131,8 @@ function SupplierJobsBoard() {
   // Staff never see what a job pays (the API strips it from their orders).
   const { staff: shopStaff } = useShopAccess();
   const now = useAcceptDeadlines(rows);
+  // A row opens its ticket in the drawer; the drawer links to the full page.
+  const { openTicket } = useTicketDrawer();
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) {
@@ -378,7 +381,11 @@ function SupplierJobsBoard() {
           </Button>
         }
         rowActions={(job) => (
-          <DataTableRowAction label="Open" icon={Eye} href={`/supplier/jobs/${job.id}`} />
+          <DataTableRowAction
+            label="Open"
+            icon={Eye}
+            onClick={() => openTicket(job.id, { onChange: () => void load() })}
+          />
         )}
       />
     </div>

@@ -1,0 +1,301 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Order } from "@/lib/api/types";
+import { escrowStages } from "@/test/payout-plans";
+
+const m = vi.hoisted(() => ({
+  getOrder: vi.fn(),
+  transition: vi.fn(),
+  accept: vi.fn(),
+  schedule: vi.fn(),
+  push: vi.fn(),
+  pathname: "/supplier/board",
+}));
+
+vi.stubGlobal("React", React);
+class FakePointerEvent extends MouseEvent {}
+vi.stubGlobal("PointerEvent", FakePointerEvent);
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: m.push }),
+  usePathname: () => m.pathname,
+  useParams: () => ({}),
+}));
+vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
+vi.mock("@/lib/api/client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client");
+  return {
+    ...actual,
+    getOrder: m.getOrder,
+    transitionOrder: m.transition,
+    acceptExpressJob: m.accept,
+    getShopMoneySchedule: m.schedule,
+  };
+});
+
+import { ApiError } from "@/lib/api/client";
+import { TicketDrawerProvider, useTicketDrawer } from "../TicketDrawer";
+
+function base(over: Partial<Order>): Order {
+  return {
+    id: "ord_3ff0128e105a",
+    clientId: "c1",
+    supplierId: "user_supplier",
+    riderId: null,
+    state: "production",
+    title: "Document printing",
+    deadline: null,
+    address: "",
+    deliveryFeeMinor: 0,
+    totalMinor: 0,
+    paymentMethod: null,
+    paymentStatus: "paid",
+    promisedDate: null,
+    artworkName: null,
+    createdAt: "2026-12-11T01:00:00.000Z",
+    updatedAt: "2026-12-11T01:00:00.000Z",
+    timeline: [],
+    ...over,
+  } as Order;
+}
+
+function expressOffer(): Order {
+  return base({
+    state: "supplier_assigned",
+    title: "Document printing, A4",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    paymentClassification: "in_app",
+    clientPayment: { methods: ["in_app_qr"], settlement: "daily" },
+    supplierPriceMinor: 7_500,
+    shopAcceptance: {
+      supplierId: "user_supplier",
+      assignedAt: new Date(Date.now() - 15_000).toISOString(),
+      deadlineAt: new Date(Date.now() + 45_000).toISOString(),
+      workingMinutes: 1,
+      status: "pending",
+    },
+    expressOrder: {
+      acceptBy: new Date(Date.now() + 45_000).toISOString(),
+      printSettings: [
+        { fileId: "file_a", pages: { printed: 25, total: 25 }, copies: 1, paper: "a4", colour: "bw", sides: "one" },
+      ],
+    },
+  });
+}
+
+function regularStaged(): Order {
+  return base({
+    id: "ord_regular_1",
+    state: "supplier_assigned",
+    title: "Event lanyards with ID",
+    quantity: 300,
+    unit: "sets",
+    size: "ID size",
+    supplierSubtotalMinor: 1_650_000,
+    readyBy: "2026-12-12T07:00:00.000Z",
+    clientPayment: { methods: ["in_app_qr"], settlement: "staged" },
+    payoutPlanVersion: 2,
+    payoutMilestones: escrowStages(),
+  });
+}
+
+function handoverReview(): Order {
+  return base({
+    id: "ord_review_1",
+    state: "supplier_self_qc",
+    title: "Acrylic award plaques",
+    handoverFlow: "rider_packs",
+    shopHandover: {
+      finished: {
+        at: "2026-12-11T05:05:00.000Z",
+        by: "user_supplier",
+        supplierId: "user_supplier",
+        photoFileIds: ["file_f1"],
+      },
+      review: null,
+    },
+    clientPayment: { methods: ["in_app_qr"], settlement: "staged" },
+    payoutPlanVersion: 2,
+    payoutMilestones: escrowStages(),
+    actions: [
+      {
+        id: "act_1",
+        action: "finished_photos_sent",
+        at: "2026-12-11T05:05:00.000Z",
+        actor: { userId: "u_ana", name: "Ana", role: "staff" },
+      },
+    ],
+  } as Partial<Order>);
+}
+
+function readyExpressCash(): Order {
+  return base({
+    id: "ord_cash_1",
+    state: "ready_for_dispatch",
+    title: "Document printing, colour",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    paymentClassification: "cash",
+    clientPayment: { methods: ["counter_cash"], settlement: "daily" },
+    supplierPriceMinor: 9_600,
+    expressOrder: {
+      status: "ready",
+      printSettings: [
+        { fileId: "file_c", pages: { printed: 12, total: 12 }, copies: 1, paper: "a4", colour: "colour", sides: "one" },
+      ],
+      counterCollection: { amountMinor: 11_520 },
+    },
+  });
+}
+
+function Opener({ id }: { id: string }) {
+  const { openTicket } = useTicketDrawer();
+  return (
+    <button type="button" onClick={() => openTicket(id)}>
+      Open {id}
+    </button>
+  );
+}
+
+async function openDrawer(order: Order) {
+  m.getOrder.mockResolvedValue(order);
+  const user = userEvent.setup();
+  render(
+    <TicketDrawerProvider>
+      <Opener id={order.id} />
+    </TicketDrawerProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: `Open ${order.id}` }));
+  const drawer = await screen.findByRole("dialog");
+  await within(drawer).findByRole("heading", { name: order.title });
+  return { user, drawer };
+}
+
+function step(drawer: HTMLElement, name: string) {
+  return within(within(drawer).getByRole("list", { name: "Where this ticket is" }))
+    .getByText(name)
+    .closest("li");
+}
+
+beforeEach(() => {
+  m.schedule.mockResolvedValue({ payoutTime: "16:00", payDeadline: "18:00" });
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("ticket drawer", () => {
+  it("opens an Express offer with its labels, clock and pay box, and accepts once", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    m.accept.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { user, drawer } = await openDrawer(expressOffer());
+
+    const header = within(drawer).getByRole("heading", { name: "Document printing, A4" }).closest("header")!;
+    expect(within(header).getByText("Express")).toBeVisible();
+    expect(within(header).getByText("QR · GRIDGO pays you")).toBeVisible();
+    expect(step(drawer, "New")).toHaveAttribute("aria-current", "step");
+    expect(within(drawer).queryByText("GRIDGO checks")).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("timer")).toBeInTheDocument();
+    expect(
+      await within(drawer).findByText(
+        "₱75.00 goes out in the daily cash-out at 4:00 PM, set by GRIDGO, once the order is done.",
+      ),
+    ).toBeVisible();
+
+    // The drawer's one yellow step is the card's Accept, with no shortcut.
+    const accept = within(drawer).getByRole("button", { name: /Accept/ });
+    expect(accept).not.toHaveAttribute("aria-keyshortcuts");
+    await user.dblClick(accept);
+    expect(m.accept).toHaveBeenCalledTimes(1);
+    expect(m.accept).toHaveBeenCalledWith("ord_3ff0128e105a", false);
+    finish(undefined);
+  });
+
+  it("opens a Regular staged offer, drops a second press and keeps the 409 words", async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    m.transition.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    const { user, drawer } = await openDrawer(regularStaged());
+
+    expect(within(drawer).getByText("Regular")).toBeVisible();
+    expect(within(drawer).getByText("300 sets · ID size")).toBeVisible();
+    expect(within(drawer).getByText("A GRIDGO rider collects it from your shop")).toBeVisible();
+    expect(within(drawer).getByRole("heading", { name: "GRIDGO pays you in parts · ₱16,500.00" })).toBeVisible();
+    expect(
+      within(drawer).getByText(
+        "3 parts of your own price, each released by Operations once they have seen the proof for that stage.",
+      ),
+    ).toBeVisible();
+    expect(m.schedule).not.toHaveBeenCalled();
+
+    const actions = within(drawer).getByRole("group", { name: "Job actions" });
+    const accept = within(actions).getByRole("button", { name: "Accept job" });
+    await user.click(accept);
+    await user.click(accept);
+    expect(m.transition).toHaveBeenCalledTimes(1);
+    expect(m.transition).toHaveBeenCalledWith("ord_regular_1", "payment_authorized", {
+      note: "Accepted",
+    });
+
+    refuse(new ApiError(409, { error: "transition_not_allowed" }));
+    expect(
+      await within(drawer).findByText(
+        "That step is no longer available for this job. Refresh to see where it stands.",
+      ),
+    ).toBeVisible();
+    expect(within(drawer).getByRole("link", { name: "Open full page" })).toHaveAttribute(
+      "href",
+      "/supplier/jobs/ord_regular_1",
+    );
+  });
+
+  it("puts a job GRIDGO is reviewing in GRIDGO checks, with who did what", async () => {
+    const { drawer } = await openDrawer(handoverReview());
+
+    expect(step(drawer, "GRIDGO checks")).toHaveAttribute("aria-current", "step");
+    expect(step(drawer, "Printing")).toHaveAttribute("data-step", "done");
+    expect(within(drawer).getByRole("heading", { name: "What happened" })).toBeVisible();
+    expect(within(drawer).getByText("Ana · Staff")).toBeVisible();
+    expect(within(drawer).queryByRole("button", { name: /Send finished work/ })).not.toBeInTheDocument();
+  });
+
+  it("opens a ready Express cash ticket with GRIDGO's amount and the counter code", async () => {
+    const { user, drawer } = await openDrawer(readyExpressCash());
+
+    expect(within(drawer).getByText("Cash on counter")).toBeVisible();
+    expect(step(drawer, "Ready")).toHaveAttribute("aria-current", "step");
+    expect(within(drawer).getByRole("heading", { name: "Cash on counter · ₱96.00" })).toBeVisible();
+    expect(
+      within(drawer).getByText(
+        "The client pays ₱115.20 at your counter. You keep ₱96.00. GRIDGO's fee is settled with Pay GRIDGO on your Money page.",
+      ),
+    ).toBeVisible();
+
+    // The counter-code sheet opens over the drawer without closing it.
+    await user.click(within(drawer).getByRole("button", { name: /Type code/ }));
+    expect(
+      await screen.findByRole("heading", { name: "Type the client’s code" }),
+    ).toBeVisible();
+    expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2);
+    expect(screen.getByTestId("ticket-drawer")).toBeInTheDocument();
+  });
+
+  it("closes with Escape and with Close", async () => {
+    const { user } = await openDrawer(regularStaged());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Open ord_regular_1" }));
+    const drawer = await screen.findByRole("dialog");
+    await user.click(await within(drawer).findByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});

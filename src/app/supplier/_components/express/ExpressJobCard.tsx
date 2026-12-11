@@ -58,6 +58,9 @@ function ActionLabel({ verb, local, shortcut }: { verb: string; local: string; s
  * ready (R). Ready at the counter, it opens the client's code.
  *
  * `shortcuts` is true for one card on a page, so A and R press one job only.
+ * `stacked` keeps it in one column at every width (the ticket drawer), and
+ * `lead` gives it the yellow step without shortcuts (the drawer is its own
+ * dialog, where the page's keys stay quiet); it defaults to `shortcuts`.
  */
 export function ExpressJobCard({
   order,
@@ -66,6 +69,8 @@ export function ExpressJobCard({
   onChanged,
   onHandedOver,
   showDetailsLink = true,
+  stacked = false,
+  lead: leads = shortcuts,
 }: {
   order: Order;
   showMoney: boolean;
@@ -73,6 +78,8 @@ export function ExpressJobCard({
   onChanged: (order: Order | null) => void;
   onHandedOver: (order: Order) => void;
   showDetailsLink?: boolean;
+  stacked?: boolean;
+  lead?: boolean;
 }) {
   const router = useRouter();
   const stage = expressStage(order);
@@ -155,7 +162,7 @@ export function ExpressJobCard({
   const offer = stage === "offer";
   // One yellow action per page: only the card that owns the shortcuts (the
   // one to do first) draws it; the rest use the monochrome fill.
-  const lead = shortcuts ? "primary" : "default";
+  const lead = leads ? "primary" : "default";
   const headline = [workLine(order), settingsLine(order)].filter(Boolean).join(" · ");
   const how = [fulfilmentLine(order), paymentLine(order)].filter(Boolean).join(" · ");
   const Icon = offer ? FileText : stage === "working" ? Printer : stage === "counter" ? KeyRound : Bike;
@@ -172,7 +179,8 @@ export function ExpressJobCard({
       aria-label={`Express job${reference ? ` ${reference}` : ""}`}
       data-express-stage={stage}
       className={cn(
-        "gg-card flex flex-col gap-4 p-4 md:flex-row md:items-center",
+        "gg-card flex flex-col gap-4 p-4",
+        !stacked && "md:flex-row md:items-center",
         offer ? "border-2 border-text-primary" : "border border-outline",
       )}
     >
@@ -266,7 +274,12 @@ export function ExpressJobCard({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 md:flex-nowrap md:justify-end">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-3",
+          !stacked && "md:flex-nowrap md:justify-end",
+        )}
+      >
         {offer && earn > 0 ? (
           <div className="flex flex-col">
             <span className="text-caption text-text-muted">You earn</span>
