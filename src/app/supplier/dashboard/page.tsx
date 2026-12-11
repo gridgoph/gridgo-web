@@ -1,81 +1,63 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BellRing, CalendarClock } from "lucide-react";
 
 import { PhoneAppInvite } from "@/components/pwa/PhoneApp";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
-import { Switch } from "@/components/ui/switch";
 import { ExpressDonePanel } from "@/app/supplier/_components/express/ExpressDonePanel";
-import { ExpressJobCard } from "@/app/supplier/_components/express/ExpressJobCard";
+import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
+import { DoThisFirst } from "@/app/supplier/_components/today/DoThisFirst";
+import { MiniBoard } from "@/app/supplier/_components/today/MiniBoard";
+import { SoundSwitch } from "@/app/supplier/_components/today/SoundSwitch";
+import { TodayMoneyCard } from "@/app/supplier/_components/today/TodayMoneyCard";
+import { TodayTeamCard } from "@/app/supplier/_components/today/TodayTeamCard";
 import { nextSetupStep, shopIsReady } from "@/app/supplier/_lib/home-next";
+import { doThisFirst, earnedToday, greeting } from "@/app/supplier/_lib/today";
 import {
-  afterThat,
-  dueToday,
-  earnedToday,
-  expressQueue,
-  greeting,
-} from "@/app/supplier/_lib/today";
-import { ApiError, getSupplierReadiness, listJobs } from "@/lib/api/client";
+  ApiError,
+  getMyShopMoney,
+  getShopMoneySchedule,
+  getSupplierReadiness,
+  listJobs,
+} from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useShopAccess } from "@/lib/auth/shop-access";
-import { todoTitle, workLine } from "@/lib/express-shop";
-import { formatClock, formatPhp } from "@/lib/format";
-import {
-  readNotificationSoundEnabled,
-  subscribeNotificationSoundEnabled,
-  writeNotificationSoundEnabled,
-} from "@/lib/live/notificationSound";
+import { todoTitle } from "@/lib/express-shop";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
+import { boardColumns } from "@/lib/shop-board";
+import { boardSummary } from "@/lib/shop-board-ticket";
+import type { ShopMoneyRead, ShopMoneySchedule } from "@/lib/supplier-money";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { useSupplierDesktop } from "@/lib/useSupplierDesktop";
 import { VerifyNoticeCard } from "@/components/shop-verification/VerifyNoticeCard";
 import { useShopVerification } from "@/components/shop-verification/useShopVerification";
 import { missingPapers, todoVerifyNotice } from "@/lib/shop-verification";
 
-function SoundSwitch() {
-  const enabled = useSyncExternalStore(
-    subscribeNotificationSoundEnabled,
-    readNotificationSoundEnabled,
-    () => true,
-  );
-  return (
-    <section aria-labelledby="alerts-heading" className="gg-card flex flex-col gap-1 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 id="alerts-heading" className="text-h3 text-text-primary m-0 flex items-center gap-2">
-          <BellRing className="size-4" aria-hidden />
-          Alerts with sound
-        </h3>
-        <Switch
-          checked={enabled}
-          aria-labelledby="alerts-heading"
-          onCheckedChange={(next) => writeNotificationSoundEnabled(Boolean(next))}
-        />
-      </div>
-      <p className="text-caption text-text-muted m-0">
-        {enabled
-          ? "A sound plays on this PC when a job comes in."
-          : "Off on this PC. New jobs still show on the bell."}
-      </p>
-    </section>
-  );
-}
-
 /**
- * Today (gridgoph/gridgo-web#327): the To do section's first page, the same
- * order as the phone. Express jobs first, as cards with one big action each;
- * then everything else; what is due today; the Owner's earnings; the sound.
+ * Today (gridgoph/gridgo-web#327, rebuilt as one screen in the shop redesign,
+ * plan PR 9): the one thing to do first, a small board of every job, the
+ * Owner's money, the team and the sound switch.
+ *
+ * From 1024 px wide the page never scrolls: it is exactly the window's height
+ * under the header (`5.5rem`: the shop header's 4rem plus the main column's
+ * padding), and each lane, and the right column, scroll on their own. Below
+ * 1024 px the cards stack and the page scrolls.
+ *
+ * Staff and Managers never see money: no money card, no "You get" on the
+ * yellow card, and the API strips the shop's price from their jobs too.
  */
 export default function SupplierTodayPage() {
   const { user } = useAuth();
   const { staff, worker } = useShopAccess();
   const [jobs, setJobs] = useState<Order[] | null>(null);
   const [readiness, setReadiness] = useState<unknown>(null);
+  const [money, setMoney] = useState<ShopMoneyRead | null>(null);
+  const [schedule, setSchedule] = useState<ShopMoneySchedule | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [done, setDone] = useState<Order | null>(null);
@@ -115,18 +97,56 @@ export default function SupplierTodayPage() {
     }, [staff]),
   );
 
+  // The Owner's money: never asked for by Staff or a Manager. A refusal, an
+  // older API or a failed read leaves the card on today's earned figure.
+  const loadMoney = useSerializedLoad(
+    useCallback(async () => {
+      if (staff) {
+        setMoney(null);
+        return;
+      }
+      const [nextMoney, nextSchedule] = await Promise.allSettled([
+        getMyShopMoney("week"),
+        getShopMoneySchedule(),
+      ]);
+      if (nextMoney.status === "fulfilled") setMoney(nextMoney.value);
+      if (nextSchedule.status === "fulfilled") setSchedule(nextSchedule.value);
+    }, [staff]),
+  );
+
   useLiveReload("jobs", load);
+  useLiveReload(["payouts", "settings"], loadMoney);
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    void loadMoney();
+  }, [loadMoney]);
 
   const rows = useMemo(() => jobs ?? [], [jobs]);
+  // Wakes when the soonest answer window runs out: the ticket leaves New, and
+  // a reload brings what GRIDGO did with it.
   const now = useAcceptDeadlines(rows);
-  const express = useMemo(() => expressQueue(rows), [rows]);
-  const others = useMemo(() => afterThat(rows, now), [rows, now]);
-  const due = useMemo(() => dueToday(rows, now), [rows, now]);
+  const woke = useRef(true);
+  useEffect(() => {
+    if (woke.current) {
+      woke.current = false;
+      return;
+    }
+    void load();
+  }, [now, load]);
+
+  const columns = useMemo(() => boardColumns(rows, now), [rows, now]);
+  const summary = useMemo(() => boardSummary(columns, now), [columns, now]);
+  const first = useMemo(() => doThisFirst(columns), [columns]);
   const earned = useMemo(() => earnedToday(rows, now), [rows, now]);
   const setup = staff || shopIsReady(readiness) ? null : nextSetupStep(readiness);
+
+  const drawer = useTicketDrawer();
+  const openTicket = useCallback(
+    (orderId: string) => drawer.openTicket(orderId, { onChange: () => void load() }),
+    [drawer, load],
+  );
 
   const replace = useCallback(
     (id: string, next: Order | null) => {
@@ -154,17 +174,29 @@ export default function SupplierTodayPage() {
   }
   if (loading && !jobs) return <LoadingBlock label="Loading today's jobs" />;
 
-  const things = express.length + others.length;
-
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-0.5">
-        <p className="text-body text-text-muted m-0">{greeting(now, worker?.name ?? user?.name)}</p>
-        <h2 className="text-h1 text-text-primary m-0">{todoTitle(things)}</h2>
+    <div
+      className="flex flex-col gap-3 lg:h-[calc(100dvh-5.5rem)] lg:min-h-0 lg:overflow-hidden"
+      data-testid="today"
+    >
+      <div className="flex shrink-0 flex-wrap items-end gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-col">
+          <p className="text-caption text-text-muted m-0">{greeting(now, worker?.name ?? user?.name)}</p>
+          <h2 className="text-h2 text-text-primary m-0">{todoTitle(summary.needYou)}</h2>
+        </div>
+        {setup ? (
+          <Link
+            href={setup.href}
+            className="text-body text-text-primary flex min-h-11 items-center underline underline-offset-2 md:ml-auto"
+            data-testid="today-setup"
+          >
+            {setup.message}
+          </Link>
+        ) : null}
       </div>
 
       {error ? (
-        <p role="alert" className="text-body text-text-secondary m-0">
+        <p role="alert" className="text-body text-text-secondary m-0 shrink-0">
           Could not refresh. What you see is from the last load.{" "}
           <Button variant="link" className="px-0" onClick={() => void load()}>
             Try again
@@ -172,129 +204,48 @@ export default function SupplierTodayPage() {
         </p>
       ) : null}
 
-      {express.map((job, index) => (
-        <ExpressJobCard
-          key={job.id}
-          order={job}
-          showMoney={!staff}
-          shortcuts={index === 0}
-          onChanged={(next) => replace(job.id, next)}
-          onHandedOver={(handed) => {
-            setDone(handed);
-            replace(job.id, handed);
-          }}
-        />
-      ))}
-
       {desktop ? null : verifyCard}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
-        <section aria-labelledby="after-heading" className="gg-card flex flex-col gap-2 p-4">
-          <h3 id="after-heading" className="text-h3 text-text-primary m-0">
-            {express.length ? "After that" : "To do"}
-          </h3>
-          {setup ? (
-            <Link href={setup.href} className="text-body text-text-primary underline">
-              {setup.message}
-            </Link>
-          ) : null}
-          {others.length ? (
-            <ul className="m-0 flex list-none flex-col p-0">
-              {others.slice(0, 8).map((item) => (
-                <li
-                  key={item.id}
-                  className="border-outline-subtle flex items-center gap-3 border-b py-2 last:border-b-0"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className="text-body text-text-primary m-0 truncate"
-                      style={{ fontFamily: "var(--font-medium)" }}
-                    >
-                      {item.title}
-                    </p>
-                    <p className="text-caption text-text-muted m-0">Regular · {item.detail}</p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    render={<Link href={item.href} />}
-                    nativeButton={false}
-                    aria-label={`Open ${item.title}`}
-                  >
-                    Open
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-body text-text-secondary m-0">
-              {express.length ? "Nothing else waiting on you." : "Nothing waiting on you right now. New jobs show here."}
-            </p>
-          )}
-          <p className="text-caption text-text-muted m-0 mt-auto pt-2">
-            Regular jobs keep GRIDGO&rsquo;s check and photos. Express jobs don&rsquo;t.
-          </p>
-          <Link href="/supplier/jobs" className="text-body text-text-primary flex min-h-11 items-center gap-1 underline">
-            All jobs
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-        </section>
+      <div className="flex flex-col gap-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,19rem)]">
+        <div className="flex min-h-0 flex-col gap-3">
+          <DoThisFirst
+            ticket={first}
+            showMoney={!staff}
+            shortcuts={drawer.openId === null}
+            now={now}
+            onOpen={openTicket}
+            onChanged={replace}
+            onHandedOver={(handed) => {
+              setDone(handed);
+              replace(handed.id, handed);
+            }}
+          />
+          <MiniBoard columns={columns} now={now} onOpen={openTicket} className="lg:flex-1" />
+        </div>
 
-        <section aria-labelledby="due-heading" className="gg-card flex flex-col gap-2 p-4">
-          <h3 id="due-heading" className="text-h3 text-text-primary m-0 flex items-center gap-2">
-            <CalendarClock className="size-4" aria-hidden />
-            Due today
-          </h3>
-          {due.length ? (
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {due.slice(0, 6).map((job) => (
-                <li key={job.id} className="flex items-baseline justify-between gap-3">
-                  <span
-                    className="text-body text-text-primary tabular-nums"
-                    style={{ fontFamily: "var(--font-medium)" }}
-                  >
-                    {formatClock(job.readyBy ?? job.deadline)}
-                  </span>
-                  <Link
-                    href={`/supplier/jobs/${encodeURIComponent(job.id)}`}
-                    className="text-body text-text-secondary min-w-0 truncate underline"
-                  >
-                    {workLine(job)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-body text-text-secondary m-0">Nothing else is due today.</p>
-          )}
-          {staff ? null : (
-            <Link href="/supplier/schedule" className="text-body text-text-primary min-h-11 underline">
-              Open the schedule
-            </Link>
-          )}
-        </section>
-
-        <div className="flex flex-col gap-4">
+        <aside
+          aria-label="Money, team and sound"
+          className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto"
+        >
           {desktop ? verifyCard : null}
           {staff ? null : (
-            <Link
-              href="/supplier/payouts"
-              className="gg-card flex flex-col gap-1 p-4 no-underline hover:bg-overlay-hover"
-            >
-              <span className="text-caption text-text-muted">You earned today</span>
-              <span className="text-h1 text-text-primary tabular-nums">{formatPhp(earned.minor)}</span>
-              <span className="text-caption text-text-muted">
-                {earned.jobs === 0
-                  ? "Nothing marked ready yet today · see Money"
-                  : `${earned.jobs} ${earned.jobs === 1 ? "job" : "jobs"} marked ready · see Money`}
-              </span>
-            </Link>
+            <TodayMoneyCard
+              read={money}
+              schedule={schedule}
+              jobs={rows}
+              columns={columns}
+              earnedToday={earned}
+            />
           )}
+          <TodayTeamCard className="lg:flex-1" />
           <SoundSwitch />
-        </div>
+        </aside>
       </div>
 
-      <PhoneAppInvite />
+      {/* The phone app invite fits a phone's scrolling page, not the one-screen desk. */}
+      <div className="lg:hidden">
+        <PhoneAppInvite />
+      </div>
 
       <ExpressDonePanel
         order={done}
