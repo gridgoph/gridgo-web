@@ -59,7 +59,16 @@ it("opens a Table row in the drawer", async () => {
   m.search = "view=table";
   render(<SupplierBoardPage />);
   const table = await screen.findByRole("table");
-  const row = within(table).getByText(new RegExp(`Order ${ID}`)).closest("tr")!;
-  await userEvent.click(within(row).getByRole("button", { name: "Open" }));
+  const title = within(table)
+    .getAllByRole("link")
+    .find((link) => link.getAttribute("href") === `/supplier/jobs/${ID}`)!;
+  expect(title).toHaveTextContent("Document printing, A4");
+  const row = title.closest("tr")!;
+  // Anywhere on the row opens the drawer.
+  await userEvent.click(within(row).getByTestId("row-lane"));
+  expect(m.openTicket).toHaveBeenCalledWith(ID, { onChange: expect.any(Function) });
+  m.openTicket.mockClear();
+  // So does the title, while staying a real link for a new tab.
+  await userEvent.click(title);
   expect(m.openTicket).toHaveBeenCalledWith(ID, { onChange: expect.any(Function) });
 });
