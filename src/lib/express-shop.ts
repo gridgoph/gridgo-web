@@ -337,6 +337,32 @@ export function alreadyPaidAtCounter(
 
 export const ALREADY_PAID = "Already paid. Don't collect cash.";
 
+/**
+ * Cash the counter takes at hand-over, in minor units, exactly as GRIDGO sends
+ * it (`expressOrder.counterCollection.amountMinor`: the shop's price plus the
+ * GRIDGO fee). 0 when the client already paid; null when GRIDGO sent nothing,
+ * which it does only once the client is on the way (gridgo-api
+ * `src/pickup-pin.js`). Never worked out here: the phone app reads the same
+ * field (`gridgo-supplier/lib/expressOrder.ts` `pinHandover`).
+ */
+export function counterCashMinor(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): number | null {
+  if (!isExpressDocumentOrder(order)) return null;
+  return minorAmount(obj(obj(order?.expressOrder)?.counterCollection)?.amountMinor);
+}
+
+/**
+ * Whether the hand-over must say the cash was taken. Only when GRIDGO names an
+ * amount: saying so on a paid order would confirm cash nobody took, and leaving
+ * it out of a cash order is refused (`409 express_cash_confirmation_required`).
+ */
+export function collectsCashAtCounter(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): boolean {
+  return (counterCashMinor(order) ?? 0) > 0;
+}
+
 export function fulfilmentLine(order: ExpressFields): string {
   return order.fulfillmentMode === "delivery" ? "Rider delivers" : "Client picks up";
 }
@@ -470,6 +496,10 @@ export type CounterCodeOutcome =
   | { kind: "locked"; until: Date | null }
   /** GRIDGO has not confirmed the client's payment: no handover yet. */
   | { kind: "unpaid" }
+  /** Ten wrong PINs: even the right one waits until Operations resets it. */
+  | { kind: "pin_locked" }
+  /** GRIDGO wants the cash confirmed with this hand-over. */
+  | { kind: "cash_required" }
   | { kind: "other" };
 
 /** What a refused code means, so the screen never reads an error code. */
@@ -481,6 +511,8 @@ export function counterCodeOutcome(error: unknown, now: Date = new Date()): Coun
     return { kind: "locked", until: Number.isFinite(at) && at > now.getTime() ? new Date(at) : null };
   }
   if (error.code === "payment_required") return { kind: "unpaid" };
+  if (error.code === "express_pickup_pin_locked") return { kind: "pin_locked" };
+  if (error.code === "express_cash_confirmation_required") return { kind: "cash_required" };
   return { kind: "other" };
 }
 

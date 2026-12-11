@@ -7,6 +7,8 @@ import {
   EXPRESS_ACCEPT_SECONDS,
   EXPRESS_URGENT_SECONDS,
   alreadyPaidAtCounter,
+  collectsCashAtCounter,
+  counterCashMinor,
   counterCodeDigits,
   counterCodeOutcome,
   downloadedFileIds,
@@ -201,6 +203,42 @@ describe("the client's code", () => {
     expect(locked).toEqual({ kind: "locked", until: new Date("2026-11-22T05:15:00.000Z") });
     expect(counterCodeOutcome(new ApiError(409, { error: "payment_required" }))).toEqual({ kind: "unpaid" });
     expect(counterCodeOutcome(new Error("x"))).toEqual({ kind: "other" });
+  });
+
+  it("reads a locked PIN and a missing cash confirmation", () => {
+    expect(counterCodeOutcome(new ApiError(423, { error: "express_pickup_pin_locked" }))).toEqual({
+      kind: "pin_locked",
+    });
+    expect(
+      counterCodeOutcome(new ApiError(409, { error: "express_cash_confirmation_required" })),
+    ).toEqual({ kind: "cash_required" });
+  });
+});
+
+describe("cash at the counter", () => {
+  const express = (expressOrder: Order["expressOrder"]) =>
+    ({ orderType: "express", expressOrder }) as Pick<Order, "orderType" | "expressOrder">;
+
+  it("takes GRIDGO's amount as sent, never working it out", () => {
+    const order = express({ counterCollection: { amountMinor: 11_520 } });
+    expect(counterCashMinor(order)).toBe(11_520);
+    expect(collectsCashAtCounter(order)).toBe(true);
+  });
+
+  it("collects nothing when GRIDGO says 0 or sends nothing", () => {
+    expect(counterCashMinor(express({ counterCollection: { amountMinor: 0 } }))).toBe(0);
+    expect(collectsCashAtCounter(express({ counterCollection: { amountMinor: 0 } }))).toBe(false);
+    expect(counterCashMinor(express({}))).toBeNull();
+    expect(counterCashMinor(express(null))).toBeNull();
+    expect(collectsCashAtCounter(express({}))).toBe(false);
+  });
+
+  it("ignores a malformed amount and a non-Express order", () => {
+    expect(counterCashMinor(express({ counterCollection: { amountMinor: -5 } }))).toBeNull();
+    expect(counterCashMinor(express({ counterCollection: { amountMinor: 1.5 } }))).toBeNull();
+    expect(
+      counterCashMinor({ orderType: "standard", expressOrder: { counterCollection: { amountMinor: 500 } } } as never),
+    ).toBeNull();
   });
 });
 

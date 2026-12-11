@@ -3902,6 +3902,12 @@ export type ExpressOrderFacts = {
     /** Set while (or after) Operations checks an Express initial-payment receipt by hand. */
     review?: ExpressPaymentReview | null;
   } | null;
+  /**
+   * Cash the shop takes at the counter (price plus GRIDGO fee), sent to the
+   * shop once the client is on the way; 0 when already paid. Read it through
+   * `counterCashMinor`.
+   */
+  counterCollection?: { amountMinor?: number | null } | null;
   [field: string]: unknown;
 };
 
