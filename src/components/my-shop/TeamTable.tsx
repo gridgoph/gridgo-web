@@ -253,7 +253,14 @@ function NumHead({ children, className }: { children: string; className?: string
 function NumCell({ value }: { value: number | null }) {
   return (
     <td className="gg-shop-num text-body text-text-primary py-2.5 pl-2 text-right">
-      {value ?? <span className="text-text-muted">0</span>}
+      {value ?? (
+        <>
+          <span aria-hidden className="text-text-muted">
+            –
+          </span>
+          <span className="sr-only">Not counted</span>
+        </>
+      )}
     </td>
   );
 }

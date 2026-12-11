@@ -139,6 +139,42 @@ describe("Shop details and team by role", () => {
     expect(screen.getAllByRole("button", { name: /Show the join QR|Add/ })).toHaveLength(1);
   });
 
+  it("keeps the Owner's payout link when the payout read fails", async () => {
+    api.getMyPayoutAccount.mockRejectedValue(new Error("offline"));
+    render(<SupplierMyShopPage />);
+    const details = await screen.findByTestId("shop-details");
+    expect(await within(details).findByRole("link", { name: "Open to check it" })).toHaveAttribute(
+      "href",
+      "/supplier/payout-account",
+    );
+  });
+
+  it("reads a missing weekly figure as not counted, never zero", async () => {
+    api.getMyShopTeam.mockResolvedValue({
+      members: [
+        { userId: "u_owner", name: "Owner One", role: "owner", status: "active", createdAt: NOW },
+        { userId: "u_new", name: "New Three", role: "staff", status: "active", createdAt: NOW },
+      ],
+      invites: [],
+      pinStaff: [],
+      stats: {
+        weekStartsAt: NOW,
+        weekEndsAt: NOW,
+        fastestThisWeek: null,
+        mission: null,
+        members: [
+          { userId: "u_owner", name: "Owner One", jobsThisWeek: 4, acceptedJobs: 3, averageAcceptSeconds: 75 },
+        ],
+      },
+      settings: null,
+    });
+    render(<SupplierMyShopPage />);
+    const team = await screen.findByTestId("team-table");
+    const row = (await within(team).findByText("New Three")).closest("tr") as HTMLElement;
+    expect(within(row).getAllByText("Not counted")).toHaveLength(2);
+    expect(within(row).queryByText("0")).not.toBeInTheDocument();
+  });
+
   it("gives a Manager the team and a Staff code, but never contact, payout or papers", async () => {
     access.role = "manager";
     render(<SupplierMyShopPage />);

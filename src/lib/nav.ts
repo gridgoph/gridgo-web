@@ -1845,7 +1845,7 @@ export function contextTitleForPath(
   // A shop opens a job, not an order workspace (Operations' word).
   if (pathname.startsWith("/supplier/jobs/")) return "Job";
   if (pathname === "/supplier/catalogue/new") return "Custom product";
-  if (pathname === "/supplier/catalogue/add") return "Add a product";
+  if (pathname === "/supplier/catalogue/add") return "Add a listing";
   if (pathname === "/supplier/catalogue/ask") return "Ask GRIDGO";
   if (pathname === "/supplier/catalogue/setup") return "Let GRIDGO set it up";
   if (pathname === "/supplier/catalogue/check") return "Check your products";

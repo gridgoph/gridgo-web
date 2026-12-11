@@ -21,6 +21,8 @@ import { contactLine, papersStanding, payoutLine } from "@/lib/shop-details";
 import type { ShopCapabilities } from "@/lib/shop-team";
 import type { ShopVerification } from "@/lib/shop-verification";
 
+const PAYOUT_UNREAD = "Open to check it";
+
 type OwnerFacts = {
   contact: string | null;
   where: string | null;
@@ -76,9 +78,10 @@ export function ShopDetailsCard({
       setFacts({
         contact: profile ? contactLine(profile.contactName, profile.phone) : null,
         where: profile?.shop?.label?.trim() || null,
+        // A failed read still links to the page, as the old My shop tile did.
         payout:
           account === undefined
-            ? null
+            ? PAYOUT_UNREAD
             : account
               ? payoutLine(
                   account,
@@ -123,13 +126,13 @@ export function ShopDetailsCard({
         {owner && facts?.contact ? <Fact term="Contact">{facts.contact}</Fact> : null}
         {owner && facts?.where ? <Fact term="Where you print">{facts.where}</Fact> : null}
         {status ? <Fact term="Hours">{hoursLine(status)}</Fact> : null}
-        {owner && facts?.payout ? (
+        {owner && (facts?.payout || factsFailed) ? (
           <Fact term="GRIDGO pays you">
             <Link
               href="/supplier/payout-account"
               className="text-text-primary underline underline-offset-[3px]"
             >
-              {facts.payout}
+              {facts?.payout ?? PAYOUT_UNREAD}
             </Link>
           </Fact>
         ) : null}

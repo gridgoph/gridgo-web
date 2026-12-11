@@ -6,7 +6,7 @@ import type { ShopVerification } from "@/lib/shop-verification";
 describe("Shop details words", () => {
   it("shows enough of the contact number to recognise it, never all of it", () => {
     expect(maskedPhone("+639171234821")).toBe("0917 ••• 4821");
-    expect(maskedPhone("09171234821")).toBe("••• 4821");
+    expect(maskedPhone("09171234821")).toBe("0917 ••• 4821");
     expect(maskedPhone("+15551234567")).toBe("••• 4567");
     expect(maskedPhone("123")).toBeNull();
     expect(maskedPhone(null)).toBeNull();

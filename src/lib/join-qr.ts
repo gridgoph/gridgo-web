@@ -49,6 +49,16 @@ const MAX_REFRESH = 300;
  */
 export const RENEW_LEAD_MS = 1500;
 
+/**
+ * Give up on a request for a code after this long. A shop PC on poor Wi-Fi
+ * can wait forever on a request that will never answer; the screen says so
+ * and offers to try again instead of showing a code that no longer works.
+ */
+export const ISSUE_TIMEOUT_MS = 10_000;
+
+/** One quiet retry after this pause before the screen shows the failure. */
+export const RETRY_DELAY_MS = 2_000;
+
 /** `refreshSeconds` when GRIDGO sent a usable one, else null (older GRIDGO). */
 export function readRefreshSeconds(value: unknown): number | null {
   return typeof value === "number" &&
@@ -101,6 +111,15 @@ export function joinQrTiming(
     deadline,
     renewAt: Math.max(receivedAt, deadline - RENEW_LEAD_MS),
   };
+}
+
+/**
+ * True when a rotating code has reached its deadline: it no longer works and
+ * must not stay on screen, whatever state the renewal is in. The older
+ * 24-hour QR is never stale here; it shows its own "ran out" state.
+ */
+export function joinQrStale(timing: JoinQrTiming | null, now: number): boolean {
+  return Boolean(timing?.rotating && now >= timing.deadline);
 }
 
 /** Whole seconds left on the shown code, never below zero. */

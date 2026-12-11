@@ -5,7 +5,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 import { useLiveReload } from "@/lib/live/useLiveReload";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LayoutGrid, List, Plus, Search, TriangleAlert } from "lucide-react";
 
@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import {
   CATALOGUE_SORTS,
@@ -214,24 +215,20 @@ export default function SupplierCataloguesPage() {
         <div className="ml-auto flex items-center gap-2">
           {hasBoard || hunting ? (
             <div className="flex gap-1" role="group" aria-label="How to show listings">
-              <Button
-                variant={view === "wall" ? "default" : "outline"}
-                size="icon"
-                aria-label="Show as photos"
-                aria-pressed={view === "wall"}
-                onClick={() => setView("wall")}
+              <ViewButton
+                label="Show as photos"
+                pressed={view === "wall"}
+                onPress={() => setView("wall")}
               >
                 <LayoutGrid aria-hidden />
-              </Button>
-              <Button
-                variant={view === "list" ? "default" : "outline"}
-                size="icon"
-                aria-label="Show as a list"
-                aria-pressed={view === "list"}
-                onClick={() => setView("list")}
+              </ViewButton>
+              <ViewButton
+                label="Show as a list"
+                pressed={view === "list"}
+                onPress={() => setView("list")}
               >
                 <List aria-hidden />
-              </Button>
+              </ViewButton>
             </div>
           ) : null}
           <Button variant="primary" nativeButton={false} render={<Link href={addHref} />}>
@@ -553,4 +550,36 @@ function reflectHidden(
     ],
   });
   return next;
+}
+
+/** An icon-only view switch: its name on hover and focus, and to screen readers. */
+function ViewButton({
+  label,
+  pressed,
+  onPress,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant={pressed ? "default" : "outline"}
+            size="icon"
+            aria-label={label}
+            aria-pressed={pressed}
+            onClick={onPress}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
 }

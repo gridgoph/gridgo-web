@@ -18,7 +18,11 @@ export function maskedPhone(phone: string | null | undefined): string | null {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 7) return null;
   const local =
-    digits.startsWith("63") && digits.length === 12 ? `0${digits.slice(2)}` : null;
+    digits.startsWith("63") && digits.length === 12
+      ? `0${digits.slice(2)}`
+      : digits.startsWith("09") && digits.length === 11
+        ? digits
+        : null;
   const tail = digits.slice(-4);
   return local ? `${local.slice(0, 4)} ••• ${tail}` : `••• ${tail}`;
 }
