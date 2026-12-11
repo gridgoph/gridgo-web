@@ -94,7 +94,11 @@ describe("paymentOf", () => {
       { clientPayment: { methods: ["counter_cash", "voucher"] } },
       "cash",
     ],
-    ["cash_to_rider (retired)", { clientPayment: { methods: ["cash_to_rider"] } }, null],
+    [
+      "cash_to_rider (cash on delivery)",
+      { clientPayment: { methods: ["cash_to_rider"] } },
+      null,
+    ],
     [
       "cash_to_rider + voucher",
       { clientPayment: { methods: ["cash_to_rider", "voucher"] } },
@@ -110,14 +114,30 @@ describe("paymentOf", () => {
     // Owner view: the order's own method.
     ["paymentMethod counter_cash", { paymentMethod: "counter_cash" }, "cash"],
     ["paymentMethod qr_manual", { paymentMethod: "qr_manual" }, "qr"],
-    ["paymentMethod cash", { paymentMethod: "cash" }, "cash"],
+    // A bare "cash" is counter cash only on Express; elsewhere it is cash on delivery.
+    ["paymentMethod cash, Regular (cash on delivery)", { paymentMethod: "cash" }, null],
+    [
+      "paymentMethod cash, Express",
+      { orderType: "express", paymentMethod: "cash" },
+      "cash",
+    ],
     ["paymentMethod gridgo_voucher", { paymentMethod: "gridgo_voucher" }, "voucher"],
 
     // Staff view: GRIDGO's bounded classification.
     ["classification in_app", { paymentClassification: "in_app" }, "qr"],
     [
-      "classification cash",
+      "classification cash, Regular Staff view (cash on delivery)",
       { paymentClassification: "cash", paymentMethod: "cash" },
+      null,
+    ],
+    [
+      "classification cash, Big order Staff view (cash on delivery)",
+      { paymentClassification: "cash", bigOrder: { isBigOrder: true } },
+      null,
+    ],
+    [
+      "classification cash, Express Staff view (counter cash)",
+      { orderType: "express", paymentClassification: "cash", paymentMethod: "cash" },
       "cash",
     ],
     ["classification voucher", { paymentClassification: "voucher" }, "voucher"],
@@ -161,10 +181,27 @@ describe("paymentOf", () => {
       { paymentMethod: "bank_transfer" },
     ];
     const asLabel = { in_app: "qr", cash: "cash", voucher: "voucher" } as const;
-    for (const order of fallbacks) {
-      const kind = paymentKind(order);
-      expect(paymentOf(order)).toBe(kind ? asLabel[kind] : null);
+    for (const base of fallbacks) {
+      // On Express, paymentKind's "cash" is always counter cash.
+      const express: O = { ...base, orderType: "express" };
+      const kind = paymentKind(express);
+      expect(paymentOf(express)).toBe(kind ? asLabel[kind] : null);
+      // Elsewhere it is cash on delivery, which has no counter label.
+      const regularKind = paymentKind(base);
+      expect(paymentOf(base)).toBe(
+        regularKind === "cash" ? null : regularKind ? asLabel[regularKind] : null,
+      );
     }
+  });
+
+  it("never shows Cash on counter for a cash-on-delivery order, in any view", () => {
+    const owner: O = {
+      clientPayment: { methods: ["cash_to_rider"] },
+      paymentMethod: "cash",
+    };
+    const staff: O = { paymentClassification: "cash", paymentMethod: "cash" };
+    expect(paymentOf(owner)).toBeNull();
+    expect(paymentOf(staff)).toBeNull();
   });
 });
 

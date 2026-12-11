@@ -19,7 +19,10 @@ export type ShopLabelForm = "long" | "short";
 
 type TypeFields = Partial<Pick<Order, "orderType" | "bigOrder">>;
 type PaymentFields = Partial<
-  Pick<Order, "clientPayment" | "paymentClassification" | "paymentMethod" | "payments">
+  Pick<
+    Order,
+    "orderType" | "clientPayment" | "paymentClassification" | "paymentMethod" | "payments"
+  >
 >;
 
 /**
@@ -43,11 +46,11 @@ const KNOWN_METHODS: ReadonlySet<ShopClientPaymentMethod> = new Set([
 
 /**
  * From the shop-money snapshot (`clientPayment.methods`), the most specific
- * fact: it alone tells counter cash from the retired cash to a rider. A
+ * fact: it alone tells counter cash from cash on delivery (cash to a rider). A
  * voucher beside another method only covered part of the price, so the other
  * method says how the rest was paid. `undefined` means the snapshot is absent
  * or names nothing this portal knows; `null` means it is known and has no
- * shop label (cash to a rider: cash on delivery is retired).
+ * shop label (cash to a rider is collected by the rider, not at the counter).
  */
 function fromClientPayment(order: PaymentFields): ShopPaymentLabel | null | undefined {
   const raw = order.clientPayment?.methods;
@@ -65,6 +68,11 @@ function fromClientPayment(order: PaymentFields): ShopPaymentLabel | null | unde
  * Cash on counter, or Voucher. `clientPayment.methods` first, then an
  * owner-view `paymentMethod: "counter_cash"`, then `paymentKind`'s reading of
  * `paymentClassification` and the payment method. Null when none is known.
+ *
+ * Without the snapshot, a plain "cash" method or classification is shared by
+ * Express counter cash and cash on delivery (the Staff projection maps both to
+ * `cash`). Only Express cash is always taken at the counter, so "cash" draws
+ * Cash on counter on an Express order and no label on any other order.
  */
 export function paymentOf(
   order: PaymentFields | null | undefined,
@@ -75,6 +83,7 @@ export function paymentOf(
   if (order.paymentMethod === "counter_cash") return "cash";
   const kind = paymentKind(order);
   if (kind === "in_app") return "qr";
+  if (kind === "cash") return isExpressDocumentOrder(order) ? "cash" : null;
   return kind;
 }
 

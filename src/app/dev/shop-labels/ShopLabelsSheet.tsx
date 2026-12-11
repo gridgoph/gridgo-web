@@ -32,6 +32,10 @@ const SAMPLES: Sample[] = [
     order: { clientPayment: { methods: ["in_app_qr"], settlement: "staged" } },
   },
   {
+    sent: "Regular, cash on delivery, Staff view (no counter label)",
+    order: { paymentClassification: "cash", paymentMethod: "cash" },
+  },
+  {
     sent: "Regular, voucher covers it all",
     order: { clientPayment: { methods: ["voucher"], settlement: "staged" } },
   },

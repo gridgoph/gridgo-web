@@ -41,5 +41,7 @@ describe("dev shop labels sheet", () => {
     const older = screen.getByText(/Older server/).closest("li") as HTMLElement;
     expect(older.querySelectorAll('[data-label^="payment-"]')).toHaveLength(0);
     expect(older.querySelectorAll('[data-label="type-regular"]')).toHaveLength(2);
+    const cod = screen.getByText(/cash on delivery/).closest("li") as HTMLElement;
+    expect(cod.querySelectorAll('[data-label^="payment-"]')).toHaveLength(0);
   });
 });
