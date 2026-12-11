@@ -249,9 +249,10 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
         },
         onStatus: (next) => {
           if (cancelled) return;
-          // A badge starting now must not join a page read from before the
-          // subscription. Missed invalidations are not replayed by the stream.
-          if (next) clearSharedReads();
+          // Deferred staff badges must not join reads from before the
+          // subscription. The shop starts its badge immediately and shares
+          // the jobs read with the page as it mounts.
+          if (next && (role === "ops_admin" || role === "super_admin")) clearSharedReads();
           setLive(next);
           if (next) {
             void refreshInbox().catch(() => undefined);

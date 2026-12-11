@@ -98,18 +98,26 @@ it("reconciles the visible order immediately after a short reconnect", async () 
   });
   await waitFor(() => expect(screen.getByText("confirmed")).toBeTruthy());
 });
-it("starts fresh shared reads when the stream connects", async () => {
-  list.mockResolvedValue({ notifications: [], snapshot: null });
-  render(<LiveProvider><Orders /></LiveProvider>);
-  const read = vi.fn(async () => "after");
-  const before = sharedRead("badge", async () => "before");
-  await act(async () => {
-    handlers.onStatus?.(true);
-    expect(await sharedRead("badge", read)).toBe("after");
-  });
-  expect(await before).toBe("before");
-  expect(read).toHaveBeenCalledTimes(1);
-});
+it.each(["ops_admin", "super_admin", "supplier"] as const)(
+  "refreshes pre-connection reads only for deferred staff badges (%s)",
+  async (role) => {
+    list.mockResolvedValue({ notifications: [], snapshot: null });
+    render(
+      <LiveProvider role={role}>
+        <Orders />
+      </LiveProvider>,
+    );
+    const read = vi.fn(async () => "after");
+    const key = `badge-${role}`;
+    const before = sharedRead(key, async () => "before");
+    await act(async () => {
+      handlers.onStatus?.(true);
+      expect(await sharedRead(key, read)).toBe(role === "supplier" ? "before" : "after");
+    });
+    expect(await before).toBe("before");
+    expect(read).toHaveBeenCalledTimes(role === "supplier" ? 0 : 1);
+  },
+);
 it("does not restore the old inbox when an old account read resolves late", async () => {
   let resolve!: (value: unknown) => void;
   list
