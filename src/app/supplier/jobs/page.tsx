@@ -140,7 +140,14 @@ function SupplierJobsBoard() {
         onFilterChange={setFilter}
         onOpen={(id) => openTicket(id, { onChange: () => void load() })}
         toolbar={
-          <Button variant="secondary" disabled={loading} onClick={() => void load()}>
+          // Live updates keep a phone's list current; on a phone the button
+          // would take a row of its own above the first job.
+          <Button
+            variant="secondary"
+            className="hidden md:inline-flex"
+            disabled={loading}
+            onClick={() => void load()}
+          >
             Refresh
           </Button>
         }

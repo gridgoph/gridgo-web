@@ -591,10 +591,14 @@ type Props<T> = {
    * row still needs one keyboard-reachable control that does the same.
    */
   onRowClick?: (row: T) => void;
+  /** Told the column the reader sorted by, or null when no header sort is on. */
+  onSortChange?: (sortId: string | null) => void;
 };
 
 /** Whether a click inside a clickable row belongs to a control of its own. */
 function fromInnerControl(event: React.MouseEvent<HTMLElement>): boolean {
+  // A drag that selected text is a reader copying, not opening the row.
+  if (typeof window !== "undefined" && window.getSelection()?.toString()) return true;
   const target = event.target as HTMLElement | null;
   const control = target?.closest?.("a,button,input,select,textarea,label,[role='menuitem']");
   return Boolean(control && event.currentTarget.contains(control));
@@ -633,6 +637,7 @@ export function DataTable<T>({
   initialFilter = "",
   keepPageOnRefresh = false,
   onRowClick,
+  onSortChange,
 }: Props<T>) {
   const [sorting, setSorting] = React.useState<SortingState>(
     defaultSortId
@@ -650,6 +655,15 @@ export function DataTable<T>({
   }
 
   const columnDefs = React.useMemo(() => toColumnDefs(columns), [columns]);
+
+  // Tell the page when the reader's own header sort changes (not on mount).
+  const sortId = sorting[0]?.id ?? null;
+  const reportedSort = React.useRef(sortId);
+  React.useEffect(() => {
+    if (reportedSort.current === sortId) return;
+    reportedSort.current = sortId;
+    onSortChange?.(sortId);
+  }, [sortId, onSortChange]);
 
   const table = useReactTable<T>({
     data,

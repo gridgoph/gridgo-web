@@ -162,6 +162,8 @@ describe("the Board page", () => {
       within(table).getByRole("columnheader", { name: /You earn/ }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("shop-board")).toBeNull();
+    // The Board's own search narrows the table; it has no second search box.
+    expect(screen.queryByPlaceholderText("Search jobs, sizes, materials…")).toBeNull();
   });
 
   it("shows the Owner what each job pays", async () => {

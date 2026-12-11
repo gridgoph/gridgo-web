@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Timer } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 
@@ -76,42 +76,47 @@ function readyByOf(job: Order, now: Date): string {
  * minutes for a Regular job, the answer-by time when the hour pauses across
  * closed hours. Read only from the API's `acceptBy` and `deadlineAt`.
  */
-function RowAnswerClock({ order }: { order: Order }) {
+function RowAnswerClock({ order, fallback }: { order: Order; fallback: string }) {
   const now = useAcceptClock(order);
   const view = answerClockView(order, now);
-  if (!view) return null;
-  let text: string;
+  if (!view) return <>{fallback}</>;
+  let before: string;
+  let figure: string;
+  let after = "";
   let alert = false;
   if (view.kind === "paused") {
-    text = `Answer by ${view.answerBy} · paused while closed`;
+    before = "Answer by ";
+    figure = view.answerBy;
+    after = " · paused while closed";
   } else if (view.expired) {
-    text = "Time's up";
+    before = "Time's up";
+    figure = "";
     alert = true;
   } else if (view.kind === "express") {
-    text = view.urgent ? `Hurry · accept in ${view.display}` : `Accept in ${view.display}`;
+    before = view.urgent ? "Hurry · accept in " : "Accept in ";
+    figure = view.display;
     alert = view.urgent;
   } else {
-    text = `Answer in ${view.display} min`;
+    before = "Answer in ";
+    figure = view.display;
+    after = " min";
   }
   return (
-    <span
-      className={cn(
-        "mt-0.5 flex items-center gap-1 text-xs",
-        alert ? "text-error" : "text-text-secondary",
-      )}
-      data-testid="row-clock"
-    >
-      <Timer className="size-3.5 shrink-0" aria-hidden />
-      <span className="gg-shop-num whitespace-nowrap">{text}</span>
+    <span className={cn(alert && "text-error")} data-testid="row-clock">
+      {before}
+      {figure ? <span className="gg-shop-num whitespace-nowrap">{figure}</span> : null}
+      {after}
     </span>
   );
 }
 
-const TAG = "inline-flex items-center rounded-pill border px-2.5 py-0.5 text-xs whitespace-nowrap";
+/** The prototype's `.tag`: 11px bold, a pill with no outline, a tint per meaning. */
+const TAG =
+  "inline-flex items-center rounded-pill px-[9px] py-[3px] text-[11px] leading-4 whitespace-nowrap";
 
 /**
- * The row's Board lane. The shop's move is an ink tag with the words read
- * aloud; Done reads as finished; a job off the Board shows its status chip
+ * The row's Board lane. The shop's move is a yellow-tint tag with the words
+ * read aloud; Done reads as finished; a job off the Board shows its status chip
  * (passed on, cancelled, refunded), and a stop such as Paused or Pickup
  * blocked shows beside its lane.
  */
@@ -132,11 +137,13 @@ function LaneCell({ job, now }: { job: Order; now: Date }) {
       <span
         className={cn(
           TAG,
+          // Your move: the rail's yellow tint (never a yellow fill); Done: the
+          // QR label's green tint; anything else: quiet grey.
           yourMove
-            ? "bg-primary text-primary-foreground border-transparent"
+            ? "bg-action-yellow/30 text-text-primary dark:bg-action-yellow/18"
             : lane.home === "done"
-              ? "border-success/30 bg-success/10 text-success"
-              : "border-outline bg-surface-variant text-text-secondary",
+              ? "bg-[var(--shop-label-qr-bg)] text-[var(--shop-label-qr-fg)]"
+              : "bg-surface-variant text-text-secondary",
         )}
         style={{ fontFamily: "var(--font-bold)" }}
         data-testid="row-lane"
@@ -200,9 +207,12 @@ function JobCard({
           style={yourMove ? { fontFamily: "var(--font-bold)" } : undefined}
         >
           {yourMove ? "Next: " : ""}
-          {jobNextStep(job, now)}
+          {job.state === "supplier_assigned" && yourMove ? (
+            <RowAnswerClock order={job} fallback={jobNextStep(job, now)} />
+          ) : (
+            jobNextStep(job, now)
+          )}
         </span>
-        {job.state === "supplier_assigned" ? <RowAnswerClock order={job} /> : null}
       </span>
     </div>
   );
@@ -228,6 +238,7 @@ export function JobsTable({
   onOpen,
   filter: controlledFilter,
   onFilterChange,
+  searchable = true,
 }: {
   rows: Order[];
   now: Date;
@@ -239,8 +250,16 @@ export function JobsTable({
   /** The chosen chip, when the page keeps it (in the address). */
   filter?: JobFilterId;
   onFilterChange?: (filter: JobFilterId) => void;
+  /**
+   * The table's own search box. The Board's Table view leaves it out: the
+   * Board's "Find a job" already narrows the rows it passes in.
+   */
+  searchable?: boolean;
 }) {
+  const router = useRouter();
   const { staff: shopStaff } = useShopAccess();
+  // The caption names the order only while no header sort replaces it.
+  const [headerSort, setHeaderSort] = useState<string | null>(null);
   const [ownFilter, setOwnFilter] = useState<JobFilterId>("all");
   const filter = controlledFilter ?? ownFilter;
   const chooseFilter = (next: JobFilterId) => {
@@ -370,12 +389,16 @@ export function JobsTable({
           const yourMove = needsSupplierAction(job, now);
           return (
             <span className="flex flex-col items-start">
+              {/* A New offer's step is its clock, as the prototype words it. */}
               <span
                 className={cn("text-body", yourMove ? "text-text-primary" : "text-text-secondary")}
               >
-                {jobNextStep(job, now)}
+                {job.state === "supplier_assigned" && yourMove ? (
+                  <RowAnswerClock order={job} fallback={jobNextStep(job, now)} />
+                ) : (
+                  jobNextStep(job, now)
+                )}
               </span>
-              {job.state === "supplier_assigned" ? <RowAnswerClock order={job} /> : null}
             </span>
           );
         },
@@ -419,7 +442,9 @@ export function JobsTable({
             );
           })}
         </div>
-        <p className="text-caption text-text-muted m-0 md:ml-auto">Newest update first</p>
+        {headerSort ? null : (
+          <p className="text-caption text-text-muted m-0 md:ml-auto">Newest update first</p>
+        )}
       </div>
 
       <DataTable
@@ -428,7 +453,7 @@ export function JobsTable({
         loading={loading}
         getRowId={(job) => job.id}
         caption="Assigned jobs"
-        filterPlaceholder="Search jobs, sizes, materials…"
+        filterPlaceholder={searchable ? "Search jobs, sizes, materials…" : undefined}
         itemLabel="jobs"
         pageSize={15}
         initialFilter={initialFilter}
@@ -450,8 +475,9 @@ export function JobsTable({
         )}
         onRowClick={(job) => {
           if (onOpen) onOpen(job.id);
-          else window.location.assign(jobHref(job.id));
+          else router.push(jobHref(job.id));
         }}
+        onSortChange={setHeaderSort}
       />
     </div>
   );

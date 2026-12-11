@@ -172,6 +172,40 @@ describe("All jobs", () => {
     });
   });
 
+  it("tints the shop's move yellow, and words a New offer's step as its clock", async () => {
+    renderPage();
+    const table = await screen.findByRole("table");
+    const row = within(table)
+      .getAllByRole("link", { name: /thesis copies/ })
+      .find((link) => link.closest("tr"))!
+      .closest("tr")!;
+    const lane = within(row).getByTestId("row-lane");
+    expect(lane).toHaveAttribute("data-your-move", "true");
+    expect(lane.className).toContain("bg-action-yellow/30");
+    expect(lane.className).not.toContain("bg-primary");
+    expect(within(row).getByTestId("row-clock")).toHaveTextContent(/^Answer in \d+ min$/);
+  });
+
+  it("drops the order caption once a header sort replaces it", async () => {
+    renderPage();
+    const table = await screen.findByRole("table");
+    expect(screen.getByText("Newest update first")).toBeInTheDocument();
+    await userEvent.click(within(table).getByRole("button", { name: /Ready by/ }));
+    expect(screen.queryByText("Newest update first")).toBeNull();
+  });
+
+  it("does not open a row when the reader is selecting text in it", async () => {
+    renderPage();
+    const table = await screen.findByRole("table");
+    const lane = within(table).getAllByTestId("row-lane")[0]!;
+    const selection = vi.spyOn(window, "getSelection").mockReturnValue({
+      toString: () => "E1A2",
+    } as unknown as Selection);
+    await userEvent.click(lane);
+    expect(m.openTicket).not.toHaveBeenCalled();
+    selection.mockRestore();
+  });
+
   it("offers All again when a chip holds nothing", async () => {
     m.search = "show=big";
     m.listJobs.mockResolvedValue(boardFixtures(new Date()).filter((job) => !job.bigOrder));
