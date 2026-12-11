@@ -165,7 +165,7 @@ function MiniLane({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-h-0 flex-col rounded-field bg-[var(--shop-lane-bg)] p-2"
+      className="bg-surface-variant flex min-h-0 flex-col rounded-field p-2 [--shop-ticket-bg:var(--color-surface-high)]"
       data-testid={`today-lane-${column.id}`}
     >
       <div className="flex items-start gap-1.5 px-0.5 pb-1.5">
@@ -184,7 +184,7 @@ function MiniLane({
         </span>
       </div>
       <ul
-        className="m-0 flex max-h-[22rem] min-h-0 flex-1 list-none flex-col gap-2 overflow-y-auto p-0.5 lg:max-h-none"
+        className="relative m-0 flex max-h-[22rem] min-h-0 flex-1 list-none flex-col gap-2 overflow-y-auto p-0.5 lg:max-h-none"
         aria-label={`${column.name} tickets`}
       >
         {loading ? (

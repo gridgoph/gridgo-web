@@ -22,7 +22,11 @@ import { cn } from "@/lib/utils";
  * The one ink button on the yellow card. The card is the page's yellow; its
  * buttons are ink on yellow in both themes, as the prototype draws them.
  */
-const INK = "border-transparent bg-action-yellow-on text-action-yellow hover:opacity-90";
+const INK = "rounded-pill border-transparent bg-action-yellow-on text-action-yellow hover:opacity-90";
+
+/** A quiet text step on the yellow card, still a 44px target. */
+const LINK =
+  "text-action-yellow-on text-body inline-flex min-h-11 cursor-pointer items-center underline underline-offset-2 disabled:opacity-50";
 
 /** "25 pages, ready Today, 2:00 PM. You get ₱75.00." Money for the Owner only. */
 export function firstSubline(ticket: BoardTicket, showMoney: boolean, now: Date = new Date()): string {
@@ -87,6 +91,23 @@ function ExpressFirst({
       showMoney={showMoney}
       now={now}
       clock={stage === "offer" ? <AnswerClock order={order} now={now} surface="yellow" /> : null}
+      links={
+        <span className="inline-flex flex-wrap items-center gap-x-4">
+          <button type="button" className={LINK} onClick={() => onOpen(order.id)}>
+            See the job
+          </button>
+          {stage === "offer" ? (
+            <button
+              type="button"
+              className={LINK}
+              disabled={busy !== null}
+              onClick={actions.openDecline}
+            >
+              Can&rsquo;t do it
+            </button>
+          ) : null}
+        </span>
+      }
       extra={
         <>
           {stage === "offer" && actions.notes.length ? (
@@ -131,7 +152,7 @@ function ExpressFirst({
           {stage === "offer" ? (
             <Button
               variant="default"
-              className={cn(INK, "h-14 min-w-36 px-6")}
+              className={cn(INK, "h-14 min-w-32 px-5")}
               disabled={busy !== null || expired}
               aria-keyshortcuts={shortcuts ? "A" : undefined}
               onClick={() => void actions.accept()}
@@ -151,7 +172,7 @@ function ExpressFirst({
               </Button>
               <Button
                 variant="default"
-                className={cn(INK, "h-14 min-w-36 px-6")}
+                className={cn(INK, "h-14 min-w-32 px-5")}
                 disabled={busy !== null}
                 aria-keyshortcuts={shortcuts ? "R" : undefined}
                 onClick={() => void actions.ready()}
@@ -161,29 +182,10 @@ function ExpressFirst({
             </>
           ) : null}
           {stage === "counter" ? (
-            <Button variant="default" className={cn(INK, "h-14 min-w-36 px-6")} onClick={actions.openCode}>
+            <Button variant="default" className={cn(INK, "h-14 min-w-32 px-5")} onClick={actions.openCode}>
               <ActionLabel verb="Type code" local="Ihatag" />
             </Button>
           ) : null}
-          <span className="flex flex-col items-start gap-0.5">
-            <Button
-              variant="link"
-              className="text-action-yellow-on min-h-11 px-0 underline"
-              onClick={() => onOpen(order.id)}
-            >
-              See the job
-            </Button>
-            {stage === "offer" ? (
-              <button
-                type="button"
-                className="text-action-yellow-on text-caption min-h-11 cursor-pointer underline"
-                disabled={busy !== null}
-                onClick={actions.openDecline}
-              >
-                Can&rsquo;t do it
-              </button>
-            ) : null}
-          </span>
           {actions.dialogs}
         </>
       }
@@ -196,6 +198,7 @@ function FirstCard({
   showMoney,
   now,
   clock,
+  links,
   extra,
   actions,
 }: {
@@ -203,6 +206,8 @@ function FirstCard({
   showMoney: boolean;
   now: Date;
   clock: ReactNode;
+  /** Secondary steps, beside the labels. */
+  links?: ReactNode;
   extra?: ReactNode;
   actions: ReactNode;
 }) {
@@ -214,7 +219,7 @@ function FirstCard({
       data-testid="do-this-first"
       data-order-id={ticket.order.id}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Chip />
         <h2
           id="do-first-heading"
@@ -224,11 +229,16 @@ function FirstCard({
           {firstHeadline(ticket, now)}
         </h2>
         {sub ? <p className="text-body m-0">{sub}</p> : null}
-        <OrderLabels order={ticket.order} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <OrderLabels order={ticket.order} />
+          {links}
+        </div>
         {extra}
       </div>
-      {clock}
-      <div className="flex flex-wrap items-center gap-3">{actions}</div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        {clock}
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-3 lg:flex-none">{actions}</div>
+      </div>
     </section>
   );
 }

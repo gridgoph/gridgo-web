@@ -225,7 +225,7 @@ export default function SupplierTodayPage() {
 
         <aside
           aria-label="Money, team and sound"
-          className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto"
+          className="relative flex min-h-0 flex-col gap-3 lg:overflow-y-auto"
         >
           {desktop ? verifyCard : null}
           {staff ? null : (
