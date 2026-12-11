@@ -237,8 +237,9 @@ export default function SupplierTodayPage() {
               earnedToday={earned}
             />
           )}
-          <TodayTeamCard className="lg:flex-1" />
-          <SoundSwitch />
+          <TodayTeamCard />
+          {/* The team card sizes to what it says; the switch sits at the bottom. */}
+          <SoundSwitch className="lg:mt-auto" />
         </aside>
       </div>
 

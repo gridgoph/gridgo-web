@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { todayMoney } from "@/app/supplier/_lib/today-money";
@@ -10,21 +10,41 @@ import type { ShopMoneyRead, ShopMoneySchedule } from "@/lib/supplier-money";
 import { formatPhp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/**
+ * The times and amounts the shop scans for, in the action yellow on ink, as
+ * the prototype marks them (the same pair as the Express label). Only words
+ * GRIDGO sent are marked; the text reads the same without the colour.
+ */
+const KEY_FACT = /(₱[\d,]+\.\d{2}|(?:today|tomorrow), \d{1,2}:\d{2}\s?[AP]M)/;
+
+export function markKeyFacts(text: string): ReactNode[] {
+  return text.split(KEY_FACT).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="text-action-yellow" style={{ fontFamily: "var(--font-bold)" }}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 function Row({ children, testId }: { children: string; testId: string }) {
   return (
     <p
       className="m-0 rounded-field bg-white/10 px-3 py-2 text-[13.5px] leading-5"
       data-testid={testId}
     >
-      {children}
+      {markKeyFacts(children)}
     </p>
   );
 }
 
 /**
  * Today's money card, the Owner's only (Staff and Managers never get it, and
- * the API refuses them `/me/shop-money` too). Dark in both themes, as the
- * prototype draws it. Every line is GRIDGO's; a line GRIDGO did not send is
+ * the API refuses them `/me/shop-money` too). Ink in both themes, as the
+ * prototype draws it: #1a1a1a stands off the light canvas and is raised
+ * over the black dark canvas. Every line is GRIDGO's; a line GRIDGO did not send is
  * left off. Without `/me/shop-money` (an older API) it falls back to what
  * the jobs list says the shop earned today.
  */
@@ -56,7 +76,7 @@ export function TodayMoneyCard({
     <Link
       href="/supplier/payouts"
       className={cn(
-        "flex shrink-0 flex-col gap-2 rounded-card border border-white/10 bg-[var(--color-black)] p-4 text-[var(--color-white)] no-underline hover:opacity-95",
+        "flex shrink-0 flex-col gap-2 rounded-card border border-white/10 bg-action-yellow-on p-4 text-[var(--color-white)] no-underline hover:opacity-95",
         className,
       )}
       data-testid="today-money"

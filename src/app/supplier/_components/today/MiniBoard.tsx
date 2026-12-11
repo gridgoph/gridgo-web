@@ -115,16 +115,27 @@ function MiniTicket({
       onClick={open}
       aria-label={`${name}${yourMove ? ", your move" : ""}`}
       className={cn(
-        "gg-shop-ticket text-text-primary flex min-h-11 flex-col gap-1 px-2.5 py-2 text-left no-underline",
+        "gg-shop-ticket text-text-primary relative flex min-h-11 flex-col gap-1 px-2 py-2 text-left no-underline",
         "hover:bg-overlay-hover",
-        yourMove && "border-l-[3px] border-l-[var(--shop-ticket-move)] pl-2",
+        yourMove && "border-l-[3px] border-l-[var(--shop-ticket-move)] pt-3 pl-1.5",
       )}
       data-testid="mini-ticket"
       data-order-id={order.id}
       data-your-move={yourMove ? "true" : undefined}
     >
+      {yourMove ? (
+        // The Board's "Your move" flag (BoardTicketCard), smaller.
+        <span
+          className="text-canvas absolute -top-2 left-2 -rotate-[1.5deg] bg-[var(--shop-ticket-move)] px-1.5 text-[10.5px] leading-4"
+          style={{ fontFamily: "var(--font-bold)" }}
+          aria-hidden
+          data-testid="mini-your-move"
+        >
+          Your move
+        </span>
+      ) : null}
       <span className="flex flex-wrap items-center gap-1">
-        <OrderLabels order={order} form="short" />
+        <OrderLabels order={order} form="short" className="gap-1" />
         <TestOrderChip order={order} />
       </span>
       <span className="line-clamp-2 text-[13px] leading-snug" style={{ fontFamily: "var(--font-bold)" }}>
@@ -138,11 +149,6 @@ function MiniTicket({
         ) : null}
         <MiniKeyInfo ticket={ticket} now={now} />
       </span>
-      {yourMove ? (
-        <span className="text-[11px] leading-4" style={{ fontFamily: "var(--font-bold)" }} aria-hidden>
-          Your move
-        </span>
-      ) : null}
     </Link>
   );
 }
@@ -165,7 +171,7 @@ function MiniLane({
   return (
     <section
       aria-labelledby={headingId}
-      className="bg-surface-variant flex min-h-0 flex-col rounded-field p-2 [--shop-ticket-bg:var(--color-surface-high)]"
+      className="bg-surface-variant flex min-h-0 snap-start flex-col rounded-field p-2 [--shop-ticket-bg:var(--color-surface-high)]"
       data-testid={`today-lane-${column.id}`}
     >
       <div className="flex items-start gap-1.5 px-0.5 pb-1.5">
@@ -184,7 +190,7 @@ function MiniLane({
         </span>
       </div>
       <ul
-        className="relative m-0 flex max-h-[22rem] min-h-0 flex-1 list-none flex-col gap-2 overflow-y-auto p-0.5 lg:max-h-none"
+        className="relative m-0 flex max-h-[22rem] min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto px-0.5 pt-2.5 pb-0.5 lg:max-h-none"
         aria-label={`${column.name} tickets`}
       >
         {loading ? (
@@ -235,23 +241,35 @@ export function MiniBoard({
   return (
     <section
       aria-labelledby="today-board-heading"
-      className={cn("gg-card flex min-h-0 flex-col gap-2 p-3", className)}
+      className={cn("gg-card @container flex min-h-0 flex-col gap-2 p-3", className)}
       data-testid="today-board"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 id="today-board-heading" className="text-h3 text-text-primary m-0">
           Your board
         </h2>
-        <OrderLabelsLegend form="short" className="hidden lg:ml-auto lg:flex" />
+        <OrderLabelsLegend form="short" className="hidden @[40rem]:ml-auto @[40rem]:flex" />
         <Link
           href="/supplier/board"
-          className="text-body text-text-primary ml-auto flex min-h-11 items-center underline underline-offset-2 lg:ml-0"
+          className="text-body text-text-primary ml-auto flex min-h-11 items-center underline underline-offset-2 @[40rem]:ml-0"
           style={{ fontFamily: "var(--font-medium)" }}
         >
           Full board
         </Link>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+      {/*
+        Below 1024 px the lanes wrap and the page scrolls. From 1024 px they
+        stay in one row that fills the height; where the column is too narrow
+        for five (1024–1279 px with the rail open) each lane keeps its width
+        and the row scrolls sideways, as the Board does.
+      */}
+      <div
+        className={cn(
+          "grid min-h-0 flex-1 grid-cols-2 gap-2 md:grid-cols-3",
+          "lg:snap-x lg:snap-mandatory lg:auto-cols-[minmax(7.5rem,1fr)] lg:grid-flow-col lg:grid-cols-none lg:overflow-x-auto",
+        )}
+        data-testid="today-lanes"
+      >
         {columns.map((column) => (
           <MiniLane key={column.id} column={column} now={now} loading={loading} onOpen={onOpen} />
         ))}

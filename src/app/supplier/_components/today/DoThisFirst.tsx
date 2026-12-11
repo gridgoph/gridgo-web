@@ -92,7 +92,7 @@ function ExpressFirst({
       now={now}
       clock={stage === "offer" ? <AnswerClock order={order} now={now} surface="yellow" /> : null}
       links={
-        <span className="inline-flex flex-wrap items-center gap-x-4">
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-4">
           <button type="button" className={LINK} onClick={() => onOpen(order.id)}>
             See the job
           </button>
@@ -206,7 +206,7 @@ function FirstCard({
   showMoney: boolean;
   now: Date;
   clock: ReactNode;
-  /** Secondary steps, beside the labels. */
+  /** Secondary steps, under the main button. */
   links?: ReactNode;
   extra?: ReactNode;
   actions: ReactNode;
@@ -215,29 +215,29 @@ function FirstCard({
   return (
     <section
       aria-labelledby="do-first-heading"
-      className="bg-action-yellow text-action-yellow-on flex flex-col gap-3 rounded-card p-4 lg:flex-row lg:items-center lg:gap-5 lg:px-5"
+      className="bg-action-yellow text-action-yellow-on flex flex-col gap-3 rounded-card p-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:px-5 lg:py-3.5"
       data-testid="do-this-first"
       data-order-id={ticket.order.id}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 lg:basis-60">
         <Chip />
         <h2
           id="do-first-heading"
-          className="m-0 text-[22px] leading-7 tracking-[-0.01em]"
+          className="m-0 text-[22px] leading-7 tracking-[-0.01em] lg:text-[20px] lg:leading-6"
           style={{ fontFamily: "var(--font-bold)" }}
         >
           {firstHeadline(ticket, now)}
         </h2>
         {sub ? <p className="text-body m-0">{sub}</p> : null}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <OrderLabels order={ticket.order} />
-          {links}
-        </div>
+        <OrderLabels order={ticket.order} />
         {extra}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         {clock}
-        <div className="flex flex-1 flex-wrap items-center justify-end gap-3 lg:flex-none">{actions}</div>
+        <div className="flex flex-1 flex-col items-end lg:flex-none">
+          <div className="flex flex-wrap items-center justify-end gap-3">{actions}</div>
+          {links}
+        </div>
       </div>
     </section>
   );

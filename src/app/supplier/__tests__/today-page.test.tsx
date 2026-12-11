@@ -10,6 +10,7 @@ import type { Order, ShopSummary } from "@/lib/api/types";
 import type { ShopTeam } from "@/lib/api/shop-team";
 import type { ShopMoneyRead } from "@/lib/supplier-money";
 import { boardFixtures } from "@/test/board-fixtures";
+import { ApiError } from "@/lib/api/client";
 
 vi.stubGlobal("React", React);
 
@@ -205,6 +206,33 @@ describe("Today, one screen: Staff and Managers never see money", () => {
       expect(api.getSupplierReadiness).not.toHaveBeenCalled();
     });
   }
+});
+
+describe("Today when a read fails", () => {
+  it("still shows the jobs when the shop's readiness answers 500, with no setup step and no error", async () => {
+    api.getSupplierReadiness.mockRejectedValue(new ApiError(500, { error: "internal_error" }));
+    renderAs("owner");
+    expect(await screen.findByTestId("do-this-first")).toBeInTheDocument();
+    expect(screen.getAllByTestId("mini-ticket")).toHaveLength(11);
+    expect(await screen.findByTestId("today-money")).toBeInTheDocument();
+    expect(api.getSupplierReadiness).toHaveBeenCalled();
+    expect(screen.queryByTestId("today-setup")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("Today fits one screen from 1024 px", () => {
+  it("holds the page to the window under the shop header, and the lanes in one row", async () => {
+    renderAs("owner");
+    await screen.findByTestId("do-this-first");
+    // 5.5rem is the supplier header (4rem) plus the main column's padding:
+    // change AppShell and this together, or Today scrolls at 1280×768.
+    expect(screen.getByTestId("today").className).toMatch(/lg:h-\[calc\(100dvh-5\.5rem\)\]/);
+    expect(screen.getByTestId("today").className).toContain("lg:overflow-hidden");
+    // Five lanes in one row that scrolls sideways when the column is too narrow.
+    expect(screen.getByTestId("today-lanes").className).toContain("lg:grid-flow-col");
+    expect(screen.getByTestId("today-lanes").className).toContain("lg:overflow-x-auto");
+  });
 });
 
 describe("Today with an older API", () => {
