@@ -5,6 +5,8 @@ import {
   businessDaysLabel,
   cashOutAt,
   cashOutLine,
+  cashOutRuleLine,
+  CASH_OUT_STATUS_WORDS,
   counterCashLine,
   feeTileLine,
   moneyLists,
@@ -225,7 +227,10 @@ function order(extra: Partial<Order> & Pick<Order, "id" | "state">): Order {
   } as unknown as Order;
 }
 
-const expressStage = (status: "pending" | "released" = "pending") =>
+const expressStage = (
+  status: "pending" | "released" = "pending",
+  releasedAt = "2026-11-22T08:00:00.000Z",
+) =>
   [
     {
       code: "delivered",
@@ -235,6 +240,7 @@ const expressStage = (status: "pending" | "released" = "pending") =>
       amountMinor: 7500,
       status,
       pofFileIds: [],
+      releasedAt: status === "released" ? releasedAt : null,
     },
   ] as unknown as Order["payoutMilestones"];
 
@@ -290,11 +296,12 @@ describe("moneyLists", () => {
       now,
     );
     expect(lists.qr.map((row) => [row.order.id, row.status])).toEqual([
-      ["ord_done", "next_cash_out"],
+      ["ord_done", "finished"],
       ["ord_printing", "when_done"],
       ["ord_sent", "sent"],
     ]);
-    expect(lists.nextCashOutMinor).toBe(7500);
+    // No transfer figure is added up on the page.
+    expect(lists).not.toHaveProperty("nextCashOutMinor");
     expect(lists.qr.find((row) => row.order.id === "ord_printing")?.amountMinor).toBe(
       60000,
     );
@@ -330,7 +337,7 @@ describe("moneyLists", () => {
     expect(lists.qr).toHaveLength(1);
     expect(lists.qr[0]).toMatchObject({
       payment: "voucher",
-      status: "next_cash_out",
+      status: "finished",
       amountMinor: 3000,
     });
   });
@@ -357,7 +364,6 @@ describe("moneyLists", () => {
       now,
     );
     expect(lists.qr[0]?.status).toBe("held");
-    expect(lists.nextCashOutMinor).toBe(0);
   });
 });
 
@@ -389,5 +395,72 @@ describe("stageCells", () => {
       } as Partial<Order> & Pick<Order, "id" | "state">),
     );
     expect(cells.map((c) => c.sharePercent)).toEqual([50, 15, 25, 10]);
+  });
+});
+
+describe("settled rows and the words for a finished job", () => {
+  const now = manila("2026-11-23T10:00:00");
+
+  it("drops a QR job sent more than a week ago and a cash job collected more than a week ago", () => {
+    const lists = moneyLists(
+      [
+        order({
+          id: "ord_sent_old",
+          state: "completed",
+          orderType: "express",
+          clientPayment: { methods: ["in_app_qr"] },
+          payoutMilestones: expressStage("released", "2026-11-10T08:00:00.000Z"),
+        } as Partial<Order> & Pick<Order, "id" | "state">),
+        order({
+          id: "ord_sent_new",
+          state: "completed",
+          orderType: "express",
+          clientPayment: { methods: ["in_app_qr"] },
+          payoutMilestones: expressStage("released", "2026-11-20T08:00:00.000Z"),
+        } as Partial<Order> & Pick<Order, "id" | "state">),
+        order({
+          id: "ord_cash_old",
+          state: "completed",
+          orderType: "express",
+          clientPayment: { methods: ["counter_cash"] },
+          updatedAt: "2026-11-01T02:00:00.000Z",
+        } as Partial<Order> & Pick<Order, "id" | "state">),
+      ],
+      [],
+      now,
+    );
+    expect(lists.qr.map((row) => row.order.id)).toEqual(["ord_sent_new"]);
+    expect(lists.cash).toEqual([]);
+    // Still daily-paid: the staged list must not pick them up.
+    expect(lists.dailyIds.has("ord_sent_old")).toBe(true);
+    expect(lists.dailyIds.has("ord_cash_old")).toBe(true);
+  });
+
+  it("never promises a finished job a place in the next transfer", () => {
+    expect(CASH_OUT_STATUS_WORDS.finished).toBe("Finished, not sent yet");
+    expect(Object.values(CASH_OUT_STATUS_WORDS).join(" ")).not.toMatch(/next cash-out/i);
+  });
+});
+
+describe("cashOutRuleLine: the API's net, in the API's terms", () => {
+  it("says the cash-out sends what of the net is ready, from the minimum", () => {
+    expect(cashOutRuleLine({ netMinor: 12100 }, schedule())).toBe(
+      "The cash-out sends what of this is ready to release, if it is ₱100.00 or more, to your payout QR. GRIDGO pays the transfer fee.",
+    );
+    expect(cashOutRuleLine({ netMinor: 6000 }, schedule())).toBe(
+      "Under the ₱100.00 minimum, so it waits and is added to the next one.",
+    );
+  });
+
+  it("says when a negative net is due, daily or weekly", () => {
+    expect(cashOutRuleLine({ netMinor: -3800 }, schedule())).toBe(
+      "Still owed at 4:00 PM, it is due by 6:00 PM with Pay GRIDGO.",
+    );
+    expect(
+      cashOutRuleLine({ netMinor: -3800 }, schedule({ weeklyNettingEnabled: true })),
+    ).toBe(
+      "Still owed after the Monday cash-out, it is due by Monday 11:59 PM with Pay GRIDGO.",
+    );
+    expect(cashOutRuleLine({ netMinor: 0 }, schedule())).toBeNull();
   });
 });

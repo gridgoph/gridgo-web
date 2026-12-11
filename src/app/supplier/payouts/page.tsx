@@ -20,7 +20,7 @@ import {
 import { EvidenceStrip } from "@/components/orders/EvidencePreview";
 import { MilestoneList } from "@/components/orders/MilestoneList";
 import { OrderTypeLabel, PaymentLabel } from "@/components/shop/OrderLabels";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -323,11 +323,6 @@ export default function SupplierPayoutsPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      {money.read ? (
-        <p className="text-caption text-text-muted m-0" data-testid="money-lead">
-          How you get paid depends on the order
-        </p>
-      ) : null}
       {verifyBanner ? (
         <VerifyNoticeCard notice={verifyBanner} testId="money-verify" />
       ) : null}
@@ -513,9 +508,26 @@ function StagedJob({
 
       <Collapsible>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => onOpenJob(row.order.id)}>
+          <Link
+            href={`/supplier/jobs/${encodeURIComponent(row.order.id)}`}
+            className={buttonVariants({ variant: "secondary" })}
+            onClick={(event) => {
+              // Ctrl/⌘, Shift or a middle click keep the link's own new tab.
+              if (
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              ) {
+                return;
+              }
+              event.preventDefault();
+              onOpenJob(row.order.id);
+            }}
+          >
             Open job
-          </Button>
+          </Link>
           <CollapsibleTrigger render={<Button variant="ghost" />}>
             Details
           </CollapsibleTrigger>

@@ -39,6 +39,7 @@ import {
 import {
   clockLabel,
   whenLabel,
+  type ShopMoneyBalances,
   type ShopMoneyJob,
   type ShopMoneySchedule,
 } from "@/lib/supplier-money";
@@ -208,13 +209,45 @@ export function counterCashLine(schedule: ShopMoneySchedule | null): string {
   return `${lead} GRIDGO takes the fee out of the ${clockLabel(schedule.payoutTime)} cash-out; anything left is due by ${clockLabel(schedule.payDeadline)} that day, or new orders pause.`;
 }
 
+/**
+ * The rule under the ink tile's figure, in the API's own terms: the figure is
+ * the net balance (`balances.netMinor`), and the cash-out sends only what is
+ * ready to release from it, once that reaches the minimum. No date: the tile
+ * already says when. Null when there is nothing to say (an even balance).
+ */
+export function cashOutRuleLine(
+  balances: Pick<ShopMoneyBalances, "netMinor">,
+  schedule: ShopMoneySchedule | null,
+): string | null {
+  const minimum = schedule ? formatPhp(schedule.minimumMinor) : null;
+  if (balances.netMinor > 0) {
+    if (schedule && balances.netMinor < schedule.minimumMinor) {
+      return `Under the ${minimum} minimum, so it waits and is added to the next one.`;
+    }
+    return minimum
+      ? `The cash-out sends what of this is ready to release, if it is ${minimum} or more, to your payout QR. GRIDGO pays the transfer fee.`
+      : "The cash-out sends what of this is ready to release to your payout QR. GRIDGO pays the transfer fee.";
+  }
+  if (balances.netMinor < 0 && schedule) {
+    return schedule.weekly
+      ? `Still owed after the Monday cash-out, it is due by ${weeklyDue(schedule.weekly)} with Pay GRIDGO.`
+      : `Still owed at ${clockLabel(schedule.payoutTime)}, it is due by ${clockLabel(schedule.payDeadline)} with Pay GRIDGO.`;
+  }
+  return null;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Which list a job sits in                                                    */
 
-export type CashOutStatus = "next_cash_out" | "held" | "when_done" | "sent";
+export type CashOutStatus = "finished" | "held" | "when_done" | "sent";
 
+/**
+ * A job's own state, never a promise about a transfer: what the cash-out
+ * sends is GRIDGO's (after cash fees, the minimum and holds), so a finished
+ * job reads "Finished, not sent yet", not "In next cash-out".
+ */
 export const CASH_OUT_STATUS_WORDS: Record<CashOutStatus, string> = {
-  next_cash_out: "In next cash-out",
+  finished: "Finished, not sent yet",
   held: "On hold",
   when_done: "When done",
   sent: "Sent",
@@ -226,8 +259,6 @@ export type QrCashOutRow = {
   payment: Extract<ShopPaymentLabel, "qr" | "voucher">;
   /** What the job pays the shop; null when GRIDGO did not say. */
   amountMinor: number | null;
-  /** Not yet sent: what the next cash-out can carry once the job is done. */
-  dueMinor: number;
   status: CashOutStatus;
 };
 
@@ -246,9 +277,18 @@ export type MoneyLists = {
   cash: CounterCashRow[];
   /** Jobs paid at the daily cash-out; the staged list leaves them out. */
   dailyIds: Set<string>;
-  /** Finished QR work not yet sent: the next cash-out's figure before the minimum. */
-  nextCashOutMinor: number;
 };
+
+/** Sent QR jobs and collected cash jobs stay listed this long, then live in Activity. */
+export const SETTLED_SHOWN_DAYS = 7;
+
+/** When GRIDGO last sent this job money, else when the job last changed. */
+function settledAt(order: Order): number {
+  const released = (order.payoutMilestones ?? [])
+    .map((m) => (m.releasedAt ? Date.parse(m.releasedAt) : NaN))
+    .filter(Number.isFinite);
+  return released.length ? Math.max(...released) : Date.parse(order.updatedAt ?? "");
+}
 
 function settlementOf(
   order: Order,
@@ -262,7 +302,7 @@ function settlementOf(
 }
 
 const STATUS_ORDER: Record<CashOutStatus, number> = {
-  next_cash_out: 0,
+  finished: 0,
   held: 1,
   when_done: 2,
   sent: 3,
@@ -281,7 +321,9 @@ const newestFirst = (a: Order, b: Order) =>
  * Split the shop's jobs into the QR cash-out list and the cash-on-counter
  * list (jobs paid at the daily cash-out), from the job list and the Owner's
  * money read. A job gone from the shop (let go, cancelled) is left out unless
- * GRIDGO already sent it something.
+ * GRIDGO already sent it something, and a job sent or collected more than
+ * `SETTLED_SHOWN_DAYS` ago leaves the list (Activity keeps its history). No
+ * figure is added up here: what a cash-out sends is GRIDGO's.
  */
 export function moneyLists(
   orders: readonly Order[],
@@ -292,6 +334,7 @@ export function moneyLists(
   const qr: QrCashOutRow[] = [];
   const cash: CounterCashRow[] = [];
   const dailyIds = new Set<string>();
+  const settledSince = now.getTime() - SETTLED_SHOWN_DAYS * DAY_MS;
 
   for (const order of orders) {
     const job = byId.get(order.id);
@@ -311,6 +354,7 @@ export function moneyLists(
       const collectMinor = counterCashMinor(order);
       const status: CounterCashStatus =
         home === "done" ? "collected" : collectMinor ? "collect" : "collect_at_handover";
+      if (status === "collected" && !(settledAt(order) >= settledSince)) continue;
       cash.push({ order, type, collectMinor: collectMinor || null, status });
       continue;
     }
@@ -326,8 +370,9 @@ export function moneyLists(
         : earnings.totalMinor > 0 && due === 0
           ? "sent"
           : home === "done"
-            ? "next_cash_out"
+            ? "finished"
             : "when_done";
+    if (status === "sent" && !(settledAt(order) >= settledSince)) continue;
     const amountMinor =
       earnings.totalMinor > 0
         ? earnings.totalMinor
@@ -337,7 +382,6 @@ export function moneyLists(
       type,
       payment,
       amountMinor,
-      dueMinor: due || (status === "sent" ? 0 : (amountMinor ?? 0)),
       status,
     });
   }
@@ -350,10 +394,7 @@ export function moneyLists(
     (a, b) =>
       CASH_ORDER[a.status] - CASH_ORDER[b.status] || newestFirst(a.order, b.order),
   );
-  const nextCashOutMinor = qr
-    .filter((row) => row.status === "next_cash_out")
-    .reduce((sum, row) => sum + row.dueMinor, 0);
-  return { qr, cash, dailyIds, nextCashOutMinor };
+  return { qr, cash, dailyIds };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -46,7 +46,7 @@ export function CashOutLists({
         testId="qr-cash-out"
         title="QR orders: daily cash-out"
         lead={qrCashOutLine(schedule)}
-        empty="No QR jobs paid at the daily cash-out in this period."
+        empty="No QR jobs paid at the daily cash-out yet."
         rows={qr.map((row) => (
           <JobRow
             key={row.order.id}
@@ -71,7 +71,7 @@ export function CashOutLists({
         empty={
           counterCashEnabled === false
             ? "Cash on counter is off for your shop. GRIDGO turns it on for verified shops."
-            : "No cash-on-counter jobs in this period."
+            : "No cash-on-counter jobs yet."
         }
         rows={cash.map((row) => (
           <JobRow
@@ -211,7 +211,7 @@ function JobRow({
 /** A tag, not a status chip: its words carry the meaning, the tint only echoes it. */
 function CashOutTag({ status }: { status: CashOutStatus }) {
   const tone =
-    status === "next_cash_out"
+    status === "finished"
       ? "gg-shop-label gg-shop-label-qr"
       : status === "held"
         ? "gg-shop-label border-warning text-warning"

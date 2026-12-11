@@ -150,8 +150,13 @@ describe("Money for the shop Owner", () => {
     expect(within(card).getByTestId("balance-net")).toHaveTextContent("GRIDGO pays you");
     expect(within(card).getByTestId("balance-net")).toHaveTextContent("₱121.00");
     expect(within(card).getByTestId("next-payout")).toHaveTextContent(
-      "Next payout today, 4:00 PM, to your payout QR: what is ready to release, if it is ₱100.00 or more. GRIDGO pays the transfer fee.",
+      "The cash-out sends what of this is ready to release, if it is ₱100.00 or more, to your payout QR. GRIDGO pays the transfer fee.",
     );
+    // The net sits in the cash-out tile, under GRIDGO's own time.
+    expect(within(card).getByTestId("next-cash-out")).toContainElement(
+      within(card).getByTestId("balance-net"),
+    );
+    expect(within(card).getByTestId("next-cash-out-when")).toHaveTextContent("today, 4:00 PM");
     // Nothing owed: no Pay GRIDGO and no yellow on the card.
     expect(screen.queryByTestId("pay-gridgo-open")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -205,7 +210,7 @@ describe("Money for the shop Owner", () => {
     );
     renderPage();
     expect(await screen.findByTestId("next-payout")).toHaveTextContent(
-      "You are under the ₱100.00 minimum, so this waits and is added to the next one.",
+      "Under the ₱100.00 minimum, so it waits and is added to the next one.",
     );
   });
 
@@ -431,7 +436,10 @@ describe("Money in the redesign's shape", () => {
     const next = await screen.findByTestId("next-cash-out");
     expect(next).toHaveTextContent("Next QR cash-out");
     expect(within(next).getByTestId("next-cash-out-when")).toHaveTextContent("today, 4:00 PM (in 6 h)");
-    await waitFor(() => expect(next).toHaveTextContent("₱75.00"));
+    // GRIDGO's net, never a sum of jobs worked out on the page.
+    expect(within(next).getByTestId("balance-net")).toHaveTextContent(
+      "₱121.00After the cash fees: GRIDGO pays you",
+    );
     expect(screen.getByTestId("balance-owing")).toHaveTextContent(
       "GRIDGO fee from cash orders, settle by 6:00 PM on cash-out days",
     );
@@ -444,7 +452,7 @@ describe("Money in the redesign's shape", () => {
     // Daily-paid jobs: QR in the cash-out list, counter cash with GRIDGO's figure.
     const qr = screen.getByTestId("qr-cash-out");
     expect(qr).toHaveTextContent("GRIDGO sends what you finished at 4:00 PM, Monday to Friday");
-    expect(within(qr).getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveTextContent("In next cash-out");
+    expect(within(qr).getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveTextContent("Finished, not sent yet");
     expect(within(qr).getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveAttribute(
       "href",
       "/supplier/jobs/ord_e1a2b3c4d5e6",
@@ -457,6 +465,11 @@ describe("Money in the redesign's shape", () => {
     const staged = await screen.findByTestId("staged-jobs");
     expect(within(staged).queryByTestId("staged-job-ord_e1a2b3c4d5e6")).toBeNull();
     const regular = within(staged).getByTestId("staged-job-ord_7c41a90b22d8");
+    // Open job stays a link to the job page, so a new tab still works.
+    expect(within(regular).getByRole("link", { name: "Open job" })).toHaveAttribute(
+      "href",
+      "/supplier/jobs/ord_7c41a90b22d8",
+    );
     const parts = within(regular).getByRole("list", { name: "Parts of your pay" });
     expect(within(parts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^40% · Start of production₱400\.00Released/),
@@ -501,6 +514,22 @@ describe("Money in the redesign's shape", () => {
     renderPage();
     expect(await screen.findByTestId("counter-cash")).toHaveTextContent(
       "Cash on counter is off for your shop.",
+    );
+  });
+
+  it("does not promise finished jobs as a transfer when GRIDGO owes nothing", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.listJobs.mockResolvedValue([EXPRESS_DONE]);
+    api.getMyShopMoney.mockResolvedValue(money(OWING));
+    renderPage();
+    const next = await screen.findByTestId("next-cash-out");
+    await screen.findByTestId("money-row-ord_e1a2b3c4d5e6");
+    // ₱75.00 of finished work exists, but GRIDGO's net is what the tile shows.
+    expect(next).not.toHaveTextContent("₱75.00");
+    expect(within(next).getByTestId("balance-net")).toHaveTextContent("₱38.00You pay GRIDGO");
+    expect(screen.getByTestId("balance-owed")).toHaveTextContent("₱0.00");
+    expect(screen.getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveTextContent(
+      "Finished, not sent yet",
     );
   });
 });

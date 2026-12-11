@@ -9,10 +9,9 @@ import { Button } from "@/components/ui/button";
 import { getMyPayoutAccount } from "@/lib/api/client";
 import type { SupplierPayoutAccount } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
-import { cashOutLine, feeTileLine } from "@/lib/money-page";
+import { cashOutLine, cashOutRuleLine, feeTileLine } from "@/lib/money-page";
 import {
   netLine,
-  nextPayoutLine,
   payGridgoNotice,
   type PayGridgo,
   type ShopMoneyBalances,
@@ -23,7 +22,12 @@ import {
  * The top of Money (shop redesign, plan PR 10; the prototype's four tiles):
  * the next QR cash-out in ink, what GRIDGO owes the shop, the GRIDGO fee the
  * shop owes from cash orders with its deadline, and where GRIDGO pays the
- * shop. Under them the net and the payout rule, the same words as before.
+ * shop.
+ *
+ * The ink tile says when the cash-out runs and shows only GRIDGO's own net
+ * (`balances.netMinor`), labelled as the net it is, with the rule that the
+ * cash-out sends what of it is ready to release. The page never adds up a
+ * transfer figure of its own: cash fees, the minimum and holds are GRIDGO's.
  *
  * Pay GRIDGO is the one yellow on Money, and only while a request is open; a
  * paused shop hears it first, above the tiles, in the error tone with an icon
@@ -34,7 +38,6 @@ export function MoneyTiles({
   schedule,
   payGridgo,
   cashOutIso,
-  nextCashOutMinor,
   onPay,
   now = new Date(),
 }: {
@@ -43,18 +46,17 @@ export function MoneyTiles({
   payGridgo: PayGridgo | null;
   /** When the next cash-out runs (GRIDGO's, else the schedule's). */
   cashOutIso: string | null;
-  /** Finished QR work not yet sent. */
-  nextCashOutMinor: number;
   onPay: () => void;
   now?: Date;
 }) {
   const net = netLine(balances);
   const notice = payGridgo ? payGridgoNotice(payGridgo, balances, now) : null;
   // An open request already says when it is due; the rule would repeat it.
-  const next =
-    notice && balances.netMinor < 0 ? null : nextPayoutLine({ ...balances, nextPayoutAt: cashOutIso }, schedule, now);
+  const rule =
+    notice && balances.netMinor < 0 ? null : cashOutRuleLine(balances, schedule);
   const when = cashOutLine(cashOutIso, now);
   const bothSides = balances.owedMinor > 0 && balances.owingMinor > 0;
+  const netWords = bothSides ? `After the cash fees: ${net.label}` : net.label;
 
   return (
     <section
@@ -92,26 +94,38 @@ export function MoneyTiles({
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div
-          className="col-span-2 flex min-w-0 flex-col gap-1 rounded-card border border-outline bg-black p-4 text-white md:col-span-1"
+          className="col-span-2 flex min-w-0 flex-col gap-1 rounded-card border border-outline bg-[var(--shop-label-express-bg)] p-4 text-[var(--color-white)] md:col-span-1"
           data-testid="next-cash-out"
         >
-          <p className="text-caption m-0 text-white/75">Next QR cash-out</p>
-          <p className="gg-shop-num m-0 text-[1.75rem] leading-tight">
-            {formatPhp(nextCashOutMinor)}
+          <p className="text-caption m-0 opacity-75">
+            Next QR cash-out{" "}
+            <span data-testid="next-cash-out-when">{when ?? "time not set yet"}</span>
           </p>
-          <p className="text-caption m-0 text-white/75" data-testid="next-cash-out-when">
-            {when ?? "Time not set yet"}
-          </p>
-          <p className="text-caption m-0 mt-1 text-white/60">
-            Finished QR jobs not yet sent
-          </p>
+          <div data-testid="balance-net" className="flex flex-col">
+            <p className="gg-shop-num m-0 text-[1.75rem] leading-tight">
+              <span className="sr-only">{net.label}: </span>
+              {formatPhp(Math.abs(balances.netMinor))}
+            </p>
+            <p
+              className="text-body m-0"
+              style={{ fontFamily: "var(--font-medium)" }}
+              aria-hidden
+            >
+              {netWords}
+            </p>
+          </div>
+          {rule ? (
+            <p className="text-caption m-0 mt-1 opacity-75" data-testid="next-payout">
+              {rule}
+            </p>
+          ) : null}
         </div>
 
         <Tile
           testId="balance-owed"
           amountMinor={balances.owedMinor}
           label="GRIDGO owes you"
-          hint="Shop pay earned, not yet sent"
+          hint="Your shop pay on accepted jobs, not yet sent"
         />
 
         <Tile
@@ -122,32 +136,6 @@ export function MoneyTiles({
         />
 
         <PayoutAccountTile />
-      </div>
-
-      <div className="flex flex-col gap-1 rounded-card border border-outline bg-surface px-4 py-3">
-        <div
-          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
-          data-testid="balance-net"
-        >
-          <p
-            className="text-body text-text-primary m-0"
-            style={{ fontFamily: "var(--font-medium)" }}
-          >
-            {bothSides ? `After the cash fees: ${net.label}` : net.label}
-          </p>
-          <p className="gg-shop-num text-body-lg text-text-primary m-0">
-            <span className="sr-only">{net.label}: </span>
-            {formatPhp(Math.abs(balances.netMinor))}
-          </p>
-        </div>
-        {next ? (
-          <p
-            className="text-caption text-text-muted m-0 max-w-prose"
-            data-testid="next-payout"
-          >
-            {next}
-          </p>
-        ) : null}
       </div>
     </section>
   );
@@ -166,9 +154,7 @@ function Tile({
 }) {
   return (
     <div className="gg-card flex min-w-0 flex-col gap-1" data-testid={testId}>
-      <p
-        className="gg-shop-num text-text-primary m-0 text-[1.375rem] leading-tight md:text-[1.75rem]"
-      >
+      <p className="gg-shop-num text-text-primary m-0 text-[1.375rem] leading-tight md:text-[1.75rem]">
         <span className="sr-only">{label}: </span>
         {formatPhp(amountMinor)}
       </p>
@@ -211,7 +197,10 @@ function PayoutAccountTile() {
 
   const account = state.kind === "ready" ? state.account : null;
   return (
-    <div className="gg-card col-span-2 flex min-w-0 flex-col gap-1 md:col-span-1" data-testid="payout-destination">
+    <div
+      className="gg-card col-span-2 flex min-w-0 flex-col gap-1 md:col-span-1"
+      data-testid="payout-destination"
+    >
       <p className="text-caption text-text-muted m-0">Where GRIDGO pays you</p>
       {state.kind === "loading" ? (
         <p className="text-body text-text-muted m-0">Loading…</p>

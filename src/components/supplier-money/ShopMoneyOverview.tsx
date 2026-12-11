@@ -75,7 +75,6 @@ export function ShopMoneyOverview({
         schedule={schedule}
         payGridgo={read.payGridgo}
         cashOutIso={cashOutIso}
-        nextCashOutMinor={lists.nextCashOutMinor}
         onPay={() => setPaying(true)}
         now={now}
       />
@@ -90,7 +89,9 @@ export function ShopMoneyOverview({
       ) : null}
       {staged}
       {bonus || schedule ? (
-        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+        <div
+          className={`grid grid-cols-1 items-start gap-3 ${bonus && schedule ? "lg:grid-cols-2" : ""}`}
+        >
           {bonus ? <LaunchBonusCard summary={bonus} now={now} /> : null}
           {schedule ? <HowYouEarn schedule={schedule} /> : null}
         </div>
