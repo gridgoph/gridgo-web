@@ -11,6 +11,7 @@ import {
   counterCashMinor,
   counterCodeDigits,
   counterCodeOutcome,
+  pickupPinLockedByGridgo,
   downloadedFileIds,
   expressNeedsRegularSteps,
   expressPaymentReview,
@@ -231,6 +232,12 @@ describe("cash at the counter", () => {
     expect(counterCashMinor(express({}))).toBeNull();
     expect(counterCashMinor(express(null))).toBeNull();
     expect(collectsCashAtCounter(express({}))).toBe(false);
+  });
+
+  it("reads GRIDGO's PIN lock, missing as unlocked", () => {
+    expect(pickupPinLockedByGridgo(express({ pickupPinLocked: true }))).toBe(true);
+    expect(pickupPinLockedByGridgo(express({ pickupPinLocked: false }))).toBe(false);
+    expect(pickupPinLockedByGridgo(express({}))).toBe(false);
   });
 
   it("ignores a malformed amount and a non-Express order", () => {

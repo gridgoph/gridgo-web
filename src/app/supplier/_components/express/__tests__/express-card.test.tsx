@@ -314,6 +314,42 @@ describe("cash handover", () => {
   });
 });
 
+describe("PIN lock across reopen", () => {
+  const order = (pickupPinLocked?: boolean) =>
+    express({
+      state: "ready_for_dispatch",
+      paymentClassification: "cash",
+      expressOrder: {
+        pickupHandover: "on_my_way_pin",
+        counterCollection: { amountMinor: 11_520 },
+        printSettings: [],
+        ...(pickupPinLocked === undefined ? {} : { pickupPinLocked }),
+      },
+    });
+
+  it("keeps saying why while GRIDGO holds the PIN, and opens again after a reset", async () => {
+    m.pickup.mockRejectedValue(new ApiError(423, { error: "express_pickup_pin_locked" }));
+    const props = { onOpenChange: () => {}, onHandedOver: () => {} };
+    const { rerender } = render(<CounterCodeSheet order={order()} open {...props} />);
+    fireEvent.change(screen.getByLabelText("Client's code, 6 numbers"), { target: { value: "999999" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /Code matches. Hand it over/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Don't hand over");
+
+    // Closed and reopened on GRIDGO's locked order: still locked, still explained.
+    rerender(<CounterCodeSheet order={order(true)} open={false} {...props} />);
+    rerender(<CounterCodeSheet order={order(true)} open {...props} />);
+    expect(screen.getByLabelText("Client's code, 6 numbers")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Don't hand over");
+
+    // Operations reset the PIN: the fresh order opens the counter again.
+    rerender(<CounterCodeSheet order={order(false)} open={false} {...props} />);
+    rerender(<CounterCodeSheet order={order(false)} open {...props} />);
+    await waitFor(() => expect(screen.getByLabelText("Client's code, 6 numbers")).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("typed handover lockout", () => {
   it("unlocks the code field when GRIDGO's retry time passes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

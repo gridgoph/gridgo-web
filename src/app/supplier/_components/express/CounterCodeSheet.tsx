@@ -20,6 +20,7 @@ import {
   alreadyPaidAtCounter,
   counterCashMinor,
   counterCodeDigits,
+  pickupPinLockedByGridgo,
   counterCodeOutcome,
   workLine,
 } from "@/lib/express-shop";
@@ -38,6 +39,9 @@ import { cn } from "@/lib/utils";
  * (`cashReceived`), as the phone app's PIN hand-over does. Without that field
  * nothing changes.
  */
+const PIN_LOCKED =
+  "Too many wrong codes. Don't hand over. GRIDGO will send the client a new code.";
+
 export function CounterCodeSheet({
   order,
   open,
@@ -68,8 +72,15 @@ export function CounterCodeSheet({
     setMessage(null);
     setNoCode(false);
     setCashTaken(false);
+    setPinLocked(false);
     sent.current = null;
   }, [open]);
+
+  // A fresh order from GRIDGO says whether the PIN is still locked: after
+  // Operations resets it the sheet opens again without a reload.
+  useEffect(() => {
+    setPinLocked(false);
+  }, [order]);
 
   const send = useCallback(
     (code: string, cashReceived: boolean) => {
@@ -104,9 +115,6 @@ export function CounterCodeSheet({
             );
           } else if (outcome.kind === "pin_locked") {
             setPinLocked(true);
-            setMessage(
-              "Too many wrong codes. Don't hand over. GRIDGO will send the client a new code.",
-            );
           } else if (outcome.kind === "cash_required") {
             setMessage(
               "GRIDGO needs the cash confirmed with this hand-over. Keep the prints and message GRIDGO.",
@@ -150,7 +158,8 @@ export function CounterCodeSheet({
     return () => window.clearTimeout(timer);
   }, [lockedUntil]);
 
-  const locked = pinLocked || (lockedUntil != null && lockedUntil.getTime() > Date.now());
+  const pinHeld = pinLocked || pickupPinLockedByGridgo(order);
+  const locked = pinHeld || (lockedUntil != null && lockedUntil.getTime() > Date.now());
   const complete = digits.length === COUNTER_CODE_LENGTH;
   const canHandOver = cash && complete && cashTaken && !busy && !locked;
   const reference = orderReference(order.id);
@@ -236,7 +245,7 @@ export function CounterCodeSheet({
               <Checkbox
                 className="mt-0.5"
                 checked={cashTaken}
-                disabled={busy || pinLocked}
+                disabled={busy || pinHeld}
                 onCheckedChange={(checked) => setCashTaken(Boolean(checked))}
               />
               <span className="flex flex-col gap-0.5">
@@ -261,9 +270,9 @@ export function CounterCodeSheet({
                 ? "Type the code, take the cash and tick it, then hand it over."
                 : "It hands over by itself when the 6th number is in. Nothing else to click."}
           </p>
-          {message ? (
+          {pinHeld || message ? (
             <p className="text-body text-error m-0" role="alert">
-              {message}
+              {pinHeld ? PIN_LOCKED : message}
             </p>
           ) : null}
           {cash ? (

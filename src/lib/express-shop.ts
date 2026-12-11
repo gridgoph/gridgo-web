@@ -353,6 +353,18 @@ export function counterCashMinor(
 }
 
 /**
+ * GRIDGO locked the client's PIN after ten wrong tries
+ * (`expressOrder.pickupPinLocked`); it opens again only when Operations resets
+ * it and a fresh order says so. Missing reads as not locked.
+ */
+export function pickupPinLockedByGridgo(
+  order: Partial<Pick<Order, "orderType" | "expressOrder">> | null | undefined,
+): boolean {
+  if (!isExpressDocumentOrder(order)) return false;
+  return obj(order?.expressOrder)?.pickupPinLocked === true;
+}
+
+/**
  * Whether the hand-over must say the cash was taken. Only when GRIDGO names an
  * amount: saying so on a paid order would confirm cash nobody took, and leaving
  * it out of a cash order is refused (`409 express_cash_confirmation_required`).
