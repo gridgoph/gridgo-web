@@ -7,7 +7,7 @@ import { useLiveReload } from "@/lib/live/useLiveReload";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, List, Plus, TriangleAlert } from "lucide-react";
+import { LayoutGrid, List, Plus, Search, TriangleAlert } from "lucide-react";
 
 import { ListingCard } from "@/app/supplier/_components/ListingCard";
 import { CheckProductsCard } from "@/components/product-templates/supplier/CheckProductsCard";
@@ -40,7 +40,6 @@ import {
   EMPTY_HUNT_SENTENCE,
   MAX_BOARD_PAGES,
   MAX_HUNT_LENGTH,
-  STANDING_OPTIONS,
   isHunting,
   kindsWithListings,
   matchesStanding,
@@ -62,7 +61,7 @@ import {
   type ListingReadiness,
   type ServiceLine,
 } from "@/lib/listings";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 import {
   ApiError,
   getSupplierReadiness,
@@ -198,20 +197,48 @@ export default function SupplierCataloguesPage() {
   const empty = !loading && shown.length === 0;
 
   return (
-    <div className="flex flex-col gap-5 xl:gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <p className="text-body text-text-secondary m-0 max-w-2xl">
-          GRIDGO still decides which shop a job goes to. This is what a client is choosing
-          when it comes to you.
-        </p>
-        <Button
-          variant="primary"
-          nativeButton={false}
-          render={<Link href={addHref} />}
-        >
-          <Plus data-icon="inline-start" aria-hidden />
-          Add a product
-        </Button>
+    <div className="flex flex-col gap-4">
+      <p className="text-caption text-text-muted m-0 -mt-1 max-w-2xl">
+        Your work, the way clients see it. GRIDGO still decides which shop gets each job.
+      </p>
+
+      {/* The prototype's top row: the standing chips, then the page's one yellow button. */}
+      <div className="flex flex-wrap items-center gap-3">
+        {hasBoard || hunting ? (
+          <StandingFilterBar
+            value={query.standing}
+            counts={loading ? null : counts}
+            onChange={(standing) => ask({ standing })}
+          />
+        ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          {hasBoard || hunting ? (
+            <div className="flex gap-1" role="group" aria-label="How to show listings">
+              <Button
+                variant={view === "wall" ? "default" : "outline"}
+                size="icon"
+                aria-label="Show as photos"
+                aria-pressed={view === "wall"}
+                onClick={() => setView("wall")}
+              >
+                <LayoutGrid aria-hidden />
+              </Button>
+              <Button
+                variant={view === "list" ? "default" : "outline"}
+                size="icon"
+                aria-label="Show as a list"
+                aria-pressed={view === "list"}
+                onClick={() => setView("list")}
+              >
+                <List aria-hidden />
+              </Button>
+            </div>
+          ) : null}
+          <Button variant="primary" nativeButton={false} render={<Link href={addHref} />}>
+            <Plus data-icon="inline-start" aria-hidden />
+            Add a listing
+          </Button>
+        </div>
       </div>
 
       <CheckProductsCard check={check} />
@@ -225,8 +252,8 @@ export default function SupplierCataloguesPage() {
             The GRIDGO team is still reviewing your shop
           </p>
           <p className="text-body text-text-secondary m-0">
-            Add your products while you wait. Clients see them the moment your shop is approved,
-            and the GRIDGO team wants at least one finished product before then.
+            Add your products while you wait. Clients see them the moment your shop is approved, and
+            the GRIDGO team wants at least one finished product before then.
           </p>
         </div>
       ) : null}
@@ -242,30 +269,40 @@ export default function SupplierCataloguesPage() {
             style={{ color: "var(--color-warning)" }}
           />
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-medium)" }}>
+            <p
+              className="text-body text-text-primary m-0"
+              style={{ fontFamily: "var(--font-medium)" }}
+            >
               {PRODUCTION_TIME_REVIEW_TITLE}
             </p>
             <p className="text-body text-text-secondary m-0">
               {toCheck === 1
                 ? "One product needs you to confirm how long it takes. It is marked below."
                 : `${toCheck} products need you to confirm how long they take. They are marked below.`}{" "}
-              Open each one and answer &ldquo;How long does this take?&rdquo; so clients are
-              offered the right dates.
+              Open each one and answer &ldquo;How long does this take?&rdquo; so clients are offered
+              the right dates.
             </p>
           </div>
         </div>
       ) : null}
 
-      {hasBoard || hunting ? (
-        <div className="rounded-card border-outline bg-surface flex flex-col gap-3 border p-3 lg:flex-row lg:items-center lg:gap-3">
-          <Input
-            value={query.q}
-            maxLength={MAX_HUNT_LENGTH}
-            onChange={(event) => ask({ q: event.target.value })}
-            placeholder="Find a product"
-            aria-label="Find a product"
-            className="lg:min-w-0 lg:flex-1"
-          />
+      {/* Finding, kind and sort only earn their row on a board too long to scan. */}
+      {hunting || query.kind !== "all" || total > HUNT_TOOLS_FROM ? (
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-2">
+          <div className="relative lg:max-w-xs lg:min-w-0 lg:flex-1">
+            <Search
+              aria-hidden
+              className="text-text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
+            <Input
+              value={query.q}
+              maxLength={MAX_HUNT_LENGTH}
+              onChange={(event) => ask({ q: event.target.value })}
+              placeholder="Find a listing"
+              aria-label="Find a listing"
+              className="rounded-pill pl-9"
+            />
+          </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Select
               value={query.kind}
@@ -277,8 +314,7 @@ export default function SupplierCataloguesPage() {
                 <SelectValue>
                   {query.kind === "all"
                     ? "All work"
-                    : (kinds.find((entry) => entry.code === query.kind)?.name ??
-                      "All work")}
+                    : (kinds.find((entry) => entry.code === query.kind)?.name ?? "All work")}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -300,8 +336,7 @@ export default function SupplierCataloguesPage() {
             >
               <SelectTrigger className="w-auto min-w-40" aria-label="Sort">
                 <SelectValue>
-                  Sort:{" "}
-                  {CATALOGUE_SORTS.find((entry) => entry.value === query.sort)?.label}
+                  Sort: {CATALOGUE_SORTS.find((entry) => entry.value === query.sort)?.label}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -314,87 +349,47 @@ export default function SupplierCataloguesPage() {
                 </SelectGroup>
               </SelectContent>
             </Select>
-            <div className="ml-auto flex gap-1">
-              <Button
-                variant={view === "wall" ? "default" : "outline"}
-                size="icon"
-                aria-label="Show as photos"
-                aria-pressed={view === "wall"}
-                onClick={() => setView("wall")}
-              >
-                <LayoutGrid aria-hidden />
-              </Button>
-              <Button
-                variant={view === "list" ? "default" : "outline"}
-                size="icon"
-                aria-label="Show as a list"
-                aria-pressed={view === "list"}
-                onClick={() => setView("list")}
-              >
-                <List aria-hidden />
-              </Button>
-            </div>
           </div>
         </div>
       ) : null}
 
-      {hasBoard || hunting ? (
-        <StandingFilterBar
-          value={query.standing}
-          counts={loading ? null : counts}
-          onChange={(standing) => ask({ standing })}
-        />
-      ) : null}
-
       {error ? (
         <ErrorState
-          title="Your products could not load"
+          title="Your listings could not load"
           body={error}
           action={<Button onClick={() => void load()}>Refresh</Button>}
         />
       ) : null}
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          <Skeleton className="aspect-square rounded-card" />
-          <Skeleton className="aspect-square rounded-card" />
-          <Skeleton className="aspect-square rounded-card" />
-          <Skeleton className="aspect-square rounded-card hidden xl:block" />
+        <div className={LISTING_GRID}>
+          <Skeleton className="aspect-[4/3] rounded-card" />
+          <Skeleton className="aspect-[4/3] rounded-card" />
+          <Skeleton className="aspect-[4/3] rounded-card" />
+          <Skeleton className="aspect-[4/3] rounded-card" />
         </div>
       ) : empty ? (
         <EmptyState
-          title={
-            hunting
-              ? "No matches"
-              : cut
-                ? "Nothing in this cut"
-                : "No products yet"
-          }
+          title={hunting ? "No matches" : cut ? "Nothing in this cut" : "No listings yet"}
           body={
             hunting
               ? EMPTY_HUNT_SENTENCE
               : cut
                 ? EMPTY_CUT_SENTENCE
-                : "Add a product so clients can see what you print."
+                : "Add a listing so clients can see what you print."
           }
           action={
             hunting || cut ? (
-              <Button onClick={() => setQuery(DEFAULT_BOARD_QUERY)}>
-                Show everything
-              </Button>
+              <Button onClick={() => setQuery(DEFAULT_BOARD_QUERY)}>Show everything</Button>
             ) : (
-              <Button
-                variant="primary"
-                nativeButton={false}
-                render={<Link href={addHref} />}
-              >
-                Add a product
+              <Button variant="primary" nativeButton={false} render={<Link href={addHref} />}>
+                Add a listing
               </Button>
             )
           }
         />
       ) : view === "wall" ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={LISTING_GRID}>
           {shown.map((listing) => (
             <ListingCard
               key={listing.id}
@@ -430,8 +425,8 @@ export default function SupplierCataloguesPage() {
       {!loading && listings.length > 0 ? (
         <p className="text-caption text-text-muted m-0">
           {query.standing === "all"
-            ? `${productCountLine(total)} on this shop.`
-            : `${shown.length} of ${productCountLine(listings.length)}.`}
+            ? `${listingCountLine(total)} on this shop.`
+            : `${shown.length} of ${listingCountLine(listings.length)}.`}
           {partial ? ` Showing the first ${listings.length}; search to find the rest.` : ""}
         </p>
       ) : null}
@@ -439,11 +434,17 @@ export default function SupplierCataloguesPage() {
   );
 }
 
-/** "1 product", "12 products": the shop's word for what it lists. */
-function productCountLine(count: number): string {
-  if (count === 0) return "No products yet";
-  return count === 1 ? "1 product" : `${count} products`;
+/** "1 listing", "12 listings": the page's word for what the shop offers. */
+function listingCountLine(count: number): string {
+  if (count === 0) return "No listings yet";
+  return count === 1 ? "1 listing" : `${count} listings`;
 }
+
+/** More listings than this and the board shows Find a listing, kind and sort. */
+const HUNT_TOOLS_FROM = 8;
+
+/** As many ~14rem tiles as fit: four beside the rail at 1280, one on a phone. */
+const LISTING_GRID = "grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,13.5rem),1fr))]";
 
 /**
  * Every page of the board for this hunt, kind and sort, in board order. The
@@ -466,9 +467,10 @@ async function readWholeBoard(
 }
 
 /**
- * Standings that currently have listings, plus All and the one selected.
- * A zero count is left out of the row and the phone select. Toggles from
- * tablet up; a phone gets one select so the filter never fills the first screen.
+ * Standings that currently have listings, plus All and the one selected, as
+ * the prototype's chips: the six shared words (D9-A) with their counts. A zero
+ * count is left out. On a phone the chips are one scrolling row, so the first
+ * listing stays in view.
  */
 function StandingFilterBar({
   value,
@@ -480,52 +482,45 @@ function StandingFilterBar({
   onChange: (value: StandingFilter) => void;
 }) {
   const options = standingChoices(counts, value);
-  const label = (option: (typeof STANDING_OPTIONS)[number]) =>
-    counts ? `${option.label} · ${counts[option.value]}` : option.label;
-  const selected = options.find((option) => option.value === value) ?? options[0];
   return (
-    <>
-      <ToggleGroup
-        value={[value]}
-        onValueChange={(values) => {
-          const next = values[0] as StandingFilter | undefined;
-          if (next) onChange(next);
-        }}
-        variant="outline"
-        spacing={0}
-        aria-label="Show products by status"
-        className="hidden flex-wrap gap-1 md:flex"
-      >
-        {options.map((option) => (
-          <ToggleGroupItem key={option.value} value={option.value}>
-            {label(option)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <div className="md:hidden">
-        <Select
-          value={value}
-          onValueChange={(next) => {
-            if (typeof next === "string") onChange(next as StandingFilter);
-          }}
-        >
-          <SelectTrigger className="w-full" aria-label="Show products by status">
-            <SelectValue>
-              Status: {selected ? label(selected) : "All"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {options.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {label(option)}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-    </>
+    <div
+      role="group"
+      aria-label="Show listings by status"
+      className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-1 md:mx-0 md:w-auto md:flex-wrap md:overflow-visible md:p-0"
+    >
+      {options.map((option) => {
+        const on = option.value === value;
+        const count = counts ? counts[option.value] : null;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={on}
+            aria-label={
+              count != null
+                ? `${option.label}, ${count === 1 ? "1 listing" : `${count} listings`}`
+                : undefined
+            }
+            onClick={() => onChange(option.value)}
+            data-testid={`standing-${option.value}`}
+            className={cn(
+              "rounded-pill inline-flex min-h-11 shrink-0 items-center gap-1.5 border px-4 text-sm transition-colors",
+              on
+                ? "bg-primary text-primary-foreground border-transparent"
+                : "bg-surface text-text-primary border-outline hover:bg-surface-variant",
+            )}
+            style={{ fontFamily: "var(--font-bold)" }}
+          >
+            {option.label}
+            {count != null ? (
+              <span className="gg-shop-num" aria-hidden>
+                {count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

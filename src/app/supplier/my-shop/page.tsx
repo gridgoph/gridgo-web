@@ -4,65 +4,39 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
-  BadgeCheck,
   BookText,
   Boxes,
   ChevronRight,
-  Clock3,
   FileText,
-  Gauge,
   MessageSquareWarning,
-  QrCode,
   Smartphone,
   Star,
-  Store,
-  Tag,
   UserLock,
-  UsersRound,
   Zap,
 } from "lucide-react";
 
 import { Switch } from "@/components/ui/switch";
 import { useSupplierLegal } from "@/app/supplier/_components/SupplierLegalGate";
-import { ShopCard } from "@/components/my-shop/ShopCard";
-import {
-  MY_SHOP_PRODUCT_LIMIT,
-  MY_SHOP_PRODUCT_LIMIT_PHONE,
-  ShopProducts,
-} from "@/components/my-shop/ShopProducts";
+import { ShopDetailsCard } from "@/components/my-shop/ShopDetailsCard";
 import { ShopStatusPanel } from "@/components/my-shop/ShopStatusPanel";
-import { TeamStrip } from "@/components/my-shop/TeamStrip";
+import { TeamTable } from "@/components/my-shop/TeamTable";
 import { useMyShopStatus } from "@/components/my-shop/useMyShopStatus";
-import { payoutProviderLabel } from "@/components/orders/PayoutDestination";
-import {
-  ApiError,
-  getExpressSettings,
-  getMyPayoutAccount,
-  updateExpressSettings,
-} from "@/lib/api/client";
-import type { ExpressSettings, SupplierPayoutAccount } from "@/lib/api/types";
+import { ApiError, getExpressSettings, updateExpressSettings } from "@/lib/api/client";
+import type { ExpressSettings } from "@/lib/api/types";
 import { useShopAccess } from "@/lib/auth/shop-access";
 import { SHOP_STATUS_CHANGED } from "@/lib/shop-status";
 import type { ShopCapabilities } from "@/lib/shop-team";
-import { useSupplierDesktop } from "@/lib/useSupplierDesktop";
 import { useShopVerification } from "@/components/shop-verification/useShopVerification";
 
 type Place = { href: string; title: string; body: string; icon: LucideIcon };
 
-/** The shop's own pages, in the phone app's order: products, staff, hours, shop and papers, pay. */
-const MAIN: Place[] = [
-  { href: "/supplier/catalogue", title: "Products", body: "What clients can order from you", icon: Tag },
-  { href: "/supplier/team", title: "Staff", body: "They get jobs. Only you see Money.", icon: UsersRound },
-  { href: "/supplier/shop-hours", title: "Hours", body: "When you're open, closed days, close for now", icon: Clock3 },
-  { href: "/supplier/shop", title: "Shop details", body: "Name, contact and where you print", icon: Store },
-  { href: "/supplier/documents", title: "Shop papers", body: "Business permit, ID and verification", icon: BadgeCheck },
-  { href: "/supplier/payout-account", title: "Where you get paid", body: "The account GRIDGO pays your jobs to", icon: QrCode },
-];
-
+/**
+ * The shop's other pages. Listings, Capacity and Hours are in the rail;
+ * details, papers, payout and the team are on the two cards above.
+ */
 const MORE: Place[] = [
   { href: "/supplier/product-types", title: "Product types", body: "Ask GRIDGO for a new kind of product", icon: Boxes },
   { href: "/supplier/services", title: "Services", body: "The kinds of printing you're approved for", icon: FileText },
-  { href: "/supplier/capacity", title: "Capacity", body: "How much you can make a day", icon: Gauge },
   { href: "/supplier/record", title: "Reviews", body: "What clients say and your shop's record", icon: Star },
   { href: "/supplier/legal", title: "Legal", body: "The agreements your shop accepted", icon: BookText },
   { href: "/supplier/privacy", title: "Your data", body: "See or delete what GRIDGO keeps", icon: UserLock },
@@ -189,38 +163,26 @@ function ExpressSwitch() {
   );
 }
 
-/** "Wallet ••4821": enough to recognise the account, never the whole number. */
-function payoutSummary(account: SupplierPayoutAccount | null): string {
-  if (!account) return "Not set yet. Add it so GRIDGO can pay you.";
-  const tail = account.accountNumber?.replace(/\D/g, "").slice(-4);
-  return [payoutProviderLabel(account), tail ? `••${tail}` : null].filter(Boolean).join(" ");
-}
-
 /**
- * My shop (gridgoph/gridgo-web#327, #328): the shop card with its open/closed
- * sign, products, the team, and the Shop status panel, then the shop's own
- * pages. At 1280px and wider the status panel sits beside the rest; below it,
- * the phone app's single column. Owners change everything; Managers change
- * hours and products; Staff read. Only the Owner sees where the shop gets paid.
+ * Shop details and team (shop redesign, plan PR 13; gridgoph/gridgo-web#327,
+ * #328): the prototype's two cards side by side from 1024px, the shop's
+ * details beside the team table with the join QR, then the Shop status panel
+ * and the shop's other pages. Below 1024px one column, in that order.
+ * Owners change everything; Managers change hours, products and Staff; Staff
+ * read. Only the Owner sees contact, payout and papers.
  */
 export default function SupplierMyShopPage() {
   const { notices } = useSupplierLegal();
   const access = useShopAccess();
   const { can } = access;
-  const desktop = useSupplierDesktop();
   const { state, busy, message, save } = useMyShopStatus();
-  const [payout, setPayout] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!can.money) return;
-    void getMyPayoutAccount()
-      .then((account) => setPayout(payoutSummary(account)))
-      .catch(() => setPayout("Open to check it"));
-  }, [can.money]);
 
   const status = state.kind === "ready" ? state.status : null;
   const name = status?.shopName ?? access.shop?.name ?? "Your shop";
   const unsupported = state.kind === "unsupported";
+
+  const { state: verification } = useShopVerification();
+  const verificationSummary = verification.kind === "ready" ? verification.read.verification : null;
 
   const panel = unsupported ? (
     can.editStatus ? <ExpressSwitch /> : null
@@ -236,41 +198,28 @@ export default function SupplierMyShopPage() {
       canEditHours={can.editHours}
       busy={busy}
       message={message}
-      payoutLine={can.money ? (payout ?? "Checking…") : null}
+      // Where GRIDGO pays the Owner sits on the Shop details card now.
+      payoutLine={null}
       onSave={(patch) => void save(patch)}
     />
   );
 
-  // Shop papers become Get verified while GRIDGO offers it (gridgo-api#411).
-  // Never a negative label: unverified shops see only the way to get verified.
-  const { state: verification } = useShopVerification();
-  const verified = verification.kind === "ready" ? verification.read.verification.verified : null;
-  const places = MAIN.filter((place) => placeAllowed(place.href, can)).map((place) =>
-    place.href !== "/supplier/documents" || verified === null
-      ? place
-      : verified
-        ? { ...place, title: "Verified", body: "GRIDGO checked your ID and permit" }
-        : { ...place, title: "Get verified", body: "Your ID, a selfie with it, and your permit" },
-  );
   const more = MORE.filter((place) => placeAllowed(place.href, can));
 
-  const main = (
-    <>
-      {status ? (
-        <ShopCard
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="grid items-start gap-3.5 lg:grid-cols-2">
+        <ShopDetailsCard
           name={name}
           status={status}
-          canEdit={can.editStatus}
-          canEditHours={can.editHours}
+          loading={state.kind === "loading"}
+          can={can}
           busy={busy}
           onSave={(patch) => void save(patch)}
+          verification={verificationSummary}
         />
-      ) : null}
-      {desktop ? null : panel}
-      {can.editProducts ? (
-        <ShopProducts limit={desktop ? MY_SHOP_PRODUCT_LIMIT : MY_SHOP_PRODUCT_LIMIT_PHONE} />
-      ) : null}
-      <TeamStrip manage={can.manageTeam} />
+        <TeamTable shopName={name} />
+      </div>
 
       {notices.length && can.money ? (
         <section aria-labelledby="doc-updates-heading" className="gg-card flex flex-col gap-2 p-4">
@@ -295,53 +244,30 @@ export default function SupplierMyShopPage() {
         </section>
       ) : null}
 
-      {places.length ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {places.map((place) => (
-            <PlaceLink key={place.href} place={place} />
-          ))}
-        </div>
-      ) : null}
-
-      {more.length ? (
-        <>
-          <h2 className="text-h3 text-text-primary m-0 mt-2">More</h2>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {more.map((place) => (
-              <PlaceLink key={place.href} place={place} />
-            ))}
-          </div>
-        </>
-      ) : null}
-    </>
-  );
-
-  if (!desktop) {
-    return (
-      <div className="flex flex-col gap-4" data-layout="phone">
-        {main}
+      <div className="grid items-start gap-3.5 lg:grid-cols-2">
+        {panel}
+        {more.length ? (
+          <section aria-labelledby="more-places-heading" className="flex min-w-0 flex-col gap-2">
+            <h2 id="more-places-heading" className="text-h3 text-text-primary m-0">
+              More for your shop
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              {more.map((place) => (
+                <PlaceLink key={place.href} place={place} />
+              ))}
+            </div>
+          </section>
+        ) : null}
       </div>
-    );
-  }
-  return (
-    <div
-      className="grid grid-cols-[minmax(0,1fr)_22.5rem] items-start gap-4"
-      data-layout="desktop"
-    >
-      <div className="flex min-w-0 flex-col gap-4">{main}</div>
-      <aside className="sticky top-[4.25rem] flex flex-col gap-4">{panel}</aside>
     </div>
   );
 }
 
 /**
- * Which of the shop's own pages this role can open. The rest would only say
- * "Owner only", so they are not offered.
+ * Which of the shop's other pages this role can open. The rest would only
+ * say "Owner only", so they are not offered.
  */
 function placeAllowed(href: string, can: ShopCapabilities): boolean {
   if (can.money) return true;
-  if (href === "/supplier/catalogue") return false; // the products section covers it
-  if (href === "/supplier/team") return false; // the team strip covers it
-  if (href === "/supplier/shop-hours") return can.editHours;
   return href === "/supplier/phone-app";
 }

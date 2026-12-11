@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { initialsOf } from "@/components/shop-team/TeamAvatar";
 import { StatusChip } from "@/components/ui/StatusChip";
 import {
   nightChipLabel,
@@ -37,6 +38,7 @@ export function ShopCard({
   canEditHours,
   busy,
   onSave,
+  embedded = false,
   now = new Date(),
 }: {
   name: string;
@@ -45,6 +47,11 @@ export function ShopCard({
   canEditHours: boolean;
   busy: boolean;
   onSave: (patch: MyShopStatusPatch) => void;
+  /**
+   * The head of the Shop details card: the shop's initials beside its name,
+   * no frame of its own.
+   */
+  embedded?: boolean;
   now?: Date;
 }) {
   const [confirmClose, setConfirmClose] = useState(false);
@@ -61,7 +68,7 @@ export function ShopCard({
   const signFace = sign ? (
     <>
       <span
-        className="text-h2 leading-none tracking-[0.12em]"
+        className={cn(embedded ? "text-h3" : "text-h2", "leading-none tracking-[0.12em]")}
         style={{ fontFamily: "var(--font-black)" }}
       >
         {sign.word}
@@ -71,18 +78,36 @@ export function ShopCard({
   ) : null;
 
   const signClass = cn(
-    "flex min-w-40 flex-col items-center gap-1 rounded-field border-2 bg-surface px-5 py-3",
+    "flex flex-col items-center gap-1 rounded-field border-2 bg-surface",
+    embedded ? "min-w-28 px-3 py-2" : "min-w-40 px-5 py-3",
     sign?.open ? "border-success text-success" : "border-text-primary text-text-primary",
   );
 
+  const Frame = embedded ? "div" : "section";
   return (
-    <section
-      aria-labelledby="my-shop-name"
+    <Frame
+      aria-labelledby={embedded ? undefined : "my-shop-name"}
       data-testid="shop-card"
-      className="flex flex-col gap-4 rounded-card border border-outline bg-surface p-4 md:flex-row md:items-center md:p-5"
+      className={cn(
+        "flex flex-col gap-4 sm:flex-row sm:items-center",
+        embedded ? null : "rounded-card border border-outline bg-surface p-4 md:p-5",
+      )}
     >
+      {embedded ? (
+        // No logo upload on the web yet: the shop's initials stand in.
+        <span
+          aria-hidden
+          className="bg-surface-variant text-text-primary text-h3 hidden size-14 shrink-0 items-center justify-center rounded-field sm:flex"
+          style={{ fontFamily: "var(--font-bold)" }}
+        >
+          {initialsOf(name)}
+        </span>
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <h2 id="my-shop-name" className="text-h2 text-text-primary m-0 truncate">
+        <h2
+          id="my-shop-name"
+          className={cn("text-text-primary m-0 truncate", embedded ? "text-h3" : "text-h2")}
+        >
           {name}
         </h2>
         {status ? (
@@ -162,7 +187,7 @@ export function ShopCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </Frame>
   );
 }
 
