@@ -311,7 +311,7 @@ function SupplierMessages() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem-1.5rem)] min-h-[30rem] flex-col gap-3">
+    <div className="flex h-[calc(100dvh-5.5rem)] min-h-[30rem] flex-col gap-3">
       <p
         className="text-text-secondary m-0 shrink-0 text-[13px]"
         style={{ fontFamily: "var(--font-medium)" }}
