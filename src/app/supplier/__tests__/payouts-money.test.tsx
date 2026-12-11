@@ -434,11 +434,13 @@ describe("Money in the redesign's shape", () => {
     renderPage();
 
     const next = await screen.findByTestId("next-cash-out");
-    expect(next).toHaveTextContent("Next QR cash-out");
+    expect(next).toHaveTextContent("Next cash-out");
+    // The figure is captioned as the balance, never as the next transfer.
+    expect(next).not.toHaveTextContent("Next QR cash-out");
     expect(within(next).getByTestId("next-cash-out-when")).toHaveTextContent("today, 4:00 PM (in 6 h)");
     // GRIDGO's net, never a sum of jobs worked out on the page.
     expect(within(next).getByTestId("balance-net")).toHaveTextContent(
-      "₱121.00After the cash fees: GRIDGO pays you",
+      "₱121.00Your balance after cash fees: GRIDGO pays you",
     );
     expect(screen.getByTestId("balance-owing")).toHaveTextContent(
       "GRIDGO fee from cash orders, settle by 6:00 PM on cash-out days",
@@ -507,6 +509,9 @@ describe("Money in the redesign's shape", () => {
     const cash = await screen.findByTestId("counter-cash");
     expect(cash).toHaveTextContent("The fee settles weekly");
     expect(screen.getByTestId("qr-cash-out")).toHaveTextContent("once a week, Mondays at 4:00 PM");
+    // No minimum on the weekly run, in the list or under the balance.
+    expect(screen.getByTestId("qr-cash-out")).not.toHaveTextContent("Under ₱100.00");
+    expect(screen.getByTestId("next-cash-out")).not.toHaveTextContent("₱100.00 or more");
   });
 
   it("says cash on counter is off when GRIDGO has it off for the shop", async () => {
@@ -526,7 +531,7 @@ describe("Money in the redesign's shape", () => {
     await screen.findByTestId("money-row-ord_e1a2b3c4d5e6");
     // ₱75.00 of finished work exists, but GRIDGO's net is what the tile shows.
     expect(next).not.toHaveTextContent("₱75.00");
-    expect(within(next).getByTestId("balance-net")).toHaveTextContent("₱38.00You pay GRIDGO");
+    expect(within(next).getByTestId("balance-net")).toHaveTextContent("₱38.00Your balance: You pay GRIDGO");
     expect(screen.getByTestId("balance-owed")).toHaveTextContent("₱0.00");
     expect(screen.getByTestId("money-row-ord_e1a2b3c4d5e6")).toHaveTextContent(
       "Finished, not sent yet",

@@ -180,6 +180,9 @@ describe("schedule copy: daily vs weekly", () => {
       weeklyDueTime: "20:00",
     });
     expect(qrCashOutLine(weekly)).toContain("once a week, Mondays at 4:00 PM");
+    // The weekly run has no minimum: never tell the shop small money waits.
+    expect(qrCashOutLine(weekly)).toContain("The weekly run has no minimum.");
+    expect(qrCashOutLine(weekly)).not.toMatch(/Under ₱/);
     expect(feeTileLine(weekly)).toBe(
       "GRIDGO fee from cash orders, settle weekly by Tuesday 8:00 PM",
     );
@@ -462,5 +465,13 @@ describe("cashOutRuleLine: the API's net, in the API's terms", () => {
       "Still owed after the Monday cash-out, it is due by Monday 11:59 PM with Pay GRIDGO.",
     );
     expect(cashOutRuleLine({ netMinor: 0 }, schedule())).toBeNull();
+  });
+
+  it("states no minimum when GRIDGO nets weekly, even for a small net", () => {
+    const weekly = schedule({ weeklyNettingEnabled: true });
+    expect(cashOutRuleLine({ netMinor: 6000 }, weekly)).toBe(
+      "The cash-out sends what of this is ready to release to your payout QR. GRIDGO pays the transfer fee.",
+    );
+    expect(cashOutRuleLine({ netMinor: 12100 }, weekly)).not.toMatch(/minimum|₱100\.00/);
   });
 });

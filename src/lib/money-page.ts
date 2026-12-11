@@ -183,7 +183,7 @@ export function qrCashOutLine(schedule: ShopMoneySchedule | null): string {
   if (!schedule) return "GRIDGO sends what you finished to your payout QR.";
   const minimum = formatPhp(schedule.minimumMinor);
   if (schedule.weekly) {
-    return `GRIDGO sends what you finished once a week, Mondays at ${clockLabel(schedule.payoutTime)}, after taking out the week's cash fees. Under ${minimum}, it waits for the next one.`;
+    return `GRIDGO sends what you finished once a week, Mondays at ${clockLabel(schedule.payoutTime)}, after taking out the week's cash fees. The weekly run has no minimum.`;
   }
   return `GRIDGO sends what you finished at ${clockLabel(schedule.payoutTime)}, ${businessDaysLabel(schedule.businessWeekdays)}, to your payout QR. Under ${minimum}, it waits for the next one.`;
 }
@@ -212,16 +212,19 @@ export function counterCashLine(schedule: ShopMoneySchedule | null): string {
 /**
  * The rule under the ink tile's figure, in the API's own terms: the figure is
  * the net balance (`balances.netMinor`), and the cash-out sends only what is
- * ready to release from it, once that reaches the minimum. No date: the tile
+ * ready to release from it, once that reaches the minimum (daily only: the
+ * weekly run has no minimum). No date: the tile
  * already says when. Null when there is nothing to say (an even balance).
  */
 export function cashOutRuleLine(
   balances: Pick<ShopMoneyBalances, "netMinor">,
   schedule: ShopMoneySchedule | null,
 ): string | null {
-  const minimum = schedule ? formatPhp(schedule.minimumMinor) : null;
+  // The weekly run sends whatever is ready, however small (gridgo-api
+  // `shop-money.js`: a weekly run records `minimumMinor: 0`).
+  const minimum = schedule && !schedule.weekly ? formatPhp(schedule.minimumMinor) : null;
   if (balances.netMinor > 0) {
-    if (schedule && balances.netMinor < schedule.minimumMinor) {
+    if (minimum && schedule && balances.netMinor < schedule.minimumMinor) {
       return `Under the ${minimum} minimum, so it waits and is added to the next one.`;
     }
     return minimum

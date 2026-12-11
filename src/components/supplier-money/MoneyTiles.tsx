@@ -56,7 +56,9 @@ export function MoneyTiles({
     notice && balances.netMinor < 0 ? null : cashOutRuleLine(balances, schedule);
   const when = cashOutLine(cashOutIso, now);
   const bothSides = balances.owedMinor > 0 && balances.owingMinor > 0;
-  const netWords = bothSides ? `After the cash fees: ${net.label}` : net.label;
+  // Captioned as the balance it is: much of it can be staged parts not yet
+  // ready, so it never reads as the size of the next transfer.
+  const netWords = `${bothSides ? "Your balance after cash fees" : "Your balance"}: ${net.label}`;
 
   return (
     <section
@@ -97,7 +99,7 @@ export function MoneyTiles({
           className="col-span-2 flex min-w-0 flex-col gap-1 rounded-card border border-outline bg-[var(--shop-label-express-bg)] p-4 text-[var(--color-white)] md:col-span-1"
           data-testid="next-cash-out"
         >
-          <p className="text-caption m-0 opacity-75">Next QR cash-out</p>
+          <p className="text-caption m-0 opacity-75">Next cash-out</p>
           <p
             className="text-body m-0"
             style={{ fontFamily: "var(--font-medium)" }}
