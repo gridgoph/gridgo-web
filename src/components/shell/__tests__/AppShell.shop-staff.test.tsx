@@ -317,6 +317,10 @@ describe("AppShell shop Staff mode", () => {
     // Staff shop box never links to Hours (which is Owner/Manager-only).
     const box = document.querySelector('[data-slot="shop-status-box"]');
     expect(box?.tagName).not.toBe("A");
+    // ...but it still has a name a screen reader reads, and a keyboard stop.
+    expect(box).toHaveAttribute("role", "status");
+    expect(box?.getAttribute("aria-label")).toBeTruthy();
+    expect(box).toHaveAttribute("tabindex", "0");
   });
 
   it("lets Staff open Board, My shop and the team", () => {

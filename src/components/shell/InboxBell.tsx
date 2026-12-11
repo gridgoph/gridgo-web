@@ -322,8 +322,9 @@ function InboxPanel({
 
 /**
  * Must be a Button element — a wrapper component drops the trigger's click.
- * The count is a 20px monochrome pill (shadcn `primary` pair, never yellow)
- * with a surface-coloured ring so it lifts off the bell in both themes.
+ * The count is a 20px pill with a surface-coloured ring so it lifts off the
+ * bell in both themes: monochrome (shadcn `primary` pair, never yellow) for
+ * Operations and Super Admin, red (`error`) on the shop's round bell.
  */
 function bellTrigger(unreadCount: number, shopStyle: boolean) {
   return (

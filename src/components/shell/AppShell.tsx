@@ -175,7 +175,6 @@ import {
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
 import { HeaderJobSearch } from "@/components/shell/HeaderJobSearch";
 import { ShopStatusPill } from "@/components/shell/ShopStatusPill";
-import { greeting } from "@/app/supplier/_lib/today";
 import { onForbidden } from "@/lib/api/client";
 import { TestOperationsProvider, useTestOperations } from "@/lib/auth/test-operations";
 import { useShopAccess, type ShopAccess } from "@/lib/auth/shop-access";
@@ -315,6 +314,59 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
 };
 
 /** The rows a group draws; `railHidden` pages are reached from their section's page. */
+/**
+ * The header's page title: a breadcrumb back to the rail page on nested
+ * workspaces, else the plain title. One copy for every role so the supplier
+ * and staff headers cannot drift apart.
+ */
+function HeaderTitle({
+  title,
+  parentItem,
+  className,
+}: {
+  title: string;
+  parentItem: NavItem | null;
+  className?: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center">
+      {parentItem ? (
+        <>
+          <h1 className="sr-only">{title}</h1>
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <BreadcrumbLink
+                        render={<Link href={parentItem.href} />}
+                        aria-label={`Back to ${parentItem.label}`}
+                      />
+                    }
+                  >
+                    {parentItem.label}
+                  </TooltipTrigger>
+                  <TooltipContent>{`Back to ${parentItem.label}`}</TooltipContent>
+                </Tooltip>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage className="text-h3 text-text-primary truncate">
+                  {title}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        </>
+      ) : (
+        // Plain concatenation, not cn(): tailwind-merge reads text-h3 as a colour.
+        <h1 className={`${className ?? "text-h3"} text-text-primary m-0 truncate`}>{title}</h1>
+      )}
+    </div>
+  );
+}
+
 function railItems(group: NavGroup): readonly NavItem[] {
   return group.items.filter((item) => !item.railHidden);
 }
@@ -1178,7 +1230,6 @@ export function AppShell({ role, testOperations = false, children }: Props) {
   // never asks for permission (`src/lib/pwa/webPush.ts`).
   const { user: account } = useAuth();
   const accountId = account?.id ?? null;
-  const [clock] = useState(() => new Date());
   const isSupplier = role === "supplier";
   // A shared shop PC never registers the signed-in account's push: the API
   // refuses personal notification routes there, and they are not the worker's.
@@ -1216,53 +1267,11 @@ export function AppShell({ role, testOperations = false, children }: Props) {
                   <SidebarTrigger aria-label="Toggle primary navigation" />
                 </div>
 
-                <div className="flex min-w-0 flex-1 items-center">
-                  {isNested && parentItem ? (
-                    <>
-                      <h1 className="sr-only">{title}</h1>
-                      <Breadcrumb className="min-w-0">
-                        <BreadcrumbList>
-                          <BreadcrumbItem>
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <BreadcrumbLink
-                                    render={<Link href={parentItem.href} />}
-                                    aria-label={`Back to ${parentItem.label}`}
-                                  />
-                                }
-                              >
-                                {parentItem.label}
-                              </TooltipTrigger>
-                              <TooltipContent>{`Back to ${parentItem.label}`}</TooltipContent>
-                            </Tooltip>
-                          </BreadcrumbItem>
-                          <BreadcrumbSeparator />
-                          <BreadcrumbItem>
-                            <BreadcrumbPage className="text-h3 text-text-primary truncate">
-                              {title}
-                            </BreadcrumbPage>
-                          </BreadcrumbItem>
-                        </BreadcrumbList>
-                      </Breadcrumb>
-                    </>
-                  ) : (
-                    <div className="flex min-w-0 flex-col">
-                      {!ownerOnly ? (
-                        <p
-                          data-slot="shop-greeting"
-                          className="text-caption text-text-muted m-0 truncate"
-                          style={{ fontFamily: "var(--font-medium)" }}
-                        >
-                          {greeting(clock, worker?.name ?? account?.name)}
-                        </p>
-                      ) : null}
-                      <h1 className="text-h3 md:text-h2 text-text-primary m-0 truncate leading-tight">
-                        {title}
-                      </h1>
-                    </div>
-                  )}
-                </div>
+                <HeaderTitle
+                  title={title}
+                  parentItem={isNested ? parentItem : null}
+                  className="text-h3 md:text-h2 leading-tight"
+                />
 
                 <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
                   {worker ? <WorkerBar worker={worker} /> : null}
@@ -1280,40 +1289,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
                 </div>
                 <Separator orientation="vertical" className="hidden sm:block" />
 
-                <div className="flex min-w-0 flex-1 items-center">
-                  {isNested && parentItem ? (
-                    <>
-                      <h1 className="sr-only">{title}</h1>
-                      <Breadcrumb className="min-w-0">
-                        <BreadcrumbList>
-                          <BreadcrumbItem>
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <BreadcrumbLink
-                                    render={<Link href={parentItem.href} />}
-                                    aria-label={`Back to ${parentItem.label}`}
-                                  />
-                                }
-                              >
-                                {parentItem.label}
-                              </TooltipTrigger>
-                              <TooltipContent>{`Back to ${parentItem.label}`}</TooltipContent>
-                            </Tooltip>
-                          </BreadcrumbItem>
-                          <BreadcrumbSeparator />
-                          <BreadcrumbItem>
-                            <BreadcrumbPage className="text-h3 text-text-primary truncate">
-                              {title}
-                            </BreadcrumbPage>
-                          </BreadcrumbItem>
-                        </BreadcrumbList>
-                      </Breadcrumb>
-                    </>
-                  ) : (
-                    <h1 className="text-h3 text-text-primary m-0 truncate">{title}</h1>
-                  )}
-                </div>
+                <HeaderTitle title={title} parentItem={isNested ? parentItem : null} />
                 <div className="flex items-center gap-1">
                   <ThemeToggle />
                   {sharedDevice ? null : <InboxBell role={role} />}
