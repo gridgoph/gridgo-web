@@ -669,6 +669,10 @@ describe("Tracker visibility", () => {
 });
 
 describe("nav helpers", () => {
+  it("heads the shop's money page Money, as its rail group says (QA N2)", () => {
+    expect(contextTitleForPath("/supplier/payouts", "supplier")).toBe("Money");
+  });
+
   it("resolves nested job and QA titles", () => {
     expect(contextTitleForPath("/supplier/jobs/ord_1", "supplier")).toBe("Job");
     expect(contextTitleForPath("/ops/orders/ord_1", "ops_admin")).toBe("Order workspace");

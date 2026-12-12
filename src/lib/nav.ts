@@ -278,7 +278,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           id: "supplier-payouts",
           href: "/supplier/payouts",
           label: "Payouts",
-          title: "Payouts",
+          // The page is Money, as its rail group and the prototype name it.
+          title: "Money",
           icon: "payouts",
           ready: true,
           placeholderBody:

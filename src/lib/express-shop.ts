@@ -225,6 +225,17 @@ export function awaitsCounterCode(order: Order): boolean {
   return expressStage(order) === "counter";
 }
 
+/**
+ * A ready pickup whose client has said they are on the way
+ * (`expressOrder.onMyWay`, sent to the Owner, Managers and Staff): handing it
+ * over is the shop's next move, though the job's steps hold none for it.
+ */
+export function clientOnTheWay(order: Order): boolean {
+  if (!awaitsCounterCode(order)) return false;
+  const onMyWay = (order.expressOrder as { onMyWay?: unknown } | null | undefined)?.onMyWay;
+  return onMyWay != null && typeof onMyWay === "object";
+}
+
 /** Seconds left on an offer, never below zero; null when no clock runs. */
 export function offerSecondsLeft(order: ExpressFields, now: Date): number | null {
   const at = Date.parse(expressView(order)?.acceptBy ?? "");

@@ -9,7 +9,7 @@ import { MoneyActivity } from "@/components/supplier-money/MoneyActivity";
 import { MoneyTiles } from "@/components/supplier-money/MoneyTiles";
 import { PayGridgoDialog } from "@/components/supplier-money/PayGridgoDialog";
 import type { Order } from "@/lib/api/types";
-import { cashOutAt, moneyLists } from "@/lib/money-page";
+import { cashOutAt, moneyLists, unacceptedOffersOwed } from "@/lib/money-page";
 import {
   launchBonusSummary,
   type MoneyPeriod,
@@ -67,6 +67,11 @@ export function ShopMoneyOverview({
     [jobs, read.jobs, now],
   );
   const cashOutIso = cashOutAt(read.balances.nextPayoutAt, schedule, now);
+  // Unknown until the jobs load: then the tile reads as it always did.
+  const unaccepted = useMemo(
+    () => (jobs ? unacceptedOffersOwed(jobs, read.history) : null),
+    [jobs, read.history],
+  );
 
   return (
     <div className="flex flex-col gap-3" data-testid="shop-money-overview">
@@ -75,6 +80,7 @@ export function ShopMoneyOverview({
         schedule={schedule}
         payGridgo={read.payGridgo}
         cashOutIso={cashOutIso}
+        unaccepted={unaccepted}
         onPay={() => setPaying(true)}
         now={now}
       />
@@ -84,6 +90,7 @@ export function ShopMoneyOverview({
           cash={lists.cash}
           schedule={schedule}
           counterCashEnabled={read.policy?.counterCashEnabled ?? null}
+          history={read.history}
           onOpenJob={onOpenJob}
         />
       ) : null}

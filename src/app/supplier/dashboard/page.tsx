@@ -17,7 +17,7 @@ import { SoundSwitch } from "@/app/supplier/_components/today/SoundSwitch";
 import { TodayMoneyCard } from "@/app/supplier/_components/today/TodayMoneyCard";
 import { TodayTeamCard } from "@/app/supplier/_components/today/TodayTeamCard";
 import { nextSetupStep, shopIsReady } from "@/app/supplier/_lib/home-next";
-import { doThisFirst, earnedToday, greeting } from "@/app/supplier/_lib/today";
+import { doThisFirst, earnedToday, greeting, todoCount } from "@/app/supplier/_lib/today";
 import {
   ApiError,
   getMyShopMoney,
@@ -185,7 +185,9 @@ export default function SupplierTodayPage() {
       <div className="flex shrink-0 flex-wrap items-end gap-x-4 gap-y-1">
         <div className="flex min-w-0 flex-col">
           <p className="text-caption text-text-muted m-0">{greeting(now, worker?.name ?? user?.name)}</p>
-          <h2 className="text-h2 text-text-primary m-0">{todoTitle(summary.needYou + knocks.waiting.length)}</h2>
+          <h2 className="text-h2 text-text-primary m-0">
+            {todoTitle(todoCount(columns, summary.needYou) + knocks.waiting.length)}
+          </h2>
         </div>
         {setup ? (
           <Link

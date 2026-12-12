@@ -60,6 +60,8 @@ import { ridersWaitingCount } from "@/lib/rider-review";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
 import { shopMoneyNeedsAction } from "@/lib/shop-money";
 import { buildNeedsOperations } from "@/lib/shop-changes";
+import { useKnocks } from "@/app/supplier/_components/knocks/useKnocks";
+import { clientOnTheWay } from "@/lib/express-shop";
 import { needsSupplierAction } from "@/lib/supplier-actions";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { readColourPriceChecks } from "@/lib/colour-pricing";
@@ -204,7 +206,8 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
   },
   "jobs-need-action": {
     resources: ["jobs"],
-    load: async () => (await listJobs()).filter((job) => needsSupplierAction(job)).length,
+    load: async () =>
+      (await listJobs()).filter((job) => needsSupplierAction(job) || clientOnTheWay(job)).length,
   },
   // Refund events invalidate orders, payouts and claims; any of them may move
   // a request. A late case counts only on Super Admin's rail, who decides it.
@@ -345,7 +348,11 @@ function JobsActionCount({
     void load();
   }, [load]);
   const now = useAcceptDeadlines(jobs ?? NO_JOBS);
-  const count = jobs?.filter((job) => needsSupplierAction(job, now)).length;
+  // A client on the way to the counter is a hand-over to do, and a waiting
+  // Night knock is a job to answer: Today counts both, so the badge does too.
+  const knocks = useKnocks();
+  const jobCount = jobs?.filter((job) => needsSupplierAction(job, now) || clientOnTheWay(job)).length;
+  const count = jobCount == null ? undefined : jobCount + knocks.waiting.length;
   useEffect(() => {
     if (count == null) return;
     onCount("jobs-need-action", count);
