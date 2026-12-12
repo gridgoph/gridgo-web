@@ -11,49 +11,8 @@
  */
 
 import type { Order } from "@/lib/api/types";
-import { presentOrderState } from "@/lib/order-state";
 
 import { weekContaining } from "./schedule";
-
-/**
- * The shop's own journey through a job, in the order the work happens.
- *
- * Several API states collapse into one bar because the distinction is
- * Operations', not the shop's: a job waiting for a downpayment and a job whose
- * downpayment is being checked are both "waiting on payment" from the floor.
- * Order carries the meaning here — the chart is a pipeline, so the bars are
- * never re-sorted by size.
- */
-export const PIPELINE_STAGES: readonly {
-  id: string;
-  label: string;
-  states: readonly string[];
-}[] = [
-  { id: "decision", label: "Awaiting your decision", states: ["supplier_assigned"] },
-  {
-    id: "payment",
-    label: "Waiting on payment",
-    states: [
-      "awaiting_initial_payment",
-      "awaiting_downpayment",
-      "initial_payment_review",
-      "downpayment_review",
-    ],
-  },
-  { id: "ready-to-start", label: "Ready to start", states: ["payment_authorized"] },
-  { id: "production", label: "In production", states: ["production"] },
-  // GRIDGO's review of the finished work, or the shop's own packing on an
-  // older order: the same state in either handover.
-  { id: "qc", label: "In review or packing", states: ["supplier_self_qc"] },
-  { id: "dispatch", label: "Waiting for a rider", states: ["ready_for_dispatch"] },
-  {
-    id: "with-rider",
-    label: "With the rider",
-    states: ["rider_assigned", "picked_up", "out_for_delivery", "awaiting_collection"],
-  },
-  { id: "delivered", label: "Delivered", states: ["delivered", "issue_window_open"] },
-  { id: "done", label: "Closed", states: ["completed", "payout_released"] },
-];
 
 /** States where the job is finished as far as the shop's board is concerned. */
 const CLOSED_STATES = new Set(["completed", "payout_released", "cancelled"]);
@@ -66,11 +25,6 @@ export function jobEarningsMinor(job: Order): number {
 /** Still on the board: not closed, not cancelled. */
 export function isOpenJob(job: Order): boolean {
   return !CLOSED_STATES.has(job.state) && !job.cancelledAt;
-}
-
-/** Sum of what every open job pays the shop. */
-export function onTheBoardMinor(jobs: Order[]): number {
-  return jobs.filter(isOpenJob).reduce((total, job) => total + jobEarningsMinor(job), 0);
 }
 
 function parse(iso: string | null | undefined): number | null {
@@ -200,59 +154,4 @@ export function finishedByWeek(
   }
 
   return [...buckets.values()].sort((a, b) => a.weekStart - b.weekStart);
-}
-
-export type StageCount = {
-  id: string;
-  label: string;
-  jobs: number;
-  earningsMinor: number;
-};
-
-/**
- * Jobs per pipeline stage, in pipeline order.
- *
- * Stages the shop has nothing in are dropped, so a small board does not render
- * as nine mostly-empty rows — but the surviving stages keep their pipeline
- * order rather than being ranked by size.
- */
-export function stageCounts(jobs: Order[]): StageCount[] {
-  const byState = new Map<string, StageCount>();
-  const stageFor = new Map<string, string>();
-  for (const stage of PIPELINE_STAGES) {
-    byState.set(stage.id, {
-      id: stage.id,
-      label: stage.label,
-      jobs: 0,
-      earningsMinor: 0,
-    });
-    for (const state of stage.states) stageFor.set(state, stage.id);
-  }
-
-  for (const job of jobs) {
-    const stageId = stageFor.get(job.state);
-    if (!stageId) continue;
-    const bucket = byState.get(stageId);
-    if (!bucket) continue;
-    bucket.jobs += 1;
-    bucket.earningsMinor += jobEarningsMinor(job);
-  }
-
-  return PIPELINE_STAGES.map((stage) => byState.get(stage.id)!).filter((s) => s.jobs > 0);
-}
-
-/**
- * States this shop holds that no pipeline stage claims.
- *
- * The API can move an order into a state the portal has not met yet. Returning
- * them lets the screen say so instead of silently dropping the jobs out of a
- * chart that claims to show the whole board.
- */
-export function unmappedStates(jobs: Order[]): string[] {
-  const known = new Set(PIPELINE_STAGES.flatMap((stage) => stage.states));
-  const missing = new Set<string>();
-  for (const job of jobs) {
-    if (!known.has(job.state)) missing.add(presentOrderState(job.state).label);
-  }
-  return [...missing].sort((a, b) => a.localeCompare(b));
 }

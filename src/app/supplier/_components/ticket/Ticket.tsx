@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink, MessageCircle } from "lucide-react";
 
 import { AcceptWindowCard } from "@/app/supplier/_components/AcceptWindowCard";
 import { ChangeRequestCard } from "@/app/supplier/_components/ChangeRequestCard";
@@ -24,7 +24,7 @@ import { OrderActions } from "@/components/orders/OrderActions";
 import { OrderMeta } from "@/components/orders/OrderMeta";
 import { Timeline } from "@/components/orders/Timeline";
 import { OrderLabels } from "@/components/shop/OrderLabels";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -42,6 +42,7 @@ import { formatDateTime } from "@/lib/format";
 import { instructionsReadAt } from "@/lib/order-changes";
 import { orderReference } from "@/lib/order-reference";
 import { shopTimelineState } from "@/lib/shop-handover";
+import { canDiscuss, discussHref } from "@/lib/shop-messages";
 import { shopLetJobGo } from "@/lib/supplier-actions";
 import {
   drawerStatusOf,
@@ -397,13 +398,27 @@ export function Ticket({
 
       <footer className="flex max-h-[45dvh] flex-col gap-3 overflow-y-auto border-t border-outline-subtle px-5 py-3">
         {showsSteps ? <JobActionBar work={work} showFiles={false} compact /> : null}
-        <Link
-          href={fullPageLink}
-          className="text-body text-text-primary inline-flex min-h-11 w-fit items-center gap-1.5 underline"
-        >
-          <ExternalLink className="size-4" aria-hidden />
-          Open full page
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* The order's client chat, when GRIDGO says it exists for this shop. */}
+          {canDiscuss(job) ? (
+            <Link
+              href={discussHref(job.id)}
+              className={buttonVariants({ variant: "secondary" })}
+              // Messages may already be the page underneath: close either way.
+              onClick={onClose}
+            >
+              <MessageCircle data-icon="inline-start" aria-hidden />
+              Discuss
+            </Link>
+          ) : null}
+          <Link
+            href={fullPageLink}
+            className="text-body text-text-primary inline-flex min-h-11 w-fit items-center gap-1.5 underline"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            Open full page
+          </Link>
+        </div>
       </footer>
 
       <JobDialogs work={work} />

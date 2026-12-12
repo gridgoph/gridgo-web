@@ -342,6 +342,11 @@ export function notificationHref(role: Role, notification: Notification): string
     if (role === "ops_admin") return `/ops/order-chats?order=${order}`;
   }
 
+  // The shop reads its client chats in Messages, with the ticket beside them.
+  if (role === "supplier" && type === "client_shop_chat_message" && notification.orderId) {
+    return `/supplier/chat?order=${encodeURIComponent(notification.orderId)}`;
+  }
+
   if (role === "supplier" && type === "support_message") {
     return notification.threadId
       ? `/supplier/chat?thread=${encodeURIComponent(notification.threadId)}`

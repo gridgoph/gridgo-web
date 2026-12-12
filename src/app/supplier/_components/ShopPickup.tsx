@@ -1,7 +1,7 @@
 "use client";
 
 import { useShopAccess } from "@/lib/auth/shop-access";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bike, ImagePlus, Lock, Mic, MicOff, Phone, PhoneOff, Send, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -36,20 +36,14 @@ import {
 } from "@/lib/order-call";
 import {
   PICKUP_CHAT_IMAGE_MAX_COUNT,
-  PICKUP_CHAT_POLL_MS,
   PICKUP_MESSAGE_MAX,
   messageTime,
   pickupChatEntry,
   pickupChatNotice,
   pickupChatOf,
-  pickupChatUnavailable,
-  pickupSendError,
   riderNameOf,
   senderLabel,
-  validatePickupImage,
-  type PickupChatMessage,
   type PickupChatSummary,
-  type PickupChatUnavailable,
 } from "@/lib/pickup-chat";
 import {
   APPROACH_POLL_MS,
@@ -59,6 +53,8 @@ import {
   type ApproachRoute,
   type RiderApproach,
 } from "@/lib/rider-approach";
+
+import { usePickupChat } from "./usePickupChat";
 
 const REROUTE_METRES = 60;
 
@@ -235,84 +231,31 @@ function ApproachCard({
 }
 
 function PickupConversation({ orderId, fallback }: { orderId: string; fallback: PickupChatSummary }) {
-  const [chat, setChat] = useState<PickupChatSummary | null>(fallback);
-  const [messages, setMessages] = useState<PickupChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [unavailable, setUnavailable] = useState<PickupChatUnavailable | null>(null);
-  const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<File[]>([]);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
+  const {
+    chat,
+    messages,
+    loading,
+    loadError,
+    unavailable,
+    open,
+    draft,
+    setDraft,
+    pending,
+    addFiles,
+    removeFile,
+    sending,
+    sendError,
+    send,
+    reload: load,
+  } = usePickupChat(orderId, fallback);
   const endRef = useRef<HTMLDivElement>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const result = await pickupApi.getPickupChat(orderId);
-      setUnavailable(null);
-      setLoadError(null);
-      if (result.chat) setChat(result.chat);
-      setMessages(result.messages);
-    } catch (error) {
-      const closed = pickupChatUnavailable(error);
-      if (closed) {
-        setUnavailable(closed);
-        setChat(null);
-        setMessages([]);
-      } else {
-        setLoadError("Could not load your messages. Check your connection and try again.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [orderId]);
-
-  useEffect(() => {
-    let gone = false;
-    const run = () => {
-      if (!gone) void load();
-    };
-    run();
-    const timer = setInterval(run, PICKUP_CHAT_POLL_MS);
-    return () => {
-      gone = true;
-      clearInterval(timer);
-    };
-  }, [load]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [messages.length]);
 
-  const open = chat?.status === "open";
   const name = riderNameOf(chat);
   const entry = chat ? pickupChatEntry(chat) : null;
-
-  const send = async () => {
-    const body = draft.trim();
-    if ((!body && pending.length === 0) || sending || !open) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      const fileIds: string[] = [];
-      for (const file of pending) {
-        const stored = await pickupApi.uploadPickupChatImage(file);
-        fileIds.push(stored.fileId);
-      }
-      const posted = fileIds.length
-        ? await pickupApi.sendPickupMessage(orderId, body, { attachmentFileIds: fileIds })
-        : await pickupApi.sendPickupMessage(orderId, body);
-      setDraft("");
-      setPending([]);
-      if (posted.chat) setChat(posted.chat);
-      setMessages((current) => (current.some((row) => row.id === posted.message.id) ? current : [...current, posted.message]));
-    } catch (error) {
-      setSendError(pickupSendError(error));
-      void load();
-    } finally {
-      setSending(false);
-    }
-  };
 
   if (unavailable) {
     return (
@@ -408,7 +351,7 @@ function PickupConversation({ orderId, fallback }: { orderId: string; fallback: 
                     type="button"
                     aria-label={`Remove ${file.name}`}
                     disabled={sending}
-                    onClick={() => setPending((current) => current.filter((_, at) => at !== index))}
+                    onClick={() => removeFile(index)}
                   >
                     <X className="size-3.5" aria-hidden />
                   </button>
@@ -428,18 +371,7 @@ function PickupConversation({ orderId, fallback }: { orderId: string; fallback: 
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
-                  if (!file) return;
-                  const problem = validatePickupImage(file);
-                  if (problem) {
-                    setSendError(problem);
-                    return;
-                  }
-                  if (pending.length >= PICKUP_CHAT_IMAGE_MAX_COUNT) {
-                    setSendError(`A message can include up to ${PICKUP_CHAT_IMAGE_MAX_COUNT} photos.`);
-                    return;
-                  }
-                  setSendError(null);
-                  setPending((current) => [...current, file]);
+                  if (file) addFiles([file]);
                 }}
               />
             </label>
@@ -470,7 +402,7 @@ function PickupConversation({ orderId, fallback }: { orderId: string; fallback: 
   );
 }
 
-function ChatPhoto({ fileId, name }: { fileId: string; name?: string | null }) {
+export function ChatPhoto({ fileId, name }: { fileId: string; name?: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;

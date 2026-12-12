@@ -46,6 +46,7 @@ import {
 import { listCashTopups } from "@/lib/api/cash";
 import { listEarlyAccess } from "@/lib/api/early-access";
 import { waitingTopups } from "@/lib/cash";
+import { shopChatsUnread } from "@/lib/api/shop-chats";
 import { listSupportChatThreads } from "@/lib/api/support-chat";
 import type { InvalidateResource, Order } from "@/lib/api/types";
 import { useLegalInboxReload } from "@/lib/live/useLegalInboxReload";
@@ -158,6 +159,13 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
         (total, thread) => total + Math.max(0, thread.unreadCount ?? 0),
         0,
       ),
+  },
+  // The shop's unread client messages, GRIDGO's own total over its inbox.
+  "shop-chats-unread": {
+    resources: ["chat", "jobs"],
+    // Reading a chat marks it read without a ping.
+    refreshOnNavigate: true,
+    load: shopChatsUnread,
   },
   // Unread order-conversation messages, over the newest 100 conversations:
   // past that the badge is a floor and the desk has the rest.

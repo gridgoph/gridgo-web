@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildCapacitySnapshot,
   committedLoad,
-  formatCapacityFigure,
+  dailyCapacityChange,
   isCapacityCommitting,
+  promisedNow,
   serviceLineDraft,
   serviceLinePatch,
   serviceLineProblem,
@@ -141,14 +142,6 @@ describe("buildCapacitySnapshot", () => {
   });
 });
 
-describe("formatCapacityFigure", () => {
-  it("labels null as unavailable and pluralises units", () => {
-    expect(formatCapacityFigure(null)).toBe("Unavailable");
-    expect(formatCapacityFigure(1)).toBe("1 unit");
-    expect(formatCapacityFigure(12)).toBe("12 units");
-  });
-});
-
 describe("editing a live line (report 39853344)", () => {
   const line = service({
     id: "svc_1",
@@ -190,5 +183,66 @@ describe("editing a live line (report 39853344)", () => {
     expect(serviceLineProblem({ ...draft, capacityDaily: "lots" })).toMatch(/whole number/);
     expect(serviceLineProblem({ ...draft, turnaround: sameDay(600) }, 600)).toMatch(/working days/);
     expect(serviceLineProblem(draft)).toBeNull();
+  });
+});
+
+describe("dailyCapacityChange (the A day box)", () => {
+  const line = service({ id: "s1", state: "live", capacityDaily: 2000, capacityWeekly: 10000 });
+
+  it("saves nothing when the box still holds GRIDGO's figure", () => {
+    expect(dailyCapacityChange(line, "2000")).toEqual({ kind: "unchanged" });
+    expect(dailyCapacityChange(line, " 2000 ")).toEqual({ kind: "unchanged" });
+    expect(dailyCapacityChange(service({ id: "s2", state: "live" }), "")).toEqual({
+      kind: "unchanged",
+    });
+  });
+
+  it("sends only the daily figure", () => {
+    expect(dailyCapacityChange(line, "1500")).toEqual({
+      kind: "save",
+      patch: { capacityDaily: 1500 },
+    });
+  });
+
+  it("asks for a number instead of clearing the figure", () => {
+    expect(dailyCapacityChange(line, "  ")).toEqual({
+      kind: "problem",
+      message: "Type how many you can make in a day, like 500.",
+    });
+  });
+
+  it("refuses what the line's editor refuses, in the same words", () => {
+    expect(dailyCapacityChange(line, "12.5")).toEqual({
+      kind: "problem",
+      message: "Daily capacity is a whole number of units, like 500.",
+    });
+    expect(dailyCapacityChange(line, "20000")).toEqual({
+      kind: "problem",
+      message:
+        "Weekly capacity is lower than daily capacity. Raise the weekly figure or lower the daily one.",
+    });
+  });
+});
+
+describe("promisedNow", () => {
+  it("counts the jobs still in production, and never adds different lines' units into one verdict", () => {
+    const snapshot = buildCapacitySnapshot(
+      [
+        service({ id: "a", state: "live", capacityDaily: 2000 }),
+        service({ id: "b", state: "live", capacityDaily: 4 }),
+      ],
+      [
+        job({ id: "j1", state: "production", quantity: 30 }),
+        job({ id: "j2", state: "ready_for_dispatch", quantity: 10 }),
+        job({ id: "j3", state: "delivered", quantity: 500 }),
+      ],
+    );
+    // 40 units "of 2,004 a day" would read as room while line b (4 a day) has 10 promised.
+    expect(promisedNow(snapshot)).toEqual({ jobs: 2 });
+  });
+
+  it("is zero with nothing in production", () => {
+    const snapshot = buildCapacitySnapshot([service({ id: "a", state: "live" })], []);
+    expect(promisedNow(snapshot)).toEqual({ jobs: 0 });
   });
 });
