@@ -115,6 +115,35 @@ describe("the schedule", () => {
     expect(lines[1]).toContain("3:30 PM");
     expect(lines[1]).toContain("₱50.00 minimum");
   });
+
+  it("names the Monday run under weekly netting, never daily payouts (QA W3)", () => {
+    const weekly = readShopMoneySchedule({
+      ...SCHEDULE,
+      weeklyNettingEnabled: true,
+      weeklyDueWeekday: 1,
+      weeklyDueTime: "23:59",
+    });
+    const lines = howYouEarnLines(weekly)!;
+    expect(lines[0]).toContain("Express jobs are paid in the weekly cash-out");
+    expect(lines[1]).toBe(
+      "GRIDGO pays you once a week, Mondays at 4:00 PM, to your payout QR, after taking out the week's cash fees. GRIDGO pays the transfer fee.",
+    );
+    expect(lines.join(" ")).not.toMatch(/daily|business days/);
+  });
+});
+
+describe("the history's launch-week fee waiver (QA N1)", () => {
+  it("keeps GRIDGO's waiveCounterFee on a bonus award, and nothing when it did not say", () => {
+    const read = readShopMoney({
+      ...body(),
+      history: [
+        { id: "a", kind: "bonus_award", orderId: "ord_1", at: "2026-11-23T00:00:00.000Z", owedDeltaMinor: 0, data: { waiveCounterFee: true } },
+        { id: "b", kind: "entitlement", orderId: "ord_1", at: "2026-11-23T00:00:00.000Z", owedDeltaMinor: 100, data: {} },
+      ],
+    })!;
+    expect(read.history[0]!.waivesCounterFee).toBe(true);
+    expect(read.history[1]).not.toHaveProperty("waivesCounterFee");
+  });
 });
 
 describe("the balances", () => {

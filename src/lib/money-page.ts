@@ -40,6 +40,7 @@ import {
   clockLabel,
   whenLabel,
   type ShopMoneyBalances,
+  type ShopMoneyEntry,
   type ShopMoneyJob,
   type ShopMoneySchedule,
 } from "@/lib/supplier-money";
@@ -178,6 +179,24 @@ function weeklyDue(weekly: NonNullable<ShopMoneySchedule["weekly"]>): string {
   return `${WEEKDAYS[weekly.dueWeekday]} ${clockLabel(weekly.dueTime)}`;
 }
 
+/**
+ * The QR list's title, from the same schedule as the line under it and How
+ * you earn: weekly under weekly netting, daily otherwise, and no rhythm at all
+ * when GRIDGO did not say.
+ */
+export function qrCashOutTitle(schedule: ShopMoneySchedule | null): string {
+  if (!schedule) return "QR orders: cash-out";
+  return schedule.weekly ? "QR orders: weekly cash-out" : "QR orders: daily cash-out";
+}
+
+/** The QR list's empty line, in the title's rhythm. */
+export function qrCashOutEmpty(schedule: ShopMoneySchedule | null): string {
+  if (!schedule) return "No QR jobs paid at the cash-out yet.";
+  return schedule.weekly
+    ? "No QR jobs paid at the weekly cash-out yet."
+    : "No QR jobs paid at the daily cash-out yet.";
+}
+
 /** Under the QR list: when GRIDGO sends what the shop finished. */
 export function qrCashOutLine(schedule: ShopMoneySchedule | null): string {
   if (!schedule) return "GRIDGO sends what you finished to your payout QR.";
@@ -237,6 +256,70 @@ export function cashOutRuleLine(
       : `Still owed at ${clockLabel(schedule.payoutTime)}, it is due by ${clockLabel(schedule.payDeadline)} with Pay GRIDGO.`;
   }
   return null;
+}
+
+/**
+ * Under a collected cash-on-counter job: where GRIDGO's fee on it went. No fee
+ * when GRIDGO waived it for launch week (the job's `bonus_award` says so);
+ * under weekly netting it waits for the Monday cash-out, and only then shows
+ * in You owe GRIDGO; daily, it is there at once. Without the schedule the
+ * line says nothing about timing.
+ */
+export function counterFeeLine(
+  orderId: string,
+  history: readonly Pick<ShopMoneyEntry, "kind" | "orderId" | "waivesCounterFee">[],
+  schedule: ShopMoneySchedule | null,
+): string {
+  const waived = history.some(
+    (entry) =>
+      entry.kind === "bonus_award" &&
+      entry.orderId === orderId &&
+      entry.waivesCounterFee === true,
+  );
+  if (waived) return "No GRIDGO fee: waived for launch week";
+  if (schedule?.weekly) return "The fee settles at the Monday cash-out";
+  if (schedule) return "The fee is in You owe GRIDGO";
+  return "GRIDGO settles its fee with you";
+}
+
+/**
+ * Shop pay GRIDGO has booked on offers the shop has not accepted yet. GRIDGO
+ * books a job's pay when the client pays, before the shop answers, so it is
+ * already inside "GRIDGO owes you" (gridgo-api `syncShopMoney`). Read from the
+ * Owner's money history, per order, so the page can say how much of that
+ * figure waits on an answer. An offer with nothing booked in the period read
+ * is not counted: unknown, never guessed.
+ */
+export function unacceptedOffersOwed(
+  orders: readonly Order[],
+  history: readonly Pick<ShopMoneyEntry, "orderId" | "owedDeltaMinor">[],
+): { minor: number; offers: number } {
+  const booked = new Map<string, number>();
+  for (const entry of history) {
+    if (!entry.orderId) continue;
+    booked.set(entry.orderId, (booked.get(entry.orderId) ?? 0) + entry.owedDeltaMinor);
+  }
+  let minor = 0;
+  let offers = 0;
+  for (const order of orders) {
+    if (order.state !== "supplier_assigned") continue;
+    const status = order.shopAcceptance?.status;
+    if (status && status !== "pending") continue;
+    const amount = booked.get(order.id) ?? 0;
+    if (amount <= 0) continue;
+    minor += amount;
+    offers += 1;
+  }
+  return { minor, offers };
+}
+
+/** The "GRIDGO owes you" tile's line: what the figure is, and how much waits on offers. */
+export function owedTileLine(
+  unaccepted: { minor: number; offers: number } | null,
+): string {
+  if (!unaccepted || unaccepted.minor <= 0) return "Your shop pay, not sent yet";
+  const offers = unaccepted.offers === 1 ? "1 offer" : `${unaccepted.offers} offers`;
+  return `Your shop pay, not sent yet. ${formatPhp(unaccepted.minor)} of it is on ${offers} you have not accepted yet.`;
 }
 
 /* -------------------------------------------------------------------------- */

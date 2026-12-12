@@ -8,11 +8,16 @@ import {
   cashOutRuleLine,
   CASH_OUT_STATUS_WORDS,
   counterCashLine,
+  counterFeeLine,
   feeTileLine,
   moneyLists,
   nextCashOutAt,
+  owedTileLine,
+  qrCashOutEmpty,
   qrCashOutLine,
+  qrCashOutTitle,
   stageCells,
+  unacceptedOffersOwed,
 } from "@/lib/money-page";
 import { readShopMoneySchedule, type ShopMoneySchedule } from "@/lib/supplier-money";
 import { escrowStages, legacyStages, released } from "@/test/payout-plans";
@@ -473,5 +478,75 @@ describe("cashOutRuleLine: the API's net, in the API's terms", () => {
       "The cash-out sends what of this is ready to release to your payout QR. GRIDGO pays the transfer fee.",
     );
     expect(cashOutRuleLine({ netMinor: 12100 }, weekly)).not.toMatch(/minimum|₱100\.00/);
+  });
+});
+
+describe("the QR list's title follows the schedule (QA W3)", () => {
+  it("says daily, weekly, or no rhythm", () => {
+    expect(qrCashOutTitle(schedule())).toBe("QR orders: daily cash-out");
+    expect(qrCashOutTitle(schedule({ weeklyNettingEnabled: true }))).toBe(
+      "QR orders: weekly cash-out",
+    );
+    expect(qrCashOutTitle(null)).toBe("QR orders: cash-out");
+    expect(qrCashOutEmpty(schedule({ weeklyNettingEnabled: true }))).toBe(
+      "No QR jobs paid at the weekly cash-out yet.",
+    );
+  });
+});
+
+describe("a collected counter job's fee (QA N1)", () => {
+  const waived = [{ kind: "bonus_award", orderId: "ord_1", waivesCounterFee: true }];
+  it("says the fee was waived when GRIDGO waived it", () => {
+    expect(counterFeeLine("ord_1", waived, schedule())).toBe(
+      "No GRIDGO fee: waived for launch week",
+    );
+    expect(counterFeeLine("ord_2", waived, schedule())).toBe(
+      "The fee is in You owe GRIDGO",
+    );
+  });
+  it("says when a charged fee settles", () => {
+    expect(counterFeeLine("ord_1", [], schedule({ weeklyNettingEnabled: true }))).toBe(
+      "The fee settles at the Monday cash-out",
+    );
+    expect(counterFeeLine("ord_1", [], null)).toBe("GRIDGO settles its fee with you");
+  });
+});
+
+describe("shop pay booked on offers not accepted yet (QA W2)", () => {
+  const pending = {
+    supplierId: "shop_1",
+    assignedAt: "2026-11-23T01:00:00.000Z",
+    deadlineAt: "2026-11-23T02:00:00.000Z",
+    workingMinutes: 60,
+    status: "pending" as const,
+  };
+  const history = [
+    { orderId: "offer", owedDeltaMinor: 100000 },
+    { orderId: "offer", owedDeltaMinor: 20000 },
+    { orderId: "accepted", owedDeltaMinor: 50000 },
+    { orderId: "declined", owedDeltaMinor: 30000 },
+    { orderId: null, owedDeltaMinor: -6000 },
+  ];
+
+  it("adds up what GRIDGO booked on each unanswered offer, and nothing else", () => {
+    const orders = [
+      order({ id: "offer", state: "supplier_assigned", shopAcceptance: pending }),
+      order({ id: "accepted", state: "production" }),
+      order({
+        id: "declined",
+        state: "supplier_assigned",
+        shopAcceptance: { ...pending, status: "declined" },
+      }),
+      order({ id: "unbooked", state: "supplier_assigned", shopAcceptance: pending }),
+    ];
+    expect(unacceptedOffersOwed(orders, history)).toEqual({ minor: 120000, offers: 1 });
+  });
+
+  it("words the tile without claiming every peso is on accepted jobs", () => {
+    expect(owedTileLine(null)).toBe("Your shop pay, not sent yet");
+    expect(owedTileLine({ minor: 0, offers: 0 })).toBe("Your shop pay, not sent yet");
+    expect(owedTileLine({ minor: 2400000, offers: 9 })).toBe(
+      "Your shop pay, not sent yet. ₱24,000.00 of it is on 9 offers you have not accepted yet.",
+    );
   });
 });

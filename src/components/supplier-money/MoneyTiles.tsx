@@ -9,7 +9,12 @@ import { Button } from "@/components/ui/button";
 import { getMyPayoutAccount } from "@/lib/api/client";
 import type { SupplierPayoutAccount } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
-import { cashOutLine, cashOutRuleLine, feeTileLine } from "@/lib/money-page";
+import {
+  cashOutLine,
+  cashOutRuleLine,
+  feeTileLine,
+  owedTileLine,
+} from "@/lib/money-page";
 import {
   netLine,
   payGridgoNotice,
@@ -38,6 +43,7 @@ export function MoneyTiles({
   schedule,
   payGridgo,
   cashOutIso,
+  unaccepted = null,
   onPay,
   now = new Date(),
 }: {
@@ -46,14 +52,22 @@ export function MoneyTiles({
   payGridgo: PayGridgo | null;
   /** When the next cash-out runs (GRIDGO's, else the schedule's). */
   cashOutIso: string | null;
+  /** Shop pay booked on offers not accepted yet, inside `owedMinor` (`unacceptedOffersOwed`). */
+  unaccepted?: { minor: number; offers: number } | null;
   onPay: () => void;
   now?: Date;
 }) {
   const net = netLine(balances);
   const notice = payGridgo ? payGridgoNotice(payGridgo, balances, now) : null;
   // An open request already says when it is due; the rule would repeat it.
-  const rule =
+  const baseRule =
     notice && balances.netMinor < 0 ? null : cashOutRuleLine(balances, schedule);
+  // An offer's pay is booked before the shop accepts, so it sits in the
+  // balance; it is never ready to release until the work is done.
+  const rule =
+    baseRule && balances.netMinor > 0 && unaccepted && unaccepted.minor > 0
+      ? `${baseRule} Offers you have not accepted yet are not in it.`
+      : baseRule;
   const when = cashOutLine(cashOutIso, now);
   const bothSides = balances.owedMinor > 0 && balances.owingMinor > 0;
   // Captioned as the balance it is: much of it can be staged parts not yet
@@ -131,7 +145,7 @@ export function MoneyTiles({
           testId="balance-owed"
           amountMinor={balances.owedMinor}
           label="GRIDGO owes you"
-          hint="Your shop pay on accepted jobs, not yet sent"
+          hint={owedTileLine(unaccepted)}
         />
 
         <Tile

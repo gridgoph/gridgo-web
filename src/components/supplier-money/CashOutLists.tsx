@@ -9,20 +9,23 @@ import { formatPhp } from "@/lib/format";
 import {
   CASH_OUT_STATUS_WORDS,
   counterCashLine,
+  counterFeeLine,
+  qrCashOutEmpty,
   qrCashOutLine,
+  qrCashOutTitle,
   type CashOutStatus,
   type CounterCashRow,
   type QrCashOutRow,
 } from "@/lib/money-page";
 import { ticketName } from "@/lib/shop-board-ticket";
-import type { ShopMoneySchedule } from "@/lib/supplier-money";
+import type { ShopMoneyEntry, ShopMoneySchedule } from "@/lib/supplier-money";
 
 /** First screenful of each list; "Show all" opens the rest. */
 const SHOWN = 6;
 
 /**
- * The two daily-paid lists side by side (the prototype's "QR orders: daily
- * cash-out" and "Cash on counter"): what each job pays and whether it is in
+ * The two cash-out lists side by side (the prototype's "QR orders: daily
+ * cash-out" and "Cash on counter", the QR title following GRIDGO's rhythm): what each job pays and whether it is in
  * the next cash-out, and for counter cash what to collect, as GRIDGO says it.
  * A row opens the job in the ticket drawer; Ctrl/⌘-click opens the full page.
  */
@@ -31,11 +34,14 @@ export function CashOutLists({
   cash,
   schedule,
   counterCashEnabled,
+  history = [],
   onOpenJob,
 }: {
   qr: QrCashOutRow[];
   cash: CounterCashRow[];
   schedule: ShopMoneySchedule | null;
+  /** The Owner's money history: says whether GRIDGO waived a job's counter fee. */
+  history?: readonly ShopMoneyEntry[];
   /** From the Owner's money read; null when GRIDGO did not say. */
   counterCashEnabled: boolean | null;
   onOpenJob: (orderId: string) => void;
@@ -44,9 +50,9 @@ export function CashOutLists({
     <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
       <MoneyListCard
         testId="qr-cash-out"
-        title="QR orders: daily cash-out"
+        title={qrCashOutTitle(schedule)}
         lead={qrCashOutLine(schedule)}
-        empty="No QR jobs paid at the daily cash-out yet."
+        empty={qrCashOutEmpty(schedule)}
         rows={qr.map((row) => (
           <JobRow
             key={row.order.id}
@@ -98,7 +104,7 @@ export function CashOutLists({
                 </span>
               ) : row.status === "collected" ? (
                 <span className="text-caption text-text-muted">
-                  The fee is in You owe GRIDGO
+                  {counterFeeLine(row.order.id, history, schedule)}
                 </span>
               ) : null
             }

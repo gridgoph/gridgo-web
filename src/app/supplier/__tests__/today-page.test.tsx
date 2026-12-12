@@ -268,3 +268,82 @@ describe("Today with an older API", () => {
     expect(screen.getByRole("heading", { level: 2, name: "All done for now" })).toBeInTheDocument();
   });
 });
+
+describe("Today: the client on the way to the counter (QA W1)", () => {
+  /** The mixed fixture without its Express offer, with the cash pickup's client on the way. */
+  function clientOnTheWay(now: Date): Order[] {
+    return boardFixtures(now)
+      .filter((job) => job.id !== "ord_e1a2b3c4d5e6")
+      .map((job) =>
+        job.id === "ord_d2b9f6e0a347"
+          ? ({
+              ...job,
+              expressOrder: {
+                ...(job.expressOrder as Record<string, unknown>),
+                pickupHandover: "on_my_way_pin",
+                onMyWay: { at: now.toISOString(), updatedAt: now.toISOString(), clientLabel: "Ana R." },
+                counterCollection: { amountMinor: 10_000 },
+              },
+            } as Order)
+          : job,
+      );
+  }
+
+  it.each(["owner", "manager", "staff"] as const)(
+    "%s: leads with The client is coming and the hand-over, not the Regular offer",
+    async (role) => {
+      const now = new Date();
+      const jobs = clientOnTheWay(now);
+      api.listJobs.mockResolvedValue(role === "owner" ? jobs : withoutMoney(jobs));
+      renderAs(role === "owner" ? null : role);
+      const first = await screen.findByTestId("do-this-first");
+      expect(first).toHaveAttribute("data-order-id", "ord_d2b9f6e0a347");
+      expect(within(first).getByRole("heading", { level: 2 })).toHaveTextContent(
+        "The client is coming: Document printing, colour",
+      );
+      expect(within(first).getByRole("button", { name: /Type code/ })).toBeInTheDocument();
+    },
+  );
+
+  it("counts the hand-over in the things to do", async () => {
+    const now = new Date();
+    api.listJobs.mockResolvedValue(boardFixtures(now).filter((job) => job.id !== "ord_e1a2b3c4d5e6"));
+    renderAs(null);
+    const before = (await screen.findByRole("heading", { level: 2, name: /things? to do/ })).textContent;
+    cleanup();
+    api.listJobs.mockResolvedValue(clientOnTheWay(now));
+    renderAs(null);
+    const after = (await screen.findByRole("heading", { level: 2, name: /things? to do/ })).textContent;
+    expect(Number.parseInt(after ?? "", 10)).toBe(Number.parseInt(before ?? "", 10) + 1);
+  });
+});
+
+
+describe("Today: the same quantity words for every role (QA W4)", () => {
+  /** As the API sends it to Staff and Managers: no price and no `unit`, the print lines kept. */
+  function staffView(now: Date): Order[] {
+    return withoutMoney(boardFixtures(now)).map((job) => {
+      if (job.id !== "ord_a83e6b1f4c70") return job;
+      const copy = {
+        ...job,
+        productionItems: [
+          { id: "li_1", itemName: "Flyers, A5", quantity: 10, measurement: null, pricingUnit: "per_package", packageQty: 100 },
+        ],
+      } as Partial<Order>;
+      delete copy.unit;
+      return copy as Order;
+    });
+  }
+
+  it.each(["staff", "manager"] as const)("a %s reads packs of 100, as the Owner does", async (role) => {
+    api.listJobs.mockResolvedValue(staffView(new Date()));
+    renderAs(role);
+    await screen.findAllByTestId("mini-ticket");
+    const ticket = screen
+      .getAllByTestId("mini-ticket")
+      .find((node) => node.getAttribute("data-order-id") === "ord_a83e6b1f4c70")!;
+    expect(ticket).toHaveTextContent(/10\s*packs of 100/);
+    expect(ticket).not.toHaveTextContent(/items/);
+    expect(document.body.textContent).not.toMatch(/₱/);
+  });
+});

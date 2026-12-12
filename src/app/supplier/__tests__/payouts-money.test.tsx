@@ -538,3 +538,123 @@ describe("Money in the redesign's shape", () => {
     );
   });
 });
+
+describe("Money says what its figures are (QA W2, W3, N1)", () => {
+  const OFFER_ID = "ord_0ffe70ffe701";
+  const CASH_ID = "ord_ca5hca5hca5h";
+  /** A Regular offer the client paid for and the shop has not answered yet. */
+  const OFFER = job({
+    id: OFFER_ID,
+    title: "Flyers, A5",
+    state: "supplier_assigned",
+    clientPayment: { methods: ["in_app_qr"], settlement: "staged" },
+    shopAcceptance: {
+      supplierId: "shop_1",
+      assignedAt: "2026-11-23T01:30:00.000Z",
+      deadlineAt: "2026-11-23T02:30:00.000Z",
+      workingMinutes: 60,
+      status: "pending",
+    },
+  });
+  /** Counter cash, handed over and collected. */
+  const CASH_COLLECTED = job({
+    id: CASH_ID,
+    title: "Document printing, colour",
+    state: "completed",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    clientPayment: { methods: ["counter_cash"], settlement: "daily" },
+    expressOrder: { status: "picked_up", pickedUpAt: "2026-11-23T01:00:00.000Z" },
+  });
+  const offerHistory = [
+    { id: "e1", kind: "entitlement", orderId: OFFER_ID, at: "2026-11-23T01:30:00.000Z", owedDeltaMinor: 100000, owingDeltaMinor: 0, data: {} },
+    { id: "e2", kind: "bonus_award", orderId: OFFER_ID, at: "2026-11-23T01:30:00.000Z", owedDeltaMinor: 20000, owingDeltaMinor: 0, data: { waiveCounterFee: true } },
+  ];
+
+  it("says how much of GRIDGO owes you waits on offers not accepted yet, and that the cash-out leaves it out", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.listJobs.mockResolvedValue([EXPRESS_DONE, OFFER]);
+    api.getMyShopMoney.mockResolvedValue(
+      money({
+        balances: { ...BALANCES, owedMinor: 127500, owingMinor: 0, netMinor: 127500 },
+        history: offerHistory,
+      }),
+    );
+    renderPage();
+    const owed = await screen.findByTestId("balance-owed");
+    await waitFor(() =>
+      expect(owed).toHaveTextContent(
+        "Your shop pay, not sent yet. ₱1,200.00 of it is on 1 offer you have not accepted yet.",
+      ),
+    );
+    expect(owed).not.toHaveTextContent("accepted jobs");
+    expect(screen.getByTestId("next-payout")).toHaveTextContent(
+      "Offers you have not accepted yet are not in it.",
+    );
+  });
+
+  it("says nothing about offers when none are waiting", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.listJobs.mockResolvedValue([EXPRESS_DONE]);
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+    await screen.findByTestId("money-row-ord_e1a2b3c4d5e6");
+    expect(screen.getByTestId("balance-owed")).toHaveTextContent("Your shop pay, not sent yet");
+    expect(screen.getByTestId("balance-owed")).not.toHaveTextContent("offer");
+    expect(screen.getByTestId("next-payout")).not.toHaveTextContent("Offers");
+  });
+
+  it("titles the QR list and How you earn with the daily rhythm when GRIDGO pays daily", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+    const qr = await screen.findByTestId("qr-cash-out");
+    expect(within(qr).getByRole("heading", { level: 2 })).toHaveTextContent("QR orders: daily cash-out");
+    expect(screen.getByTestId("how-you-earn")).toHaveTextContent("Express jobs are paid daily");
+  });
+
+  it("titles the QR list and How you earn with the Monday run under weekly netting, never daily", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith({ weeklyNettingEnabled: true, overduePauseEnabled: true }));
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+    const qr = await screen.findByTestId("qr-cash-out");
+    expect(within(qr).getByRole("heading", { level: 2 })).toHaveTextContent("QR orders: weekly cash-out");
+    expect(qr).toHaveTextContent("once a week, Mondays at 4:00 PM");
+    const how = screen.getByTestId("how-you-earn");
+    expect(how).toHaveTextContent("GRIDGO pays you once a week, Mondays at 4:00 PM");
+    expect(how).not.toHaveTextContent(/daily|business days/);
+  });
+
+  it("says a collected job's counter fee was waived for launch week", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.listJobs.mockResolvedValue([CASH_COLLECTED]);
+    api.getMyShopMoney.mockResolvedValue(
+      money({
+        history: [
+          { id: "b1", kind: "bonus_award", orderId: CASH_ID, at: "2026-11-23T00:00:00.000Z", owedDeltaMinor: 600, owingDeltaMinor: 0, data: { waiveCounterFee: true } },
+        ],
+      }),
+    );
+    renderPage();
+    const row = await screen.findByTestId(`money-row-${CASH_ID}`);
+    expect(row).toHaveTextContent("Collected");
+    expect(row).toHaveTextContent("No GRIDGO fee: waived for launch week");
+    expect(row).not.toHaveTextContent("The fee is in You owe GRIDGO");
+  });
+
+  it("keeps the fee words when GRIDGO charged it, by the schedule's rhythm", async () => {
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith());
+    api.listJobs.mockResolvedValue([CASH_COLLECTED]);
+    api.getMyShopMoney.mockResolvedValue(money());
+    renderPage();
+    expect(await screen.findByTestId(`money-row-${CASH_ID}`)).toHaveTextContent(
+      "The fee is in You owe GRIDGO",
+    );
+    cleanup();
+    api.getShopMoneySchedule.mockResolvedValue(scheduleWith({ weeklyNettingEnabled: true }));
+    renderPage();
+    expect(await screen.findByTestId(`money-row-${CASH_ID}`)).toHaveTextContent(
+      "The fee settles at the Monday cash-out",
+    );
+  });
+});

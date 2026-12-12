@@ -96,17 +96,49 @@ function timeLeftKey(ticket: BoardTicket): number {
 }
 
 /**
+ * An Express pickup, ready at the counter, whose client has said they are on
+ * the way (`expressOrder.onMyWay`, sent to the Owner, Managers and Staff).
+ * Handing it over is the shop's next move even though the job list has no
+ * step for it, so Today counts it. A ready pickup whose client has not set
+ * off waits quietly on the Board, as before.
+ */
+export function clientComing(ticket: BoardTicket): boolean {
+  if (expressStage(ticket.order) !== "counter") return false;
+  const express = ticket.order.expressOrder as { onMyWay?: unknown } | null | undefined;
+  const onMyWay = express?.onMyWay;
+  return onMyWay != null && typeof onMyWay === "object";
+}
+
+/** Whether Today counts a ticket as one of the shop's things to do. */
+function onTodayList(ticket: BoardTicket): boolean {
+  return ticket.yourMove || clientComing(ticket);
+}
+
+/**
+ * Today's "N things to do": the Board's own count of the shop's moves, plus
+ * each client on the way to the counter the Board does not count.
+ */
+export function todoCount(columns: readonly BoardColumn[], needYou: number): number {
+  const coming = columns
+    .filter((column) => column.id !== "done")
+    .flatMap((column) => column.tickets)
+    .filter((ticket) => !ticket.yourMove && clientComing(ticket)).length;
+  return needYou + coming;
+}
+
+/**
  * Every ticket that is the shop's move, in the order Today asks for it:
  * Express first (an offer, then the client at the counter, then the press),
  * then the least time left (the answer clock in New, else the ready-by). A
  * ticket with no clock and no ready-by goes last; Done never counts. A step
  * shown but blocked (a claim hold) is not the shop's move, so it is not here.
+ * A client on the way to the counter is (see `clientComing`).
  */
 export function todoOrder(columns: readonly BoardColumn[]): BoardTicket[] {
   const tickets = columns
     .filter((column) => column.id !== "done")
     .flatMap((column) => column.tickets)
-    .filter((ticket) => ticket.yourMove);
+    .filter(onTodayList);
   const rank = (ticket: BoardTicket) => {
     if (!ticket.express) return 10;
     const stage = expressStage(ticket.order);
