@@ -18,6 +18,11 @@ export function notificationHref(role: Role, notification: Notification): string
   // These events carry no current shop ownership. The former shop loses order
   // access after replacement, while the new shop finds its offer in Jobs.
   if (role === "supplier") {
+    if (type === "express_knock") {
+      return notification.knockId
+        ? `/supplier/jobs/knocks/${encodeURIComponent(notification.knockId)}`
+        : "/supplier/jobs";
+    }
     if (type.startsWith("legal.")) return "/supplier/legal";
     if (
       type.startsWith("privacy.") ||
@@ -254,6 +259,13 @@ export function notificationHref(role: Role, notification: Notification): string
     return null;
   }
 
+  // Invite a friend referral updates (gridgo-api#596): staff land on Referrals.
+  if (type.startsWith("referral_")) {
+    if (role === "super_admin") return "/admin/referrals";
+    if (role === "ops_admin") return "/ops/referrals";
+    return null;
+  }
+
   // Client refund notices name the order, not the request, so staff land on
   // the refund inbox with that order and it opens the request. The shop's copy
   // falls through to its job, where the settled payout shows. A shop
@@ -340,6 +352,11 @@ export function notificationHref(role: Role, notification: Notification): string
     const order = encodeURIComponent(notification.orderId);
     if (role === "super_admin") return `/admin/order-chats?order=${order}`;
     if (role === "ops_admin") return `/ops/order-chats?order=${order}`;
+  }
+
+  // The shop reads its client chats in Messages, with the ticket beside them.
+  if (role === "supplier" && type === "client_shop_chat_message" && notification.orderId) {
+    return `/supplier/chat?order=${encodeURIComponent(notification.orderId)}`;
   }
 
   if (role === "supplier" && type === "support_message") {

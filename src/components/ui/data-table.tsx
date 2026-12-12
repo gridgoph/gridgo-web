@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { WithTooltip } from "@/components/ui/icon-button";
 import {
   Tooltip,
   TooltipContent,
@@ -413,15 +414,15 @@ function DataTableViewOptions<T>({ table }: { table: TanstackTable<T> }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="outline" size="sm" className="gap-2">
-            <Columns3 data-icon="inline-start" aria-hidden />
-            <span className="hidden sm:inline">Columns</span>
-            <span className="sr-only sm:hidden">Choose columns</span>
-          </Button>
-        }
-      />
+      <WithTooltip label="Choose columns">
+        <DropdownMenuTrigger
+          render={
+            <Button variant="outline" size="icon" aria-label="Choose columns">
+              <Columns3 aria-hidden />
+            </Button>
+          }
+        />
+      </WithTooltip>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Show columns</DropdownMenuLabel>
@@ -903,7 +904,7 @@ export function DataTable<T>({
         </ul>
 
         {/* Desktop table */}
-        <div className="hidden overflow-x-auto md:block">
+        <div className="hidden md:block">
           <Table>
             {caption ? <caption className="sr-only">{caption}</caption> : null}
             <TableHeader className="bg-surface sticky top-0 z-10">

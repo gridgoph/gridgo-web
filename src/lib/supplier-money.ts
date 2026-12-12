@@ -72,6 +72,11 @@ export type ShopMoneyEntry = {
   owedDeltaMinor: number;
   owingDeltaMinor: number;
   reference: string | null;
+  /**
+   * On a launch-week `bonus_award`: whether GRIDGO waived its counter-cash fee
+   * on this job (`data.waiveCounterFee`). Absent when GRIDGO did not say.
+   */
+  waivesCounterFee?: boolean;
 };
 
 export type PayGridgo = {
@@ -200,6 +205,7 @@ function readEntry(value: unknown, index: number): ShopMoneyEntry | null {
     owedDeltaMinor: int(value.owedDeltaMinor) ?? 0,
     owingDeltaMinor: int(value.owingDeltaMinor) ?? 0,
     reference: text(data.reference),
+    ...(typeof data.waiveCounterFee === "boolean" ? { waivesCounterFee: data.waiveCounterFee } : {}),
   };
 }
 
@@ -631,10 +637,16 @@ export function matchesHistoryFilter(entry: ShopMoneyEntry, filter: HistoryFilte
  */
 export function howYouEarnLines(schedule: ShopMoneySchedule | null): string[] | null {
   if (!schedule) return null;
-  const lines = [
-    "You earn on every job you finish, any time of day. Express jobs are paid daily; other jobs pay in parts as they move.",
-    `GRIDGO pays you at ${clockLabel(schedule.payoutTime)} on business days, to your payout QR. ${formatPhp(schedule.minimumMinor)} minimum: a smaller amount rolls over to the next day, and GRIDGO pays the transfer fee.`,
-  ];
+  // Weekly netting moves the cash-out to Monday: say so, as the QR list does.
+  const lines = schedule.weekly
+    ? [
+        "You earn on every job you finish, any time of day. Express jobs are paid in the weekly cash-out; other jobs pay in parts as they move.",
+        `GRIDGO pays you once a week, Mondays at ${clockLabel(schedule.payoutTime)}, to your payout QR, after taking out the week's cash fees. GRIDGO pays the transfer fee.`,
+      ]
+    : [
+        "You earn on every job you finish, any time of day. Express jobs are paid daily; other jobs pay in parts as they move.",
+        `GRIDGO pays you at ${clockLabel(schedule.payoutTime)} on business days, to your payout QR. ${formatPhp(schedule.minimumMinor)} minimum: a smaller amount rolls over to the next day, and GRIDGO pays the transfer fee.`,
+      ];
   if (schedule.bonusRateBps > 0 && schedule.bonusDays > 0 && schedule.bonusCapMinor > 0) {
     lines.push(
       `Launch week: +${percentLabel(schedule.bonusRateBps)} on your shop pay for ${schedule.bonusDays} days from your first order, up to ${formatPhp(schedule.bonusCapMinor)}.`,

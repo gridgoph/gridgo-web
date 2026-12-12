@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { clampQuantity, describeQuantity, quantityBounds } from "@/lib/quantity";
+import {
+  clampQuantity,
+  describeQuantity,
+  orderQuantityUnit,
+  quantityBounds,
+} from "@/lib/quantity";
 
 describe("describeQuantity", () => {
   it("says what a number actually buys", () => {
@@ -27,5 +32,38 @@ describe("quantityBounds", () => {
     const bounds = quantityBounds("furlong");
     expect(bounds.min).toBe(1);
     expect(Number.isFinite(bounds.max)).toBe(true);
+  });
+});
+
+describe("orderQuantityUnit", () => {
+  it("keeps the order's own unit when the API sent it", () => {
+    expect(
+      orderQuantityUnit({
+        unit: "box100",
+        productionItems: [{ pricingUnit: "per_unit" }],
+      }),
+    ).toBe("box100");
+    expect(orderQuantityUnit({ unit: "" })).toBe("");
+  });
+
+  it("words an order without a unit from its first line, as GRIDGO does", () => {
+    expect(
+      orderQuantityUnit({
+        productionItems: [{ pricingUnit: "per_package", packageQty: 100 }],
+      }),
+    ).toBe("pack100");
+    expect(orderQuantityUnit({ productionItems: [{ pricingUnit: "per_unit" }] })).toBe(
+      "piece",
+    );
+  });
+
+  it("says nothing it cannot match, so the words stay items", () => {
+    expect(
+      orderQuantityUnit({
+        productionItems: [{ pricingUnit: "per_package", packageQty: 50 }],
+      }),
+    ).toBeNull();
+    expect(orderQuantityUnit({ productionItems: [] })).toBeNull();
+    expect(orderQuantityUnit({})).toBeNull();
   });
 });

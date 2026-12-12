@@ -9,13 +9,15 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { ExpressDonePanel } from "@/app/supplier/_components/express/ExpressDonePanel";
 import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
+import { KnockCards } from "@/app/supplier/_components/knocks/KnockCards";
+import { useKnocks } from "@/app/supplier/_components/knocks/useKnocks";
 import { DoThisFirst } from "@/app/supplier/_components/today/DoThisFirst";
 import { MiniBoard } from "@/app/supplier/_components/today/MiniBoard";
 import { SoundSwitch } from "@/app/supplier/_components/today/SoundSwitch";
 import { TodayMoneyCard } from "@/app/supplier/_components/today/TodayMoneyCard";
 import { TodayTeamCard } from "@/app/supplier/_components/today/TodayTeamCard";
 import { nextSetupStep, shopIsReady } from "@/app/supplier/_lib/home-next";
-import { doThisFirst, earnedToday, greeting } from "@/app/supplier/_lib/today";
+import { doThisFirst, earnedToday, greeting, todoCount } from "@/app/supplier/_lib/today";
 import {
   ApiError,
   getMyShopMoney,
@@ -53,6 +55,7 @@ import { missingPapers, todoVerifyNotice } from "@/lib/shop-verification";
  */
 export default function SupplierTodayPage() {
   const { user } = useAuth();
+  const knocks = useKnocks();
   const { staff, worker } = useShopAccess();
   const [jobs, setJobs] = useState<Order[] | null>(null);
   const [readiness, setReadiness] = useState<unknown>(null);
@@ -182,7 +185,9 @@ export default function SupplierTodayPage() {
       <div className="flex shrink-0 flex-wrap items-end gap-x-4 gap-y-1">
         <div className="flex min-w-0 flex-col">
           <p className="text-caption text-text-muted m-0">{greeting(now, worker?.name ?? user?.name)}</p>
-          <h2 className="text-h2 text-text-primary m-0">{todoTitle(summary.needYou)}</h2>
+          <h2 className="text-h2 text-text-primary m-0">
+            {todoTitle(todoCount(columns, summary.needYou) + knocks.waiting.length)}
+          </h2>
         </div>
         {setup ? (
           <Link
@@ -208,18 +213,21 @@ export default function SupplierTodayPage() {
 
       <div className="flex flex-col gap-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,19rem)]">
         <div className="flex min-h-0 flex-col gap-3">
-          <DoThisFirst
-            ticket={first}
-            showMoney={!staff}
-            shortcuts={drawer.openId === null}
-            now={now}
-            onOpen={openTicket}
-            onChanged={replace}
-            onHandedOver={(handed) => {
-              setDone(handed);
-              replace(handed.id, handed);
-            }}
-          />
+          {first || !knocks.waiting.length ? (
+            <DoThisFirst
+              ticket={first}
+              showMoney={!staff}
+              shortcuts={drawer.openId === null}
+              now={now}
+              onOpen={openTicket}
+              onChanged={replace}
+              onHandedOver={(handed) => {
+                setDone(handed);
+                replace(handed.id, handed);
+              }}
+            />
+          ) : null}
+          <KnockCards read={knocks} compact first={!first} />
           <MiniBoard columns={columns} now={now} onOpen={openTicket} className="lg:flex-1" />
         </div>
 

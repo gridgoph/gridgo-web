@@ -5,7 +5,10 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { RefreshCw } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ApiError, listJobs } from "@/lib/api/client";
@@ -13,6 +16,7 @@ import type { Order } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { parseJobFilter, type JobFilterId } from "@/lib/shop-jobs";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
+import { JobKnocks } from "@/app/supplier/_components/knocks/KnockCards";
 import { JobsTable } from "../_components/JobsTable";
 import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 
@@ -20,7 +24,10 @@ import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer"
 export default function SupplierJobsPage() {
   return (
     <Suspense fallback={null}>
-      <SupplierJobsBoard />
+      <div className="flex flex-col gap-4">
+        <JobKnocks />
+        <SupplierJobsBoard />
+      </div>
     </Suspense>
   );
 }
@@ -142,14 +149,15 @@ function SupplierJobsBoard() {
         toolbar={
           // Live updates keep a phone's list current; on a phone the button
           // would take a row of its own above the first job.
-          <Button
-            variant="secondary"
+          <IconButton
+            label="Refresh jobs"
+            variant="outline"
             className="hidden md:inline-flex"
             disabled={loading}
             onClick={() => void load()}
           >
-            Refresh
-          </Button>
+            <RefreshCw aria-hidden />
+          </IconButton>
         }
       />
     </div>

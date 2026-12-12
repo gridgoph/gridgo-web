@@ -16,6 +16,14 @@ function note(partial: Partial<Notification>): Notification {
 }
 
 describe("notificationHref", () => {
+  it("opens a single knock or the grouped queue only in the shop", () => {
+    const single = note({ type: "express_knock", knockId: "a/b" });
+    expect(notificationHref("supplier", single)).toBe("/supplier/jobs/knocks/a%2Fb");
+    expect(notificationHref("supplier", note({ type: "express_knock", knockCount: 2 }))).toBe("/supplier/jobs");
+    expect(notificationHref("ops_admin", single)).toBeNull();
+    expect(notificationHref("super_admin", single)).toBeNull();
+  });
+
   it("lands product template notices on the price check, the desk or the shop's products", () => {
     for (const type of [
       "template_product_price_check",
@@ -468,6 +476,21 @@ it("opens tester reward and invite notices on their tab in each staff tree", () 
   expect(notificationHref("ops_admin", note({ type: "tester_invite_joined" }))).toBe(
     "/ops/founding-testers?tab=invites",
   );
+});
+
+it("opens Invite a friend referral notices on Referrals in each staff tree", () => {
+  for (const type of [
+    "referral_counted",
+    "referral_rewarded",
+    "referral_paused",
+    "referral_not_counted",
+    "referral_cancelled",
+    "referral_mapped",
+  ]) {
+    expect(notificationHref("super_admin", note({ type }))).toBe("/admin/referrals");
+    expect(notificationHref("ops_admin", note({ type }))).toBe("/ops/referrals");
+    expect(notificationHref("supplier", note({ type }))).toBeNull();
+  }
 });
 
 it("opens a rider's review screen in the reader's own tree", () => {

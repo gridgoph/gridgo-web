@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Order } from "@/lib/api/types";
-import { doThisFirst, firstHeadline, todoOrder } from "@/app/supplier/_lib/today";
+import { clientComing, doThisFirst, firstHeadline, todoCount, todoOrder } from "@/app/supplier/_lib/today";
+import { boardSummary } from "@/lib/shop-board-ticket";
 import { boardColumns } from "@/lib/shop-board";
 import { boardFixtures } from "@/test/board-fixtures";
 
@@ -96,5 +97,58 @@ describe("Do this first: the ordering rule", () => {
     const first = doThisFirst(boardColumns(boardFixtures(now), now));
     expect(first?.order.id).toBe("ord_e1a2b3c4d5e6");
     expect(first && firstHeadline(first, now)).toBe("New job: Document printing, A4");
+  });
+});
+
+/** A ready Express pickup at the counter; `onMyWay` once the client has set off. */
+function readyPickup(id: string, onMyWay: boolean): Order {
+  return base({
+    id,
+    state: "ready_for_dispatch",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    readyBy: at(-5 * MINUTE),
+    readyAt: at(-10 * MINUTE),
+    expressOrder: {
+      status: "ready",
+      acceptBy: null,
+      printSettings: [],
+      pickupHandover: "on_my_way_pin",
+      onMyWay: onMyWay ? { at: at(-2 * MINUTE), updatedAt: at(-2 * MINUTE), clientLabel: "Ana R." } : null,
+    },
+  } as Partial<Order> & Pick<Order, "id" | "state">);
+}
+
+describe("Do this first: the client on the way to the counter (QA W1)", () => {
+  it("leads with the hand-over once the client says they are on the way, ahead of a Regular offer", () => {
+    const columns = boardColumns([regularOffer("regular", 5 * MINUTE), readyPickup("coming", true)], NOW);
+    const first = doThisFirst(columns);
+    expect(first?.order.id).toBe("coming");
+    expect(first && firstHeadline(first, NOW)).toBe("The client is coming: Job");
+  });
+
+  it("puts an Express offer before the client at the counter", () => {
+    expect(ids([readyPickup("coming", true), expressOffer("offer", 30_000)])).toEqual(["offer", "coming"]);
+  });
+
+  it("leaves a ready pickup off Today until the client sets off", () => {
+    expect(ids([readyPickup("waiting", false)])).toEqual([]);
+    const ticket = boardColumns([readyPickup("waiting", false)], NOW)
+      .flatMap((column) => column.tickets)
+      .find((t) => t.order.id === "waiting")!;
+    expect(clientComing(ticket)).toBe(false);
+  });
+
+  it("counts the client on the way in Today's things to do, once", () => {
+    const columns = boardColumns([regularOffer("regular", 5 * MINUTE), readyPickup("coming", true)], NOW);
+    const { needYou } = boardSummary(columns, NOW);
+    expect(todoCount(columns, needYou)).toBe(needYou + 1);
+    expect(todoOrder(columns)).toHaveLength(todoCount(columns, needYou));
+  });
+
+  it("never counts a picked-up order, even with the on-the-way record left on it", () => {
+    const gone = readyPickup("gone", true);
+    (gone.expressOrder as Record<string, unknown>).status = "picked_up";
+    expect(ids([gone])).toEqual([]);
   });
 });

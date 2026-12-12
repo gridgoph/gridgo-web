@@ -87,11 +87,12 @@ describe("Share via Messenger", () => {
 });
 
 describe("Staff navigation", () => {
-  it("leaves Staff with To do's Today, Board and All jobs, a read-only My shop and the team, with no Money or settings", () => {
+  it("leaves Staff with To do's Today, Board and All jobs, Messages, a read-only My shop and the team, with no Money or settings", () => {
     expect([...SHOP_STAFF_NAV_IDS]).toEqual([
       "supplier-today",
       "supplier-board",
       "supplier-jobs",
+      "supplier-chat",
       "supplier-my-shop",
       "supplier-team",
     ]);
@@ -99,11 +100,14 @@ describe("Staff navigation", () => {
       "/supplier/dashboard",
       "/supplier/board",
       "/supplier/jobs",
+      "/supplier/chat",
       "/supplier/my-shop",
       "/supplier/team",
     ]);
+    // Messages is a plain row between the groups, as for the Owner.
     expect(navGroupsForRole("supplier", { shopStaff: true }).map((g) => g.label)).toEqual([
       "To do",
+      undefined,
       "My shop",
     ]);
     expect(SHOP_STAFF_HOME).toBe("/supplier/dashboard");
@@ -157,6 +161,8 @@ describe("Staff navigation", () => {
     "/supplier/notice",
     "/supplier/my-shop",
     "/supplier/team",
+    // GRIDGO answers the shop's client and rider chats to Staff.
+    "/supplier/chat",
   ])("lets Staff open %s", (path) => {
     expect(shopStaffAllowsPath(path)).toBe(true);
   });
@@ -175,7 +181,6 @@ describe("Staff navigation", () => {
     "/supplier/record",
     "/supplier/report",
     "/supplier/documents",
-    "/supplier/chat",
     "/supplier/legal",
     "/supplier/privacy",
     "/supplier/jobsX",

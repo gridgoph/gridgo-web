@@ -101,7 +101,7 @@ export function useExpressJobActions({
       await acceptExpressJob(order.id, needsTick);
       onChanged(await getOrder(order.id).catch(() => null));
     } catch (caught) {
-      setError(acceptErrorMessage(caught));
+      setError(acceptErrorMessage(caught, order.expressOrder?.fromKnock));
       onChanged(await getOrder(order.id).catch(() => null));
     } finally {
       setBusy(null);
@@ -132,7 +132,7 @@ export function useExpressJobActions({
       setDeclineOpen(false);
       onChanged(null);
     } catch (caught) {
-      setDeclineError(acceptErrorMessage(caught).replace("Accept", "Your answer"));
+      setDeclineError(acceptErrorMessage(caught, order.expressOrder?.fromKnock).replace("Accept", "Your answer"));
     } finally {
       setBusy(null);
     }
@@ -144,6 +144,7 @@ export function useExpressJobActions({
   const dialogs = (
     <>
       <ExpressDeclineDialog
+        fromKnock={order.expressOrder?.fromKnock}
         open={declineOpen}
         busy={busy === "decline"}
         error={declineError}

@@ -57,6 +57,26 @@ describe("ticketQuantity", () => {
     });
   });
 
+  it("reads the same words for Staff and Managers, whose order has no unit, from its print line (QA W4)", () => {
+    const line = { id: "li_1", itemName: "Flyers, A5", quantity: 2, measurement: null };
+    const owner = job({
+      quantity: 2,
+      unit: "pack100",
+      productionItems: [{ ...line, pricingUnit: "per_package", packageQty: 100 }],
+    } as Partial<Order>);
+    const staff = job({
+      quantity: 2,
+      productionItems: [{ ...line, pricingUnit: "per_package", packageQty: 100 }],
+    } as Partial<Order>);
+    expect(ticketQuantity(owner)).toEqual({ count: "2", unit: "packs of 100" });
+    expect(ticketQuantity(staff)).toEqual(ticketQuantity(owner));
+    expect(
+      ticketQuantity(
+        job({ quantity: 3, productionItems: [{ ...line, pricingUnit: "per_unit" }] } as Partial<Order>),
+      ),
+    ).toEqual({ count: "3", unit: "pieces" });
+  });
+
   it("shows no quantity the API did not send", () => {
     expect(ticketQuantity(job({ quantity: null }))).toBeNull();
     expect(ticketQuantity(job({ quantity: 0 }))).toBeNull();

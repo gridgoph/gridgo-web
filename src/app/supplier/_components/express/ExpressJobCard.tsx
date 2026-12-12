@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bike, Check, FileText, FolderOpen, KeyRound, Printer, Zap } from "lucide-react";
@@ -24,6 +25,30 @@ import { cn } from "@/lib/utils";
 
 import { CounterCodeForm } from "./CounterCodeSheet";
 import { useExpressJobActions } from "./useExpressJobActions";
+
+/** Common frame for an Express offer and a closed-shop knock. */
+export function OfferCard({
+  label, stage, stacked, children,
+}: {
+  label: string;
+  stage: string;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={label}
+      data-express-stage={stage}
+      className={cn(
+        "gg-card flex flex-col gap-4 p-4",
+        !stacked && "md:flex-row md:items-center",
+        stage === "offer" || stage === "knock" ? "border-2 border-text-primary" : "border border-outline",
+      )}
+    >
+      {children}
+    </section>
+  );
+}
 
 /** The two-line label on a big action: the verb, then Bisaya and its key. */
 export function ActionLabel({
@@ -135,15 +160,7 @@ export function ExpressJobCard({
         : "Ready · for the rider";
 
   return (
-    <section
-      aria-label={`Express job${reference ? ` ${reference}` : ""}`}
-      data-express-stage={stage}
-      className={cn(
-        "gg-card flex flex-col gap-4 p-4",
-        !stacked && "md:flex-row md:items-center",
-        offer ? "border-2 border-text-primary" : "border border-outline",
-      )}
-    >
+    <OfferCard label={`Express job${reference ? ` ${reference}` : ""}`} stage={stage} stacked={stacked}>
       <div className="flex min-w-0 flex-1 items-start gap-4">
         <span
           className="bg-surface-variant text-text-primary hidden size-14 shrink-0 items-center justify-center rounded-card sm:flex"
@@ -234,7 +251,9 @@ export function ExpressJobCard({
           ) : null}
           {expired ? (
             <p className="text-body text-text-secondary m-0" role="status">
-              Time to accept ran out. GRIDGO is sending it to the next shop.
+              {order.expressOrder?.fromKnock
+                ? "Time to accept ran out. The client can try another shop."
+                : "Time to accept ran out. GRIDGO is sending it to the next shop."}
             </p>
           ) : null}
         </div>
@@ -332,6 +351,6 @@ export function ExpressJobCard({
           }}
         />
       ) : null}
-    </section>
+    </OfferCard>
   );
 }

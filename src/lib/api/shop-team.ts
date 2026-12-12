@@ -105,15 +105,46 @@ export async function createShopInvite(
   return { invite: result.invite, token: result.token };
 }
 
+export type IssuedJoinQr = CreatedShopInvite & {
+  /**
+   * How long this code lives, in seconds (GRIDGO's join QR setting). Absent
+   * from an older GRIDGO, whose QR is the 24-hour invite that does not rotate.
+   */
+  refreshSeconds?: unknown;
+};
+
+/**
+ * A role QR (`{kind:"qr", role}`): whoever scans it joins at once with that
+ * role. Issuing one cancels the shop's earlier open code for the same role.
+ * Only an Owner may ask for `manager`; the API refuses anyone else.
+ */
+export async function issueJoinQr(
+  role: "staff" | "manager",
+  signal?: AbortSignal,
+): Promise<IssuedJoinQr> {
+  const result = await apiRequest<IssuedJoinQr & { invite: ShopInvite & { refreshSeconds?: unknown } }>(
+    "/me/shop-team/invites",
+    { ...json({ kind: "qr", role }), signal },
+  );
+  return {
+    invite: result.invite,
+    token: result.token,
+    refreshSeconds: result.refreshSeconds ?? result.invite?.refreshSeconds,
+  };
+}
+
 /**
  * "New code": cancel this invite and issue a fresh one of the same kind and
  * recipient in one step. The old link and QR stop working at once; the new
  * token is returned once, like a created invite.
  */
-export async function replaceShopInvite(inviteId: string): Promise<CreatedShopInvite> {
+export async function replaceShopInvite(
+  inviteId: string,
+  signal?: AbortSignal,
+): Promise<CreatedShopInvite> {
   const result = await apiRequest<CreatedShopInvite>(
     `/me/shop-team/invites/${seg(inviteId)}/replace`,
-    json({}),
+    { ...json({}), signal },
   );
   return { invite: result.invite, token: result.token };
 }

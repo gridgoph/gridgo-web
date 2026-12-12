@@ -46,9 +46,11 @@ import {
 import { listCashTopups } from "@/lib/api/cash";
 import { listEarlyAccess } from "@/lib/api/early-access";
 import { waitingTopups } from "@/lib/cash";
+import { shopChatsUnread } from "@/lib/api/shop-chats";
 import { listSupportChatThreads } from "@/lib/api/support-chat";
 import type { InvalidateResource, Order } from "@/lib/api/types";
 import { useLegalInboxReload } from "@/lib/live/useLegalInboxReload";
+import { useLiveOptional } from "@/lib/live/LiveProvider";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import type { NavCountKey } from "@/lib/nav";
@@ -58,6 +60,8 @@ import { ridersWaitingCount } from "@/lib/rider-review";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
 import { shopMoneyNeedsAction } from "@/lib/shop-money";
 import { buildNeedsOperations } from "@/lib/shop-changes";
+import { useKnocks } from "@/app/supplier/_components/knocks/useKnocks";
+import { clientOnTheWay } from "@/lib/express-shop";
 import { needsSupplierAction } from "@/lib/supplier-actions";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
 import { readColourPriceChecks } from "@/lib/colour-pricing";
@@ -158,6 +162,13 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
         0,
       ),
   },
+  // The shop's unread client messages, GRIDGO's own total over its inbox.
+  "shop-chats-unread": {
+    resources: ["chat", "jobs"],
+    // Reading a chat marks it read without a ping.
+    refreshOnNavigate: true,
+    load: shopChatsUnread,
+  },
   // Unread order-conversation messages, over the newest 100 conversations:
   // past that the badge is a floor and the desk has the rest.
   "order-chats-unread": {
@@ -195,7 +206,8 @@ const NAV_COUNT_SOURCES: Record<Exclude<NavCountKey, OrderCountKey>, CountSource
   },
   "jobs-need-action": {
     resources: ["jobs"],
-    load: async () => (await listJobs()).filter((job) => needsSupplierAction(job)).length,
+    load: async () =>
+      (await listJobs()).filter((job) => needsSupplierAction(job) || clientOnTheWay(job)).length,
   },
   // Refund events invalidate orders, payouts and claims; any of them may move
   // a request. A late case counts only on Super Admin's rail, who decides it.
@@ -336,7 +348,11 @@ function JobsActionCount({
     void load();
   }, [load]);
   const now = useAcceptDeadlines(jobs ?? NO_JOBS);
-  const count = jobs?.filter((job) => needsSupplierAction(job, now)).length;
+  // A client on the way to the counter is a hand-over to do, and a waiting
+  // Night knock is a job to answer: Today counts both, so the badge does too.
+  const knocks = useKnocks();
+  const jobCount = jobs?.filter((job) => needsSupplierAction(job, now) || clientOnTheWay(job)).length;
+  const count = jobCount == null ? undefined : jobCount + knocks.waiting.length;
   useEffect(() => {
     if (count == null) return;
     onCount("jobs-need-action", count);
@@ -438,6 +454,9 @@ export function NavCountsProvider({
 }) {
   const [counts, setCounts] = useState<NavCounts>({});
   const orderSources = sources.filter(isOrderCount);
+  // The page and order counts load immediately. Secondary badges would
+  // otherwise queue ahead of the stream and all repeat when it connects.
+  const starting = useLiveOptional()?.starting;
   const onCount = useCallback((source: NavCountKey, count: number) => {
     setCounts((prev) => (prev[source] === count ? prev : { ...prev, [source]: count }));
   }, []);
@@ -450,9 +469,9 @@ export function NavCountsProvider({
       {sources.map((source) =>
         isOrderCount(source) ? null : source === "jobs-need-action" ? (
           <JobsActionCount key={source} onCount={onCount} />
-        ) : (
+        ) : !starting ? (
           <NavCountSource key={source} source={source} pathname={pathname} onCount={onCount} />
-        ),
+        ) : null,
       )}
       {children}
     </NavCountsContext.Provider>

@@ -18,6 +18,7 @@ import {
   shopStatus,
   sortShopRows,
   timeLabel,
+  todayCloseMinute,
   validateClosure,
   validateWeekDraft,
   weekDraftChanged,
@@ -378,6 +379,31 @@ describe("staying open later today", () => {
     expect(extensionPastGridgoHours(1000, gridgo, at("2026-10-16T10:00"))).toBe(false);
     expect(extensionPastGridgoHours(1000, gridgo, at("2026-10-18T10:00"))).toBe(true);
     expect(extensionPastGridgoHours(1200, null, at("2026-10-16T10:00"))).toBeNull();
+  });
+});
+
+describe("todayCloseMinute", () => {
+  it("reads today's usual close, or the extension's when there is one", () => {
+    expect(todayCloseMinute(hours({ isOpenNow: true }), at("2026-10-16T10:00"))).toBe(1080);
+    expect(
+      todayCloseMinute(
+        hours({
+          isOpenNow: true,
+          todayExtension: { day: "2026-10-16", opensMinute: 1080, closesMinute: 1200 },
+        }),
+        at("2026-10-16T10:00"),
+      ),
+    ).toBe(1200);
+  });
+
+  it("ignores yesterday's extension and is null on a shut day", () => {
+    expect(
+      todayCloseMinute(
+        hours({ todayExtension: { day: "2026-10-15", opensMinute: 1080, closesMinute: 1200 } }),
+        at("2026-10-16T10:00"),
+      ),
+    ).toBe(1080);
+    expect(todayCloseMinute(hours(), at("2026-10-18T10:00"))).toBeNull();
   });
 });
 

@@ -1,9 +1,24 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, Info, Plus } from "lucide-react";
+import { Info, Plus, Ticket } from "lucide-react";
 
+import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
+import { ConversationDetails } from "@/components/chat/ConversationDetails";
+import {
+  INBOX_PAGE_SIZE,
+  InboxPager,
+  inboxPageCount,
+  sliceInboxPage,
+} from "@/components/chat/InboxPager";
+import { ClientThread } from "@/components/shop-messages/ClientThread";
+import { LinkedTicket } from "@/components/shop-messages/LinkedTicket";
+import { SupportThread } from "@/components/shop-messages/SupportThread";
+import { ThreadList } from "@/components/shop-messages/ThreadList";
+import { RiderThread } from "@/components/shop-messages/RiderThread";
+import { IconTip, ThreadHeader } from "@/components/shop-messages/ThreadParts";
+import { useSupportChat } from "@/components/shop-messages/useSupportChat";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,611 +31,417 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ErrorState } from "@/components/ui/ErrorState";
-import { Textarea } from "@/components/ui/textarea";
-import { ChatAttachButton } from "@/components/chat/ChatAttachButton";
-import { ChatAvatar } from "@/components/chat/ChatAvatar";
-import { ConversationDetails } from "@/components/chat/ConversationDetails";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { listJobs } from "@/lib/api/client";
+import { listShopChats } from "@/lib/api/shop-chats";
+import type { Order } from "@/lib/api/types";
+import { useShopAccess } from "@/lib/auth/shop-access";
+import { useLiveReload } from "@/lib/live/useLiveReload";
+import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
+import { orderReference } from "@/lib/order-reference";
+import { pickupChatOf } from "@/lib/pickup-chat";
+import type { ShopInboxThread } from "@/lib/shop-inbox";
 import {
-  INBOX_PAGE_SIZE,
-  InboxPager,
-  inboxPageCount,
-  sliceInboxPage,
-} from "@/components/chat/InboxPager";
-import { ApiError, uploadSupportChatImage } from "@/lib/api/client";
-import { openSupportChatStream } from "@/lib/api/support-chat";
-import {
-  deleteSupportChatThread,
-  getSupportChatMe,
-  getSupportChatThread,
-  markSupportChatRead,
-  openSupportChatThread,
-  sendSupportChatMessage,
-} from "@/lib/api/support-chat-party";
-import { SUPPORT_CHAT_IMAGE_MAX_COUNT, validateSupportChatImage } from "@/lib/chatImages";
-import type {
-  SupportChatAttachment,
-  SupportChatMessage,
-  SupportChatThread,
-} from "@/lib/api/types";
-import { ChatTranscript } from "@/components/chat/ChatTranscript";
-import { formatDateTime } from "@/lib/format";
+  linkedJob,
+  messageSections,
+  threadKeyFromSearch,
+  threadSearchParam,
+  type MessageThreadKey,
+} from "@/lib/shop-messages";
 import { cn } from "@/lib/utils";
 
-function errorCopy(error: unknown, action: string): string {
-  if (error instanceof ApiError && error.status === 403) {
-    return "This chat is only available to shop accounts.";
+/** Keep the open chat in the address without a navigation. */
+function writeAddress(key: MessageThreadKey | null) {
+  const url = new URL(window.location.href);
+  for (const name of ["order", "rider", "thread"]) url.searchParams.delete(name);
+  if (key) {
+    const [name, value] = threadSearchParam(key);
+    url.searchParams.set(name, value);
   }
-  if (error instanceof ApiError) {
-    return `Could not ${action}. Check the API and try again.`;
-  }
-  return `Could not ${action}. Try again.`;
-}
-
-function replaceThread(
-  current: SupportChatThread[] | null,
-  thread: SupportChatThread,
-): SupportChatThread[] {
-  const rows = current ?? [];
-  if (!rows.some((row) => row.id === thread.id)) return [thread, ...rows];
-  return rows.map((row) => (row.id === thread.id ? thread : row));
-}
-
-function prependThread(
-  current: SupportChatThread[] | null,
-  thread: SupportChatThread,
-): SupportChatThread[] {
-  const rows = current ?? [];
-  return [thread, ...rows.filter((row) => row.id !== thread.id)];
+  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
 }
 
 /**
- * This shop's Operations conversations. Same personal thread as the supplier
- * app: history, a new chat, one open thread, send, mark read, and the live
- * stream. The staff desk is a different surface.
+ * Messages (shop redesign plan PR 14): the prototype's three panes. On the
+ * left every conversation the shop has, by kind; in the middle the open
+ * one; on the right the ticket it is about, or GRIDGO's conversation
+ * details. Below 1024px the right pane folds into the thread's head, and
+ * below 768px the list and the chat take turns.
  */
-function SupplierChat() {
-  const requestedThread = useSearchParams().get("thread");
-  const [threads, setThreads] = useState<SupportChatThread[] | null>(null);
-  const [messages, setMessages] = useState<SupportChatMessage[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [threadLoading, setThreadLoading] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [inboxNonce, setInboxNonce] = useState(0);
-  const [threadNonce, setThreadNonce] = useState(0);
+function SupplierMessages() {
+  const params = useSearchParams();
+  const access = useShopAccess();
+  const readAddress = () => {
+    const key = threadKeyFromSearch(params);
+    // A GRIDGO thread link means nothing to Staff: GRIDGO refuses it to them.
+    return key?.kind === "gridgo" && access.staff ? null : key;
+  };
+  const requested = readAddress();
+  const requestedKey = requested ? threadSearchParam(requested).join("=") : "";
+  // GRIDGO answers its support chat to the Owner's login only, as before.
+  const gridgo = !access.staff;
+  // Money and the price bar: the Owner in person, never on a shared shop PC
+  // (as the ticket drawer decides).
+  const owner = gridgo && access.role === "owner" && !access.worker;
+  const drawer = useTicketDrawer();
+
+  const [selected, setSelected] = useState<MessageThreadKey | null>(requested);
+  const [inbox, setInbox] = useState<ShopInboxThread[] | null>(null);
+  const [inboxError, setInboxError] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<Order[]>([]);
+  const [now, setNow] = useState(() => new Date());
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [inboxPage, setInboxPage] = useState(0);
-  const [inboxPageSize, setInboxPageSize] = useState(INBOX_PAGE_SIZE);
-  const [messageQuery, setMessageQuery] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SupportChatMessage[]>([]);
-  const [photos, setPhotos] = useState<SupportChatAttachment[]>([]);
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const endRef = useRef<HTMLDivElement | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
-  selectedIdRef.current = selectedId;
+  const [gridgoPage, setGridgoPage] = useState(0);
+  const [gridgoPageSize, setGridgoPageSize] = useState(INBOX_PAGE_SIZE);
 
-  function selectThread(id: string | null) {
-    setSelectedId(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("thread", id);
-    else url.searchParams.delete("thread");
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-  }
-
+  // A notice or a ticket's Discuss can open another chat while the page is open.
   useEffect(() => {
-    setSelectedId(requestedThread || null);
+    setSelected(readAddress());
     setDetailsOpen(false);
-  }, [requestedThread]);
+    // `requestedKey` stands for the address's chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedKey]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void getSupportChatMe()
-      .then((me) => {
-        if (cancelled) return;
-        setThreads(me.threads ?? (me.thread ? [me.thread] : []));
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setThreads(null);
-        setError(errorCopy(err, "open Operations"));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [inboxNonce]);
-
-  useEffect(() => {
-    if (!selectedId) {
-      setMessages([]);
-      setThreadLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setThreadLoading(true);
-    setError(null);
-    setMessages([]);
-    void (async () => {
-      try {
-        const detail = await getSupportChatThread(selectedId);
-        if (cancelled) return;
-        setMessages((current) => {
-          const fromServer = detail.messages ?? [];
-          const known = new Set(fromServer.map((row) => row.id));
-          return [...fromServer, ...current.filter((row) => !known.has(row.id))];
-        });
-        setThreads((current) => replaceThread(current, detail.thread));
-        const read = await markSupportChatRead(detail.thread.id);
-        if (cancelled) return;
-        const fresh = read.thread;
-        if (fresh) setThreads((current) => replaceThread(current, fresh));
-      } catch (err) {
-        if (!cancelled) setError(errorCopy(err, "open this conversation"));
-      } finally {
-        if (!cancelled) setThreadLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, threadNonce]);
-
-  useEffect(() => {
-    if (!selectedId) {
-      setPhotos([]);
-      return;
-    }
-    let cancelled = false;
-    void getSupportChatThread(selectedId, { media: true })
-      .then((detail) => {
-        if (!cancelled) {
-          setPhotos(detail.messages.flatMap((message) => message.attachments ?? []));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setPhotos([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, threadNonce]);
-
-  useEffect(() => {
-    if (!selectedId || !searchQuery.trim()) {
-      setSearchResults([]);
-      return;
-    }
-    let cancelled = false;
-    void getSupportChatThread(selectedId, { q: searchQuery })
-      .then((detail) => {
-        if (!cancelled) setSearchResults(detail.messages);
-      })
-      .catch(() => {
-        if (!cancelled) setSearchResults([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [searchQuery, selectedId]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setSearchQuery(messageQuery), 250);
-    return () => clearTimeout(timer);
-  }, [messageQuery]);
-
-  useEffect(() => {
-    setMessageQuery("");
-    setSearchQuery("");
-    setSearchResults([]);
-    setPhotos([]);
-    setPendingFiles([]);
-    setConfirmDelete(false);
-  }, [selectedId]);
-
-  useEffect(() => {
-    const stream = openSupportChatStream({
-      onEvent: (event) => {
-        setThreads((current) => prependThread(current, event.thread));
-        const openId = selectedIdRef.current;
-        if (!openId || event.thread.id !== openId) return;
-        setMessages((current) =>
-          current.some((row) => row.id === event.message.id)
-            ? current
-            : [...current, event.message],
-        );
-        if (event.message.mine) return;
-        void markSupportChatRead(event.thread.id)
-          .then((result) => {
-            const fresh = result.thread;
-            if (fresh) setThreads((current) => replaceThread(current, fresh));
-          })
-          .catch(() => {});
-      },
-    });
-    return () => stream.close();
+  const select = useCallback((key: MessageThreadKey | null) => {
+    setSelected(key);
+    setDetailsOpen(false);
+    writeAddress(key);
   }, []);
 
+  const support = useSupportChat({
+    enabled: gridgo,
+    selectedId: selected?.kind === "gridgo" ? selected.threadId : null,
+    onSelect: (threadId) => select(threadId ? { kind: "gridgo", threadId } : null),
+  });
+
+  const loadInbox = useSerializedLoad(
+    useCallback(async () => {
+      try {
+        setInbox((await listShopChats()).threads);
+        setInboxError(null);
+      } catch {
+        setInboxError("Client chats could not be loaded.");
+      }
+    }, []),
+  );
+  const loadJobs = useSerializedLoad(
+    useCallback(async () => {
+      try {
+        setJobs(await listJobs());
+        setNow(new Date());
+      } catch {
+        /* Keep the last list: rider rows and the ticket stay as they were. */
+      }
+    }, []),
+  );
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages.length, selectedId]);
+    void loadInbox();
+    void loadJobs();
+  }, [loadInbox, loadJobs]);
+  useLiveReload(["chat", "jobs"], loadInbox);
+  useLiveReload(["jobs"], loadJobs);
 
-  function changeInboxPageSize(next: number) {
-    setInboxPageSize(next);
-    setInboxPage((page) =>
-      page >= inboxPageCount(threads?.length ?? 0, next) ? 0 : page,
+  const sections = useMemo(
+    () =>
+      messageSections({
+        inbox: inbox ?? [],
+        jobs,
+        support: support.threads
+          ? sliceInboxPage(support.threads, gridgoPage, gridgoPageSize)
+          : [],
+        opened: selected,
+        owner: gridgo,
+        now,
+      }),
+    [inbox, jobs, support.threads, gridgoPage, gridgoPageSize, selected, gridgo, now],
+  );
+  const selectedRow = sections
+    .flatMap((section) => section.rows)
+    .find(
+      (row) =>
+        selected &&
+        row.key.kind === selected.kind &&
+        (row.key.kind === "gridgo"
+          ? row.key.threadId === (selected as { threadId: string }).threadId
+          : row.key.orderId === (selected as { orderId: string }).orderId),
     );
-  }
+  const job = linkedJob(selected, jobs);
+  const openTicket = (orderId: string) =>
+    drawer.openTicket(orderId, { onChange: () => void loadJobs() });
 
-  async function openNew() {
-    if (opening) return;
-    setOpening(true);
-    setError(null);
-    try {
-      const opened = await openSupportChatThread();
-      setThreads((current) => replaceThread(current, opened.thread));
-      selectThread(opened.thread.id);
-      setInboxPage(0);
-    } catch (err) {
-      setError(errorCopy(err, "start a new chat"));
-    } finally {
-      setOpening(false);
-    }
-  }
+  const ticketButton =
+    selected && selected.kind !== "gridgo" ? (
+      <Button
+        variant="secondary"
+        className="lg:hidden"
+        onClick={() => openTicket(selected.orderId)}
+      >
+        <Ticket data-icon="inline-start" aria-hidden />
+        Ticket
+      </Button>
+    ) : null;
 
-  async function send() {
-    const body = draft.trim();
-    if (!selectedId || sending) return;
-    if (!body && !pendingFiles.length) return;
-    setSending(true);
-    setError(null);
-    try {
-      const uploadedIds: string[] = [];
-      for (const file of pendingFiles) {
-        const stored = await uploadSupportChatImage(file);
-        uploadedIds.push(stored.fileId);
-      }
-      const posted = uploadedIds.length
-        ? await sendSupportChatMessage(body, selectedId, uploadedIds)
-        : await sendSupportChatMessage(body, selectedId);
-      setDraft("");
-      setPendingFiles([]);
-      selectThread(posted.thread.id);
-      setMessages((current) =>
-        current.some((row) => row.id === posted.message.id)
-          ? current
-          : [...current, posted.message],
-      );
-      setThreads((current) => prependThread(current, posted.thread));
-    } catch (err) {
-      setError(errorCopy(err, "send that message"));
-    } finally {
-      setSending(false);
-    }
-  }
+  const gridgoTotal = support.threads?.length ?? 0;
 
-  function addFiles(list: FileList | null) {
-    if (!list?.length) return;
-    const next = [...pendingFiles];
-    for (const file of Array.from(list)) {
-      const problem = validateSupportChatImage(file);
-      if (problem) {
-        setError(problem);
-        return;
-      }
-      if (next.length >= SUPPORT_CHAT_IMAGE_MAX_COUNT) {
-        setError(`A message can include up to ${SUPPORT_CHAT_IMAGE_MAX_COUNT} photos.`);
-        return;
-      }
-      next.push(file);
-    }
-    setError(null);
-    setPendingFiles(next);
-  }
-
-  async function removeChat() {
-    if (!selectedId || deleting) return;
-    setDeleting(true);
-    try {
-      const id = selectedId;
-      await deleteSupportChatThread(id);
-      setConfirmDelete(false);
-      setThreads((current) => (current ?? []).filter((row) => row.id !== id));
-      if (selectedIdRef.current === id) selectThread(null);
-      setMessages([]);
-    } catch (err) {
-      setError(errorCopy(err, "delete this chat"));
-    } finally {
-      setDeleting(false);
-    }
-  }
-
-  function retry() {
-    if (!threads) {
-      setInboxNonce((n) => n + 1);
-      return;
-    }
-    if (selectedId) setThreadNonce((n) => n + 1);
-    else setInboxNonce((n) => n + 1);
-  }
-
-  if (error && !threads) {
-    return (
-      <ErrorState
-        body={error}
-        action={
-          <Button variant="secondary" onClick={retry}>
-            Retry
-          </Button>
+  let middle: React.ReactNode;
+  if (!selected) {
+    middle = (
+      <div className="flex flex-1 items-center justify-center p-6">
+        <EmptyState
+          title="Pick a conversation"
+          body={
+            gridgo
+              ? "Open a chat with a client, GRIDGO or a rider from the list."
+              : "Open a chat with a client or a rider from the list."
+          }
+        />
+      </div>
+    );
+  } else if (selected.kind === "client") {
+    const ref = orderReference(selected.orderId) ?? selected.orderId;
+    middle = (
+      <ClientThread
+        key={selected.orderId}
+        orderId={selected.orderId}
+        job={job}
+        title={selectedRow?.title ?? "Client"}
+        subtitle={selectedRow?.subtitle ?? ref}
+        owner={owner}
+        onBack={() => select(null)}
+        onRead={() => void loadInbox()}
+        onJobChanged={() => void loadJobs()}
+        aside={ticketButton}
+      />
+    );
+  } else if (selected.kind === "rider") {
+    const chat = job ? pickupChatOf(job) : null;
+    middle = (
+      <>
+        <ThreadHeader
+          title={selectedRow?.title ?? "Your rider"}
+          subtitle={selectedRow?.subtitle ?? orderReference(selected.orderId)}
+          onBack={() => select(null)}
+          aside={ticketButton}
+        />
+        {chat ? (
+          <RiderThread
+            key={selected.orderId}
+            orderId={selected.orderId}
+            fallback={chat}
+            onRead={() => void loadJobs()}
+          />
+        ) : (
+          <p className="text-body text-text-secondary m-0 p-4">
+            {jobs.length
+              ? "This rider chat is closed. GRIDGO keeps a rider chat for a day after the pickup."
+              : "Loading the rider chat…"}
+          </p>
+        )}
+      </>
+    );
+  } else {
+    middle = detailsOpen ? (
+      <ScrollArea className="min-h-0 flex-1 lg:hidden">
+        <div className="p-4">
+          <ConversationDetails
+            name="Operations"
+            subtitle="GRIDGO operations"
+            imageUrl={support.messages.find((message) => !message.mine)?.senderImageUrl}
+            searchValue={support.messageQuery}
+            onSearchValueChange={support.setMessageQuery}
+            searchResults={support.searchResults}
+            photos={support.photos}
+            onDelete={() => setConfirmDelete(true)}
+            onClose={() => setDetailsOpen(false)}
+          />
+        </div>
+      </ScrollArea>
+    ) : (
+      <SupportThread
+        support={support}
+        threadId={selected.threadId}
+        onBack={() => select(null)}
+        aside={
+          <span className="inline-flex lg:hidden">
+            <IconTip label="Conversation details">
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                aria-label="Conversation details"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen(true)}
+              >
+                <Info aria-hidden />
+              </Button>
+            </IconTip>
+          </span>
         }
       />
     );
   }
 
-  const selected = threads?.find((thread) => thread.id === selectedId) ?? null;
+  let right: React.ReactNode = null;
+  if (selected?.kind === "client" || selected?.kind === "rider") {
+    right = (
+      <LinkedTicket
+        job={job}
+        orderId={selected.orderId}
+        showMoney={owner}
+        now={now}
+        onOpen={openTicket}
+      />
+    );
+  } else if (selected?.kind === "gridgo") {
+    right = (
+      <ConversationDetails
+        name="Operations"
+        subtitle="GRIDGO operations"
+        imageUrl={support.messages.find((message) => !message.mine)?.senderImageUrl}
+        searchValue={support.messageQuery}
+        onSearchValueChange={support.setMessageQuery}
+        searchResults={support.searchResults}
+        photos={support.photos}
+        onDelete={() => setConfirmDelete(true)}
+      />
+    );
+  } else {
+    right = (
+      <p className="text-caption text-text-muted m-0">
+        A client or rider chat shows its ticket here.
+      </p>
+    );
+  }
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem-1.5rem)] min-h-0 flex-col gap-3">
-      <p className="text-body text-text-secondary m-0 max-w-prose shrink-0">
-        Your conversations with Operations. Ask about a job, a payout, or anything the
-        desk needs to settle.
-      </p>
-      {error && threads ? (
-        <div
-          role="alert"
-          className="flex shrink-0 flex-col items-start gap-3 rounded-card border border-error bg-surface p-4"
-        >
-          <p className="text-body text-text-secondary m-0">{error}</p>
-          <Button variant="secondary" onClick={retry}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
-      <div
-        className={`grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden ${
-          detailsOpen
-            ? "grid-cols-1 xl:grid-cols-[18rem_minmax(0,1fr)_20rem]"
-            : "lg:grid-cols-[18rem_minmax(0,1fr)]"
-        }`}
+    <div className="flex h-[calc(100dvh-5.5rem)] min-h-[30rem] flex-col gap-3">
+      <p
+        className="text-text-secondary m-0 shrink-0 text-[13px]"
+        style={{ fontFamily: "var(--font-medium)" }}
       >
-        {/* Below 1024px the list and the open conversation take turns: a phone
-            shows one or the other, never an empty "Pick a conversation" box
-            under the list. */}
+        {gridgo
+          ? "Your clients, riders and GRIDGO in one place."
+          : "Your shop's clients and riders in one place."}
+      </p>
+      <div
+        className={cn(
+          "border-outline bg-surface grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[18px] border-[1.5px]",
+          "md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_15rem]",
+        )}
+        data-testid="messages-panes"
+      >
         <aside
-          className={`gg-card h-full min-h-0 flex-col gap-3 overflow-hidden ${
-            detailsOpen ? "hidden xl:flex" : selectedId ? "hidden lg:flex" : "flex"
-          }`}
+          className={cn(
+            "border-outline min-h-0 flex-col md:flex md:border-r-[1.5px]",
+            selected ? "hidden" : "flex",
+          )}
+          aria-label="All messages"
         >
-          <div className="flex shrink-0 items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-h3 text-text-primary m-0">Operations</h2>
-              <p className="text-caption text-text-muted m-0 mt-1">Your conversations</p>
-            </div>
-            <Button
-              variant="secondary"
-              disabled={opening || (loading && !threads)}
-              aria-busy={opening}
-              onClick={() => void openNew()}
-            >
-              <Plus />
-              New chat
-            </Button>
-          </div>
-          <div
-            className="min-h-0 flex-1 overflow-y-auto"
-            role="list"
-            aria-label="Conversations"
-          >
-            {loading && !threads ? (
-              <p className="text-body text-text-muted m-0 px-1 py-3">
-                Loading conversations…
-              </p>
-            ) : !threads?.length ? (
-              <EmptyState
-                title="No conversations yet"
-                body="Start a chat with Operations. It stays here so you can come back to it."
-                action={
-                  <Button
-                    variant="secondary"
-                    disabled={opening}
-                    onClick={() => void openNew()}
+          <ThreadList
+            sections={sections}
+            selected={selected}
+            onSelect={select}
+            status={{
+              clients:
+                inbox === null && !inboxError ? (
+                  <p className="text-text-muted m-0 text-[12.5px]">
+                    Loading client chats…
+                  </p>
+                ) : inboxError && !inbox?.length ? (
+                  <p
+                    className="text-[12.5px] m-0 flex flex-wrap items-center gap-2"
+                    role="alert"
                   >
-                    New chat
-                  </Button>
-                }
-              />
-            ) : (
-              sliceInboxPage(threads, inboxPage, inboxPageSize).map((thread) => {
-                const preview = thread.lastMessagePreview?.trim() || "No messages yet";
-                const active = thread.id === selectedId;
-                return (
-                  <div key={thread.id} role="listitem">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectThread(thread.id);
-                      }}
-                      aria-current={active ? "true" : undefined}
-                      aria-label={`Operations, ${preview}`}
-                      className={cn(
-                        "mb-1 flex w-full items-center gap-2 rounded-[var(--radius-field)] px-3 py-2 text-left",
-                        active ? "bg-muted" : "hover:bg-overlay-hover",
-                      )}
-                    >
-                      <ChatAvatar name="Operations" />
-                      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                        <span className="flex w-full items-center justify-between gap-2">
-                          <span
-                            className="text-body text-text-primary m-0"
-                            style={{ fontFamily: "var(--font-medium)" }}
-                          >
-                            Operations
-                          </span>
-                          {thread.lastMessageAt ? (
-                            <span className="text-caption text-text-muted">
-                              {formatDateTime(thread.lastMessageAt)}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="flex w-full items-center justify-between gap-2">
-                          <span className="text-caption text-text-secondary line-clamp-2 min-w-0">
-                            {preview}
-                          </span>
-                          {thread.unreadCount > 0 ? (
-                            <span className="text-caption text-text-primary">
-                              {thread.unreadCount}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </button>
+                    <span className="text-error">{inboxError}</span>
+                    <Button variant="secondary" onClick={() => void loadInbox()}>
+                      Retry
+                    </Button>
+                  </p>
+                ) : null,
+              gridgo:
+                support.loading && !support.threads ? (
+                  <p className="text-text-muted m-0 text-[12.5px]">
+                    Loading conversations…
+                  </p>
+                ) : support.error && !support.threads ? (
+                  <div className="flex flex-col items-start gap-2" role="alert">
+                    <span className="text-error text-[12.5px]">{support.error}</span>
+                    <Button variant="secondary" onClick={support.retry}>
+                      Retry
+                    </Button>
                   </div>
-                );
-              })
-            )}
-          </div>
-          {threads?.length ? (
-            <InboxPager
-              page={inboxPage}
-              total={threads.length}
-              pageSize={inboxPageSize}
-              onPageChange={setInboxPage}
-              onPageSizeChange={changeInboxPageSize}
-              pageSizeLabel="Conversations per page"
-            />
-          ) : null}
+                ) : null,
+            }}
+            empty={{
+              clients: "No client chats yet. Discuss on a ticket opens its chat here.",
+              gridgo: (
+                <span className="flex flex-col items-start gap-2">
+                  No chats with GRIDGO yet. Start one about a job, a payout or anything
+                  else.
+                </span>
+              ),
+              riders: "No rider chats now. One opens when a rider takes a pickup.",
+            }}
+            headerAction={{
+              gridgo: (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-mr-2"
+                  disabled={support.opening || (support.loading && !support.threads)}
+                  aria-busy={support.opening}
+                  onClick={() => {
+                    setGridgoPage(0);
+                    void support.openNew();
+                  }}
+                >
+                  <Plus data-icon="inline-start" aria-hidden />
+                  New chat
+                </Button>
+              ),
+            }}
+            footer={{
+              gridgo:
+                gridgoTotal > INBOX_PAGE_SIZE ? (
+                  <InboxPager
+                    page={gridgoPage}
+                    total={gridgoTotal}
+                    pageSize={gridgoPageSize}
+                    onPageChange={setGridgoPage}
+                    onPageSizeChange={(next) => {
+                      setGridgoPageSize(next);
+                      setGridgoPage((page) =>
+                        page >= inboxPageCount(gridgoTotal, next) ? 0 : page,
+                      );
+                    }}
+                    pageSizeLabel="Conversations per page"
+                  />
+                ) : null,
+            }}
+          />
         </aside>
 
         <section
-          className={`gg-card h-full min-h-0 min-w-0 flex-col gap-3 overflow-hidden ${
-            detailsOpen ? "hidden xl:flex" : selectedId ? "flex" : "hidden lg:flex"
-          }`}
-        >
-          {!selectedId ? (
-            <EmptyState
-              title="Pick a conversation"
-              body="Open one of your chats with Operations, or start a new one."
-            />
-          ) : (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0 self-start lg:hidden"
-                onClick={() => selectThread(null)}
-              >
-                <ChevronLeft data-icon="inline-start" aria-hidden />
-                All conversations
-              </Button>
-              <div className="flex shrink-0 items-start justify-between gap-3">
-                <button
-                  type="button"
-                  className="flex min-w-0 items-center gap-2 rounded-[var(--radius-field)] text-left hover:bg-overlay-hover"
-                  onClick={() => setDetailsOpen(true)}
-                >
-                  <ChatAvatar name="Operations" />
-                  <span className="min-w-0">
-                    <h2 className="text-h3 text-text-primary m-0">Operations</h2>
-                    <p className="text-caption text-text-muted m-0 mt-1">
-                      GRIDGO operations
-                      {selected?.lastMessageAt
-                        ? ` · ${formatDateTime(selected.lastMessageAt)}`
-                        : ""}
-                    </p>
-                  </span>
-                </button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  aria-label="Conversation details"
-                  aria-expanded={detailsOpen}
-                  onClick={() => setDetailsOpen((open) => !open)}
-                >
-                  <Info />
-                </Button>
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-                {threadLoading && messages.length === 0 ? (
-                  <p className="text-body text-text-muted m-0">Loading messages…</p>
-                ) : messages.length === 0 && !error ? (
-                  <EmptyState
-                    title="No messages yet"
-                    body="Ask about a job, a payout, or anything the desk needs to settle. They write back here."
-                  />
-                ) : (
-                  <ChatTranscript
-                    messages={messages}
-                    party={{ kind: "operations" }}
-                    otherName={() => "Operations"}
-                  />
-                )}
-                <div ref={endRef} />
-              </div>
-              <div className="flex shrink-0 flex-col gap-2">
-                {pendingFiles.length ? (
-                  <p className="text-caption text-text-muted m-0">
-                    {pendingFiles.length === 1
-                      ? pendingFiles[0].name
-                      : `${pendingFiles.length} photos ready to send`}
-                  </p>
-                ) : null}
-                <div className="flex items-end gap-2">
-                  <ChatAttachButton disabled={sending} onFiles={addFiles} />
-                  <Textarea
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    placeholder="Write to Operations"
-                    aria-label="Message Operations"
-                    rows={2}
-                    maxLength={4000}
-                    disabled={sending}
-                    className="min-w-0 flex-1"
-                  />
-                  <Button
-                    variant="primary"
-                    disabled={sending || (!draft.trim() && !pendingFiles.length)}
-                    aria-busy={sending}
-                    onClick={() => void send()}
-                  >
-                    {sending ? "Sending…" : "Send"}
-                  </Button>
-                </div>
-              </div>
-            </>
+          className={cn(
+            "border-outline min-h-0 min-w-0 flex-col lg:border-r-[1.5px]",
+            selected ? "flex" : "hidden md:flex",
           )}
+          aria-label="Conversation"
+        >
+          {middle}
         </section>
 
-        {selectedId ? (
-          <aside
-            className={`gg-card h-full min-h-0 min-w-0 w-full flex-col gap-3 overflow-hidden ${
-              detailsOpen ? "flex" : "hidden"
-            }`}
-          >
-            <ConversationDetails
-              name="Operations"
-              subtitle="GRIDGO operations"
-              imageUrl={messages.find((message) => !message.mine)?.senderImageUrl}
-              searchValue={messageQuery}
-              onSearchValueChange={setMessageQuery}
-              searchResults={searchResults}
-              photos={photos}
-              onDelete={() => setConfirmDelete(true)}
-              onClose={() => setDetailsOpen(false)}
-            />
-          </aside>
-        ) : null}
+        <aside
+          className="hidden min-h-0 min-w-0 flex-col lg:flex"
+          aria-label={selected?.kind === "gridgo" ? "Conversation details" : "The ticket"}
+        >
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="flex flex-col gap-3 p-3.5">{right}</div>
+          </ScrollArea>
+        </aside>
       </div>
+
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -632,11 +453,15 @@ function SupplierChat() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={support.deleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={deleting}
-              onClick={() => void removeChat()}
+              disabled={support.deleting}
+              onClick={() =>
+                void support.remove().then((gone) => {
+                  if (gone) setConfirmDelete(false);
+                })
+              }
             >
               Delete chat
             </AlertDialogAction>
@@ -650,7 +475,7 @@ function SupplierChat() {
 export default function SupplierChatPage() {
   return (
     <Suspense fallback={null}>
-      <SupplierChat />
+      <SupplierMessages />
     </Suspense>
   );
 }

@@ -28,7 +28,7 @@ import { jobFileEvidence } from "@/lib/evidence";
 import { formatDateTime, formatPhp } from "@/lib/format";
 import { presentZone } from "@/lib/order-state";
 import type { Order } from "@/lib/api/types";
-import { describeQuantity } from "@/lib/quantity";
+import { describeQuantity, orderQuantityUnit } from "@/lib/quantity";
 
 type Props = {
   order: Order;
@@ -61,7 +61,7 @@ export function OrderMeta({ order, showMoney = true, fromJobDetails = false }: P
    teaches nothing and would be decoration.
   */
   const rows: { label: string; value: string; icon: LucideIcon }[] = [
-    { label: "Quantity", value: describeQuantity(order.quantity, order.unit), icon: Hash },
+    { label: "Quantity", value: describeQuantity(order.quantity, orderQuantityUnit(order)), icon: Hash },
     { label: "Size", value: order.size || "—", icon: Ruler },
     {
       label: "Material",

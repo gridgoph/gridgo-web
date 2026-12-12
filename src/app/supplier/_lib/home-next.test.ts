@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  dayFace,
-  monthCellLabel,
-  selectedDayEmpty,
-} from "@/app/supplier/_lib/month-board";
+import { dayFace, monthCellLabel } from "@/app/supplier/_lib/month-board";
 import { nextObligations, nextSetupStep, setupHref } from "@/app/supplier/_lib/home-next";
 import type { Order, ShopHours } from "@/lib/api/types";
 
@@ -19,11 +15,8 @@ describe("month schedule", () => {
     const sunday = dayFace(new Date(2026, 9, 25), hours, 0);
     const monday = dayFace(new Date(2026, 9, 26), hours, 0);
     expect(monthCellLabel(closure)).toBe("Closure date");
-    expect(selectedDayEmpty(closure, 0)).toBe("Closed, and nothing promised.");
     expect(monthCellLabel(sunday)).toBe("Not a working day");
-    expect(selectedDayEmpty(sunday, 0)).toBe("Closed, and nothing promised.");
     expect(monthCellLabel(monday)).toBe("Nothing booked");
-    expect(selectedDayEmpty(monday, 0)).toBe("Nothing promised.");
   });
 });
 

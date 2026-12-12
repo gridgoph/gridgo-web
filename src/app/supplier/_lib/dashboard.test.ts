@@ -5,11 +5,8 @@ import {
   isOpenJob,
   jobEarningsMinor,
   medianProductionHours,
-  onTheBoardMinor,
   onTimeSummary,
   productionStartedAt,
-  stageCounts,
-  unmappedStates,
 } from "./dashboard";
 import type { Order, TimelineEntry } from "@/lib/api/types";
 
@@ -56,7 +53,7 @@ describe("jobEarningsMinor", () => {
   });
 });
 
-describe("isOpenJob / onTheBoardMinor", () => {
+describe("isOpenJob", () => {
   it("excludes closed and cancelled jobs from the board", () => {
     expect(isOpenJob(job({ id: "a", state: "production" }))).toBe(true);
     expect(isOpenJob(job({ id: "b", state: "completed" }))).toBe(false);
@@ -64,21 +61,6 @@ describe("isOpenJob / onTheBoardMinor", () => {
     expect(
       isOpenJob(job({ id: "d", state: "production", cancelledAt: "2026-08-02T00:00:00.000Z" })),
     ).toBe(false);
-  });
-
-  it("sums only what is still open", () => {
-    const total = onTheBoardMinor([
-      job({ id: "a", state: "production", supplierSubtotalMinor: 4000 }),
-      job({ id: "b", state: "supplier_self_qc", supplierSubtotalMinor: 1000 }),
-      job({ id: "c", state: "completed", supplierSubtotalMinor: 9999 }),
-      job({
-        id: "d",
-        state: "production",
-        supplierSubtotalMinor: 5000,
-        cancelledAt: "2026-08-02T00:00:00.000Z",
-      }),
-    ]);
-    expect(total).toBe(5000);
   });
 });
 
@@ -211,51 +193,5 @@ describe("finishedByWeek", () => {
   it("ignores a job that was never marked ready", () => {
     const weeks = finishedByWeek([job({ id: "open", state: "production", supplierSubtotalMinor: 9999 })], 8, now);
     expect(weeks.reduce((n, w) => n + w.earningsMinor, 0)).toBe(0);
-  });
-});
-
-describe("stageCounts", () => {
-  it("keeps pipeline order rather than ranking by size", () => {
-    const stages = stageCounts([
-      job({ id: "a", state: "delivered" }),
-      job({ id: "b", state: "production" }),
-      job({ id: "c", state: "production" }),
-      job({ id: "d", state: "supplier_assigned" }),
-    ]);
-    expect(stages.map((s) => s.id)).toEqual(["decision", "production", "delivered"]);
-    expect(stages.map((s) => s.jobs)).toEqual([1, 2, 1]);
-  });
-
-  it("collapses the payment states a shop cannot tell apart", () => {
-    const stages = stageCounts([
-      job({ id: "a", state: "awaiting_downpayment" }),
-      job({ id: "b", state: "downpayment_review" }),
-    ]);
-    expect(stages).toHaveLength(1);
-    expect(stages[0]).toMatchObject({ id: "payment", jobs: 2 });
-  });
-
-  it("drops stages the shop has nothing in", () => {
-    expect(stageCounts([job({ id: "a", state: "production" })]).map((s) => s.id)).toEqual([
-      "production",
-    ]);
-  });
-
-  it("sums what each stage is worth to the shop", () => {
-    const stages = stageCounts([
-      job({ id: "a", state: "production", supplierSubtotalMinor: 1500 }),
-      job({ id: "b", state: "production", supplierSubtotalMinor: 2500 }),
-    ]);
-    expect(stages[0].earningsMinor).toBe(4000);
-  });
-});
-
-describe("unmappedStates", () => {
-  it("names a state no stage claims, in plain language", () => {
-    expect(unmappedStates([job({ id: "a", state: "needs_qa" })])).toEqual(["Needs QA review"]);
-  });
-
-  it("is empty when every job sits in a known stage", () => {
-    expect(unmappedStates([job({ id: "a", state: "production" })])).toEqual([]);
   });
 });

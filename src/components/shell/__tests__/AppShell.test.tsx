@@ -180,6 +180,10 @@ const { ordersRef, listOrdersMock, countMocks, getMyShopStatusMock } = vi.hoiste
 });
 
 vi.mock("@/lib/api/client", () => ({
+  // The rail's Today badge counts waiting Night knocks, as Today does.
+  listShopKnocks: () => Promise.resolve({ count: 0, knocks: [] }),
+  getShopKnock: () => new Promise(() => {}),
+  isApiError: () => false,
   listOrders: listOrdersMock,
   listUsers: countMocks.listUsers,
   listApprovalCases: countMocks.listApprovalCases,

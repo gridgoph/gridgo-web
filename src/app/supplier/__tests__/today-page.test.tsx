@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 vi.stubGlobal("React", React);
 
 const api = vi.hoisted(() => ({
+  listShopKnocks: vi.fn(),
   listJobs: vi.fn(),
   getSupplierReadiness: vi.fn(),
   getMyShopMoney: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@/lib/api/client", async (original) => {
   const actual = await original<typeof import("@/lib/api/client")>();
   return {
     ...actual,
+    listShopKnocks: api.listShopKnocks,
     listJobs: api.listJobs,
     getSupplierReadiness: api.getSupplierReadiness,
     getMyShopMoney: api.getMyShopMoney,
@@ -119,6 +121,7 @@ function renderAs(role: ShopSummary["role"] | null) {
 
 beforeEach(() => {
   const now = new Date();
+  api.listShopKnocks.mockResolvedValue({ count: 0, knocks: [] });
   api.listJobs.mockResolvedValue(boardFixtures(now));
   api.getSupplierReadiness.mockResolvedValue({ ready: true, operational: { ready: true, steps: [], listings: [] } });
   api.getMyShopMoney.mockResolvedValue(MONEY);
@@ -133,6 +136,21 @@ afterEach(() => {
 });
 
 describe("Today, one screen: the Owner", () => {
+  it("counts a waiting knock as the first thing to do when there are no orders", async () => {
+    api.listJobs.mockResolvedValue([]);
+    api.listShopKnocks.mockResolvedValue({ count: 1, knocks: [{
+      id: "k", status: "waiting", createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
+      job: { productType: "documents", fulfillmentMode: "pickup", items: [{ paper: "a4", quantity: 2 }] },
+    }] });
+    renderAs(null);
+    expect(await screen.findByText("1 thing to do")).toBeVisible();
+    const first = within(screen.getByTestId("do-this-first"));
+    expect(first.getByText("See the job")).toHaveAttribute("href", "/supplier/jobs/knocks/k");
+    expect(first.getByRole("timer")).toHaveAccessibleName("5 minutes left to answer");
+    expect(screen.queryByText(/Nothing waiting/)).toBeNull();
+  });
+
   it("leads with the Express offer, with what it pays, its clock and Accept", async () => {
     renderAs(null);
     const first = await screen.findByTestId("do-this-first");
@@ -248,5 +266,84 @@ describe("Today with an older API", () => {
     renderAs(null);
     expect(await screen.findByText(/Nothing waiting on you right now/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "All done for now" })).toBeInTheDocument();
+  });
+});
+
+describe("Today: the client on the way to the counter (QA W1)", () => {
+  /** The mixed fixture without its Express offer, with the cash pickup's client on the way. */
+  function clientOnTheWay(now: Date): Order[] {
+    return boardFixtures(now)
+      .filter((job) => job.id !== "ord_e1a2b3c4d5e6")
+      .map((job) =>
+        job.id === "ord_d2b9f6e0a347"
+          ? ({
+              ...job,
+              expressOrder: {
+                ...(job.expressOrder as Record<string, unknown>),
+                pickupHandover: "on_my_way_pin",
+                onMyWay: { at: now.toISOString(), updatedAt: now.toISOString(), clientLabel: "Ana R." },
+                counterCollection: { amountMinor: 10_000 },
+              },
+            } as Order)
+          : job,
+      );
+  }
+
+  it.each(["owner", "manager", "staff"] as const)(
+    "%s: leads with The client is coming and the hand-over, not the Regular offer",
+    async (role) => {
+      const now = new Date();
+      const jobs = clientOnTheWay(now);
+      api.listJobs.mockResolvedValue(role === "owner" ? jobs : withoutMoney(jobs));
+      renderAs(role === "owner" ? null : role);
+      const first = await screen.findByTestId("do-this-first");
+      expect(first).toHaveAttribute("data-order-id", "ord_d2b9f6e0a347");
+      expect(within(first).getByRole("heading", { level: 2 })).toHaveTextContent(
+        "The client is coming: Document printing, colour",
+      );
+      expect(within(first).getByRole("button", { name: /Type code/ })).toBeInTheDocument();
+    },
+  );
+
+  it("counts the hand-over in the things to do", async () => {
+    const now = new Date();
+    api.listJobs.mockResolvedValue(boardFixtures(now).filter((job) => job.id !== "ord_e1a2b3c4d5e6"));
+    renderAs(null);
+    const before = (await screen.findByRole("heading", { level: 2, name: /things? to do/ })).textContent;
+    cleanup();
+    api.listJobs.mockResolvedValue(clientOnTheWay(now));
+    renderAs(null);
+    const after = (await screen.findByRole("heading", { level: 2, name: /things? to do/ })).textContent;
+    expect(Number.parseInt(after ?? "", 10)).toBe(Number.parseInt(before ?? "", 10) + 1);
+  });
+});
+
+
+describe("Today: the same quantity words for every role (QA W4)", () => {
+  /** As the API sends it to Staff and Managers: no price and no `unit`, the print lines kept. */
+  function staffView(now: Date): Order[] {
+    return withoutMoney(boardFixtures(now)).map((job) => {
+      if (job.id !== "ord_a83e6b1f4c70") return job;
+      const copy = {
+        ...job,
+        productionItems: [
+          { id: "li_1", itemName: "Flyers, A5", quantity: 10, measurement: null, pricingUnit: "per_package", packageQty: 100 },
+        ],
+      } as Partial<Order>;
+      delete copy.unit;
+      return copy as Order;
+    });
+  }
+
+  it.each(["staff", "manager"] as const)("a %s reads packs of 100, as the Owner does", async (role) => {
+    api.listJobs.mockResolvedValue(staffView(new Date()));
+    renderAs(role);
+    await screen.findAllByTestId("mini-ticket");
+    const ticket = screen
+      .getAllByTestId("mini-ticket")
+      .find((node) => node.getAttribute("data-order-id") === "ord_a83e6b1f4c70")!;
+    expect(ticket).toHaveTextContent(/10\s*packs of 100/);
+    expect(ticket).not.toHaveTextContent(/items/);
+    expect(document.body.textContent).not.toMatch(/₱/);
   });
 });

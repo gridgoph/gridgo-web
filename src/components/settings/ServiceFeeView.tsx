@@ -52,6 +52,30 @@ export function ServiceFeeView() {
   }
   if (!settings) return <LoadingBlock label="Loading the service fee…" />;
   // An API from before brackets holds one rate, which Operations reads on each order.
-  if (!hasBracketSettings(settings)) return null;
-  return <ServiceFeeBrackets settings={settings} canEdit={false} />;
+  return (
+    <>
+      {hasBracketSettings(settings) ? <ServiceFeeBrackets settings={settings} canEdit={false} /> : null}
+      <KnockLimits money={settings.shopMoney} />
+    </>
+  );
+}
+
+/** Reuse the same settings read. Only the Super Admin form can change these. */
+export function KnockLimits({ money }: { money: PlatformSettings["shopMoney"] }) {
+  if (money?.knockWaitMinutes == null || money.knocksPerClientPerDay == null) return null;
+  return (
+    <section className="gg-card flex flex-col gap-2" aria-label="Express knocks">
+      <h2 className="text-h3 text-text-primary m-0">Express knocks</h2>
+      <dl className="text-body m-0 flex flex-col gap-2">
+        <div className="flex justify-between gap-3">
+          <dt>Knock wait</dt>
+          <dd className="m-0 tabular-nums">{money.knockWaitMinutes} min</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt>Daily knock limit per client</dt>
+          <dd className="m-0 tabular-nums">{money.knocksPerClientPerDay}</dd>
+        </div>
+      </dl>
+    </section>
+  );
 }

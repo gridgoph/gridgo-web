@@ -23,10 +23,10 @@ import { cn } from "@/lib/utils";
  * The one ink button on the yellow card. The card is the page's yellow; its
  * buttons are ink on yellow in both themes, as the prototype draws them.
  */
-const INK = "rounded-pill border-transparent bg-action-yellow-on text-action-yellow hover:opacity-90";
+export const INK = "rounded-pill border-transparent bg-action-yellow-on text-action-yellow hover:opacity-90";
 
 /** A quiet text step on the yellow card, still a 44px target. */
-const LINK =
+export const LINK =
   "text-action-yellow-on text-body inline-flex min-h-11 cursor-pointer items-center underline underline-offset-2 disabled:opacity-50";
 
 /** "25 pages, ready Today, 2:00 PM. You get ₱75.00." Money for the Owner only. */
@@ -143,7 +143,9 @@ function ExpressFirst({
           ) : null}
           {expired ? (
             <p className="text-body m-0" role="status">
-              Time to accept ran out. GRIDGO is sending it to the next shop.
+              {order.expressOrder?.fromKnock
+                ? "Time to accept ran out. The client can try another shop."
+                : "Time to accept ran out. GRIDGO is sending it to the next shop."}
             </p>
           ) : null}
         </>
@@ -198,27 +200,51 @@ function FirstCard({
   ticket,
   showMoney,
   now,
+  ...props
+}: {
+  ticket: BoardTicket;
+  showMoney: boolean;
+  now: Date;
+  clock: ReactNode;
+  links?: ReactNode;
+  extra?: ReactNode;
+  actions: ReactNode;
+}) {
+  return <FirstOfferCard
+    orderId={ticket.order.id}
+    headline={firstHeadline(ticket, now)}
+    sub={firstSubline(ticket, showMoney, now)}
+    labels={<OrderLabels order={ticket.order} />}
+    {...props}
+  />;
+}
+
+export function FirstOfferCard({
+  orderId,
+  headline,
+  sub,
+  labels,
   clock,
   links,
   extra,
   actions,
 }: {
-  ticket: BoardTicket;
-  showMoney: boolean;
-  now: Date;
+  orderId?: string;
+  headline: string;
+  sub: string;
+  labels?: ReactNode;
   clock: ReactNode;
   /** Secondary steps, under the main button. */
   links?: ReactNode;
   extra?: ReactNode;
   actions: ReactNode;
 }) {
-  const sub = firstSubline(ticket, showMoney, now);
   return (
     <section
       aria-labelledby="do-first-heading"
       className="bg-action-yellow text-action-yellow-on flex flex-col gap-3 rounded-card p-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:px-5 lg:py-3.5"
       data-testid="do-this-first"
-      data-order-id={ticket.order.id}
+      data-order-id={orderId}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1 lg:basis-60">
         <Chip />
@@ -227,10 +253,10 @@ function FirstCard({
           className="m-0 text-[22px] leading-7 tracking-[-0.01em] lg:text-[20px] lg:leading-6"
           style={{ fontFamily: "var(--font-bold)" }}
         >
-          {firstHeadline(ticket, now)}
+          {headline}
         </h2>
         {sub ? <p className="text-body m-0">{sub}</p> : null}
-        <OrderLabels order={ticket.order} />
+        {labels}
         {extra}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">

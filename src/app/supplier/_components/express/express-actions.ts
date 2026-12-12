@@ -77,11 +77,12 @@ export async function markExpressReady(order: Order): Promise<ReadyResult> {
 }
 
 /** The words for a refused Accept. */
-export function acceptErrorMessage(error: unknown): string {
+export function acceptErrorMessage(error: unknown, fromKnock = false): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "shop_acceptance_expired":
       case "express_acceptance_not_pending":
+        if (fromKnock) return "This request is no longer waiting for an answer.";
         return "The five minutes ran out, so GRIDGO sent this job to another shop.";
       case "special_instructions_read_required":
         return "Tick that you read the client's note, then accept.";

@@ -34,6 +34,29 @@ export function quantityBounds(unit: string | null | undefined): QuantityBounds 
   return BOUNDS[unit] ?? FALLBACK;
 }
 
+type UnitLine = { pricingUnit?: string | null; packageQty?: number | null };
+
+/**
+ * The catalog unit to word an order's quantity in. `order.unit` when the API
+ * sent it; else the unit GRIDGO itself gives an order from its first print
+ * line (gridgo-api `catalogUnitFromLine`): a pack of 100 or a piece. The API
+ * leaves `unit` off what Staff and Managers read, but keeps the lines, so every
+ * role reads the same words ("2 packs of 100", never "2 items" for one of
+ * them). Null when neither says, which reads as items, as before.
+ */
+export function orderQuantityUnit(order: {
+  unit?: string | null;
+  productionItems?: readonly UnitLine[] | null;
+}): string | null {
+  if (typeof order.unit === "string") return order.unit;
+  const first = Array.isArray(order.productionItems) ? order.productionItems[0] : null;
+  if (!first) return null;
+  if (first.pricingUnit === "per_package" && Number(first.packageQty) === 100)
+    return "pack100";
+  if (first.pricingUnit === "per_unit") return "piece";
+  return null;
+}
+
 export function clampQuantity(value: number, unit: string | null | undefined): number {
   const bounds = quantityBounds(unit);
   if (!Number.isFinite(value)) return bounds.min;

@@ -40,6 +40,11 @@ type Props = {
   onSave: (draft: WeekDraft) => Promise<string | null>;
   /** Told whether an unsaved edit is open (guided setup hides "Use these hours" meanwhile). */
   onEditingChange?: (editing: boolean) => void;
+  /**
+   * Inside a dialog that already names it (Hours and closed days): no frame
+   * and no heading of its own.
+   */
+  bare?: boolean;
 };
 
 /**
@@ -51,7 +56,7 @@ type Props = {
  * the usual times is the whole week at a glance: usual days muted, a day with
  * its own hours in ink.
  */
-export function WeeklyHoursCard({ hours, now, saving, onSave, onEditingChange }: Props) {
+export function WeeklyHoursCard({ hours, now, saving, onSave, onEditingChange, bare = false }: Props) {
   const saved = weekDraftOf(hours.week, hours.overrides);
   // Null follows what the API holds, so a newer answer replaces an untouched
   // week while an edit in progress is kept.
@@ -87,17 +92,24 @@ export function WeeklyHoursCard({ hours, now, saving, onSave, onEditingChange }:
 
   return (
     <section
-      className="rounded-card border border-outline bg-surface flex flex-col gap-4 p-4"
-      aria-labelledby="weekly-hours-heading"
+      className={
+        bare
+          ? "flex flex-col gap-4"
+          : "rounded-card border border-outline bg-surface flex flex-col gap-4 p-4"
+      }
+      aria-labelledby={bare ? undefined : "weekly-hours-heading"}
+      aria-label={bare ? "Weekly hours" : undefined}
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="weekly-hours-heading" className="text-h3 text-text-primary m-0">
-          Weekly hours
-        </h2>
-        <p className="text-body text-text-secondary m-0 max-w-prose">
-          Pick the days you open.
-        </p>
-      </div>
+      {bare ? null : (
+        <div className="flex flex-col gap-1">
+          <h2 id="weekly-hours-heading" className="text-h3 text-text-primary m-0">
+            Weekly hours
+          </h2>
+          <p className="text-body text-text-secondary m-0 max-w-prose">
+            Pick the days you open.
+          </p>
+        </div>
+      )}
 
       <Field>
         <FieldLabel id="open-days-label">Open days</FieldLabel>

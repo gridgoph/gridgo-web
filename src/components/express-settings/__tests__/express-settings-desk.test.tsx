@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import React from "react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
-import type { AuditEntry } from "@/lib/api/types";
+import { KnockLimits } from "@/components/settings/ServiceFeeView";
+import type { AuditEntry, ShopMoneySettings } from "@/lib/api/types";
 
 vi.stubGlobal("React", React);
 vi.stubGlobal("PointerEvent", MouseEvent);
@@ -68,6 +69,53 @@ afterEach(() => {
 });
 
 describe("Express settings", () => {
+  it("omits knock limits on older servers", async () => {
+    api.getSettings.mockResolvedValue(settings());
+    render(<ExpressSettingsDesk />);
+    await screen.findByLabelText("Job alerts to closed shops, max per day");
+    expect(screen.queryByLabelText("Knock wait")).toBeNull();
+    expect(screen.queryByLabelText("Daily knock limit per client")).toBeNull();
+  });
+
+  it("validates both knock limits and saves only changed shop rules with an audit reason", async () => {
+    const current = settings();
+    const configured = settings({ shopMoney: { ...current.shopMoney, knockWaitMinutes: 15, knocksPerClientPerDay: 3 } });
+    api.getSettings.mockResolvedValue(configured);
+    api.updateSettings.mockResolvedValue(configured);
+    render(<ExpressSettingsDesk />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Suppliers & ranking" }));
+    const minutes = screen.getByLabelText("Knock wait");
+    const daily = screen.getByLabelText("Daily knock limit per client");
+    const save = screen.getByRole("button", { name: "Save changes" });
+    for (const [wait, limit] of [["0", "0"], ["121", "21"], ["1.5", "2.5"]]) {
+      fireEvent.change(minutes, { target: { value: wait } });
+      fireEvent.change(daily, { target: { value: limit } });
+      await userEvent.click(save);
+      expect(minutes).toHaveAttribute("aria-invalid", "true");
+      expect(daily).toHaveAttribute("aria-invalid", "true");
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    }
+    fireEvent.change(minutes, { target: { value: "120" } });
+    fireEvent.change(daily, { target: { value: "1" } });
+    await userEvent.click(save);
+    await userEvent.type(screen.getByLabelText("Why"), "Adjust knock limits");
+    await userEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({
+      expectedVersion: 4,
+      reason: "Adjust knock limits",
+      shopMoney: { knockWaitMinutes: 120, knocksPerClientPerDay: 1 },
+    }));
+  });
+
+  it("shows Operations the current limits without any controls", () => {
+    const { container, rerender } = render(<KnockLimits money={undefined} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<KnockLimits money={{ ...settings().shopMoney, knockWaitMinutes: 1, knocksPerClientPerDay: 20 } as ShopMoneySettings} />);
+    expect(screen.getByText("1 min")).toBeVisible();
+    expect(screen.getByText("20")).toBeVisible();
+    expect(container.querySelector("input,button")).toBeNull();
+  });
+
   it("shows both tabs in the report's order and words; an older API's fixed rules stay read-only", async () => {
     api.getSettings.mockResolvedValue(settings());
     render(<ExpressSettingsDesk />);

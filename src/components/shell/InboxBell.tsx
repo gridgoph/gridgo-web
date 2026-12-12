@@ -15,6 +15,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { IconButton, WithTooltip } from "@/components/ui/icon-button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Popover,
   PopoverContent,
@@ -198,22 +200,22 @@ function InboxList({
   }
 
   return (
-    <ul
-      className={cn(
-        "m-0 flex list-none flex-col overflow-y-auto p-0 [scrollbar-color:var(--color-outline)_transparent] [scrollbar-width:thin]",
-        fill ? "min-h-0 flex-1" : "max-h-[26rem]",
-      )}
+    <ScrollArea
+      className={fill ? "min-h-0 flex-1" : undefined}
+      viewportClassName={fill ? undefined : "max-h-[26rem]"}
     >
-      {notifications.map((notification) => (
-        <SlipRow
-          key={notification.id}
-          notification={notification}
-          onOpen={onOpen}
-          onDelete={onDelete}
-          role={role}
-        />
-      ))}
-    </ul>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {notifications.map((notification) => (
+          <SlipRow
+            key={notification.id}
+            notification={notification}
+            onOpen={onOpen}
+            onDelete={onDelete}
+            role={role}
+          />
+        ))}
+      </ul>
+    </ScrollArea>
   );
 }
 
@@ -221,18 +223,15 @@ function SoundToggle() {
   const { enabled, setEnabled } = useNotificationSound();
   const label = enabled ? "Turn sound off" : "Turn sound on";
   return (
-    <Button
-      variant="ghost"
-      size="icon"
+    <IconButton
+      label={label}
       data-slot="inbox-sound"
       data-state={enabled ? "on" : "off"}
-      aria-label={label}
       aria-pressed={enabled}
-      title={label}
       onClick={() => setEnabled(!enabled)}
     >
       {enabled ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
-    </Button>
+    </IconButton>
   );
 }
 
@@ -450,7 +449,9 @@ export function InboxBell({ role }: { role: Role }) {
             if (!next) setMarkError(null);
           }}
         >
-          <SheetTrigger render={trigger} />
+          <WithTooltip label={unreadLabel(unreadCount)}>
+            <SheetTrigger render={trigger} />
+          </WithTooltip>
           {/* The primitive's own data-[side] width beats a bare w-full, so the
             override has to sit on the same variant. */}
           <SheetContent
@@ -500,7 +501,9 @@ export function InboxBell({ role }: { role: Role }) {
           if (!next) setMarkError(null);
         }}
       >
-        <PopoverTrigger render={trigger} />
+        <WithTooltip label={unreadLabel(unreadCount)}>
+          <PopoverTrigger render={trigger} />
+        </WithTooltip>
         <PopoverContent
           align="end"
           sideOffset={8}

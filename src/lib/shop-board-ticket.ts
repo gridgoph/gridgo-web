@@ -19,7 +19,7 @@ import {
   workLine,
 } from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
-import { quantityBounds } from "@/lib/quantity";
+import { orderQuantityUnit, quantityBounds } from "@/lib/quantity";
 import {
   NOT_CHOSEN_WORDS,
   orderTypeLabel,
@@ -50,7 +50,7 @@ export function ticketQuantity(order: Order): TicketQuantity | null {
   }
   const value = order.quantity;
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
-  const bounds = quantityBounds(order.unit);
+  const bounds = quantityBounds(orderQuantityUnit(order));
   return { count: COUNT.format(value), unit: value === 1 ? bounds.one : bounds.many };
 }
 

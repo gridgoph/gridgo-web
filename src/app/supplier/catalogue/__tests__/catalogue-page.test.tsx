@@ -263,20 +263,20 @@ describe("supplier Catalogues standings (gridgo-web#111)", () => {
     render(<SupplierCataloguesPage />);
     await screen.findByText("Live flyers");
     for (const name of [
-      "All · 6",
-      "Live · 1",
-      "Pending review · 1",
-      "Needs changes · 1",
-      "Hidden by you · 1",
-      "Taken down by GRIDGO · 1",
-      "Not ready yet · 1",
+      "All, 6 listings",
+      "Live, 1 listing",
+      "Pending review, 1 listing",
+      "Needs changes, 1 listing",
+      "Hidden by you, 1 listing",
+      "Taken down by GRIDGO, 1 listing",
+      "Not ready yet, 1 listing",
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
-    await user.click(screen.getByRole("button", { name: "Hidden by you · 1" }));
+    await user.click(screen.getByRole("button", { name: "Hidden by you, 1 listing" }));
     await waitFor(() => expect(screen.queryByText("Live flyers")).toBeNull());
     expect(screen.getByText("Hidden flyers")).toBeVisible();
-    expect(screen.getByText("1 of 6 products.")).toBeVisible();
+    expect(screen.getByText("1 of 6 listings.")).toBeVisible();
     // The cut is applied to the board already read; nothing new is asked for.
     expect(mocks.listCatalogItems).toHaveBeenCalledTimes(2);
   });
@@ -290,8 +290,7 @@ describe("supplier Catalogues standings (gridgo-web#111)", () => {
     expect(within(card("Hidden flyers")).getByText("Hidden by you")).toBeVisible();
   });
 
-  it("leaves a status with nothing in it out of the row and the phone select", async () => {
-    const user = userEvent.setup();
+  it("leaves a status with nothing in it out of the chip row", async () => {
     mocks.listCatalogItems.mockResolvedValue({
       items: [item("live", "Live flyers")],
       total: 1,
@@ -305,9 +304,9 @@ describe("supplier Catalogues standings (gridgo-web#111)", () => {
     });
     render(<SupplierCataloguesPage />);
     expect(await screen.findByText("Live flyers")).toBeVisible();
-    expect(screen.getByRole("button", { name: "All · 1" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Live · 1" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /· 0/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "All, 1 listing" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Live, 1 listing" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /, 0 listings/ })).toBeNull();
     for (const label of [
       "Pending review",
       "Needs changes",
@@ -317,11 +316,6 @@ describe("supplier Catalogues standings (gridgo-web#111)", () => {
     ]) {
       expect(screen.queryByRole("button", { name: new RegExp(label) })).toBeNull();
     }
-    await user.click(screen.getByRole("combobox", { name: "Show products by status" }));
-    expect(await screen.findByRole("option", { name: "All · 1" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "Live · 1" })).toBeVisible();
-    expect(screen.queryByRole("option", { name: /Pending review/ })).toBeNull();
-    expect(screen.queryByRole("option", { name: /· 0/ })).toBeNull();
   });
 
   it("keeps a live edit in review to one status line", async () => {
@@ -503,7 +497,7 @@ describe("supplier Catalogues with GRIDGO templates (gridgo-supplier#268)", () =
     render(<SupplierCataloguesPage />);
     expect(await screen.findByText("Own flyers")).toBeVisible();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Add a product" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Add a listing" })).toHaveAttribute(
         "href",
         "/supplier/catalogue/add",
       ),
@@ -524,7 +518,7 @@ describe("supplier Catalogues with GRIDGO templates (gridgo-supplier#268)", () =
   it("keeps the custom builder as Add on an API without templates", async () => {
     render(<SupplierCataloguesPage />);
     expect(await screen.findByText("Live flyers")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add a product" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Add a listing" })).toHaveAttribute(
       "href",
       "/supplier/catalogue/new",
     );

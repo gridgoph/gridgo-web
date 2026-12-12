@@ -80,6 +80,7 @@ export type NavIconKey =
   | "promotions"
   | "home-promos"
   | "founding-testers"
+  | "referrals"
   | "play-testers"
   | "early-access"
   | "cash"
@@ -166,7 +167,8 @@ export type NavCountKey =
   | "early-access-waiting"
   | "rider-reviews-waiting"
   | "cash-topups-waiting"
-  | "shop-money-open";
+  | "shop-money-open"
+  | "shop-chats-unread";
 
 /**
  * One rail section. A missing `label` is a top-level cluster (Overview / Jobs)
@@ -262,6 +264,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "chat",
           ready: true,
           placeholderBody: "",
+          // Unread client messages across the shop's Express chats (`GET /me/shop-chats`).
+          count: "shop-chats-unread",
         },
       ],
     },
@@ -275,7 +279,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           id: "supplier-payouts",
           href: "/supplier/payouts",
           label: "Payouts",
-          title: "Payouts",
+          // The page is Money, as its rail group and the prototype name it.
+          title: "Money",
           icon: "payouts",
           ready: true,
           placeholderBody:
@@ -789,6 +794,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          // Invite a friend referrals (gridgo-api#596, docs/INVITE_FRIEND_API.md).
+          id: "ops-referrals",
+          href: "/ops/referrals",
+          label: "Referrals",
+          title: "Invite a friend referrals",
+          icon: "referrals",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           // Google Play's 14-day closed test (gridgo-api docs/TESTER_PROGRAM_API.md).
           id: "ops-play-testers",
           href: "/ops/play-testers",
@@ -1266,6 +1281,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          // Invite a friend referrals (gridgo-api#596, docs/INVITE_FRIEND_API.md).
+          id: "admin-referrals",
+          href: "/admin/referrals",
+          label: "Referrals",
+          title: "Invite a friend referrals",
+          icon: "referrals",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           // Google Play's 14-day closed test (gridgo-api docs/TESTER_PROGRAM_API.md).
           id: "admin-play-testers",
           href: "/admin/play-testers",
@@ -1679,6 +1704,10 @@ export const SHOP_STAFF_NAV_IDS: ReadonlySet<string> = new Set([
   "supplier-today",
   "supplier-board",
   "supplier-jobs",
+  // Client and rider chats: GRIDGO answers `/me/shop-chats` and the order
+  // chats to Staff and Managers (gridgo-api `staffRouteAllowed`). The GRIDGO
+  // support chat stays the Owner's; the Messages page hides it for them.
+  "supplier-chat",
   // Read-only shop status and the positive team view (gridgoph/gridgo-web#328).
   "supplier-my-shop",
   "supplier-team",
@@ -1843,15 +1872,18 @@ export function contextTitleForPath(
   // Nested workspaces that share a list parent
   if (/^\/supplier\/jobs\/[^/]+\/files$/.test(pathname)) return "Job files";
   // A shop opens a job, not an order workspace (Operations' word).
+  if (pathname.startsWith("/supplier/jobs/knocks/")) return "Knock";
   if (pathname.startsWith("/supplier/jobs/")) return "Job";
   if (pathname === "/supplier/catalogue/new") return "Custom product";
-  if (pathname === "/supplier/catalogue/add") return "Add a product";
+  if (pathname === "/supplier/catalogue/add") return "Add a listing";
   if (pathname === "/supplier/catalogue/ask") return "Ask GRIDGO";
   if (pathname === "/supplier/catalogue/setup") return "Let GRIDGO set it up";
   if (pathname === "/supplier/catalogue/check") return "Check your products";
   if (pathname === "/supplier/setup/ready") return "Setup done";
   if (pathname === "/supplier/setup") return "Set up your shop";
   if (pathname === "/supplier/phone-app") return "Phone app";
+  // The rail says Capacity; the page says what it is for (shop redesign PR 12).
+  if (pathname === "/supplier/capacity") return "How much you can make";
   if (pathname === "/supplier/notice") return "Opening update";
   if (pathname.startsWith("/supplier/catalogue/")) return "Product";
   if (pathname === "/admin/catalogue/jobs/new") return "Add print job";

@@ -163,6 +163,10 @@ the workspace's Client and shop chat row and the rail's unread count re-read on 
 approval record (`order_approval_recorded`) opens its order, where the Client approval row
 shows it.
 
+A shop's `client_shop_chat_message` opens Messages with that order's client chat and its
+ticket beside it: `/supplier/chat?order=:id`. A ticket's **Discuss** opens the same address.
+Messages re-reads its list, the open chat and the rail's unread count on `chat` and `jobs`.
+
 A listing take-down or restore (`listing_suspended`, `listing_restored`) reaches only the
 owning shop and opens that listing's editor (`/supplier/catalogue/:catalogItemId`), or the
 catalogue when the notice has no id. The API addresses catalogue invalidation to the shop,

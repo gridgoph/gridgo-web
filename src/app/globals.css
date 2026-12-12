@@ -174,7 +174,10 @@
   /* Text */
   --color-text-primary: #1a1a1a;
   --color-text-secondary: #4a4a4a;
-  --color-text-muted: #7a7a7a;
+  /* Muted ink, pulled 30% toward text-secondary: the mobile pair's #7a7a7a
+     reads 4.0:1 on the canvas, under AA for the captions it carries. Mixed
+     from the two existing greys, so there is no new hex; 5.0:1 on canvas. */
+  --color-text-muted: color-mix(in srgb, #4a4a4a 30%, #7a7a7a);
 
   /* Lines */
   --color-outline: #dcdcdc;
@@ -326,7 +329,7 @@
   --secondary: #f0f0f0;
   --secondary-foreground: #1a1a1a;
   --muted: #f0f0f0;
-  --muted-foreground: #7a7a7a;
+  --muted-foreground: var(--color-text-muted);
   --accent: #f0f0f0;
   --accent-foreground: #1a1a1a;
   --destructive: #c62828;
@@ -363,7 +366,7 @@
 
     --color-text-primary: #f0f0f0;
     --color-text-secondary: #cccccc;
-    --color-text-muted: #808080;
+    --color-text-muted: color-mix(in srgb, #cccccc 30%, #808080);
 
     --color-outline: #2e2e2e;
     --color-outline-subtle: #1e1e1e;
@@ -394,7 +397,7 @@
     --secondary: #1e1e1e;
     --secondary-foreground: #f0f0f0;
     --muted: #1e1e1e;
-    --muted-foreground: #808080;
+    --muted-foreground: var(--color-text-muted);
     --accent: #1e1e1e;
     --accent-foreground: #f0f0f0;
     --destructive: #ef5350;
@@ -427,7 +430,7 @@
 
   --color-text-primary: #f0f0f0;
   --color-text-secondary: #cccccc;
-  --color-text-muted: #808080;
+  --color-text-muted: color-mix(in srgb, #cccccc 30%, #808080);
 
   --color-outline: #2e2e2e;
   --color-outline-subtle: #1e1e1e;
@@ -461,7 +464,7 @@
   --secondary: #1e1e1e;
   --secondary-foreground: #f0f0f0;
   --muted: #1e1e1e;
-  --muted-foreground: #808080;
+  --muted-foreground: var(--color-text-muted);
   --accent: #1e1e1e;
   --accent-foreground: #f0f0f0;
   --destructive: #ef5350;
@@ -694,6 +697,13 @@ textarea:focus-visible,
   --tw-ring-offset-shadow: 0 0 #0000;
 }
 
+/* A ScrollArea viewport sits flush in a parent that clips it (the rail, board
+   lanes, the ticket drawer), so its ring is drawn inside. Unlayered and after
+   the rules above, so it beats both them and the viewport's own utility. */
+[data-slot="scroll-area-viewport"]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Registry controls inherit GRIDGO's 44px touch-target floor globally. */
 [data-slot="toggle"],
 [data-sidebar="menu-button"],
@@ -701,6 +711,50 @@ textarea:focus-visible,
 [data-slot="dropdown-menu-item"] {
   min-height: 44px;
   min-width: 44px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Scrollbars: one quiet treatment in light and dark. A thin thumb in the      */
+/* muted ink on a clear track, for the page and every native scroller; inner   */
+/* panes that use ScrollArea (src/components/ui/scroll-area.tsx) draw the same */
+/* thumb themselves. Both derive from --color-text-muted, so dark follows.     */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-text-muted) 85%, transparent);
+}
+
+@layer base {
+  /* `scrollbar-width` does not inherit, so it is set on every element; a
+     `no-scrollbar` utility or ScrollArea's own viewport still wins. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  /* Browsers without the standard properties (older Safari). Where the
+     standard ones apply, these are ignored. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: var(--radius-pill);
+    background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
 }
 
 /* Rider map. Leaflet builds pins and popups outside React, so they are styled

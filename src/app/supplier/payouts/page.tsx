@@ -4,6 +4,7 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 
 import {
   addShopEarnings,
@@ -21,6 +22,7 @@ import { EvidenceStrip } from "@/components/orders/EvidencePreview";
 import { MilestoneList } from "@/components/orders/MilestoneList";
 import { OrderTypeLabel, PaymentLabel } from "@/components/shop/OrderLabels";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -204,9 +206,14 @@ export default function SupplierPayoutsPage() {
             </p>
           )}
         </div>
-        <Button variant="secondary" disabled={loading} onClick={() => void load()}>
-          Refresh
-        </Button>
+        <IconButton
+          label="Refresh money"
+          variant="outline"
+          disabled={loading}
+          onClick={() => void load()}
+        >
+          <RefreshCw aria-hidden />
+        </IconButton>
       </div>
 
       {issuesNote ? (

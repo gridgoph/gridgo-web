@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import Link from "next/link";
 
 import { BoardTicketCard } from "@/components/shop/BoardTicketCard";
 import { OrderLabelsLegend } from "@/components/shop/OrderLabels";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { BoardColumn, BoardLaneId } from "@/lib/shop-board";
 import { DONE_LANE_LIMIT, type BoardSummary } from "@/lib/shop-board-ticket";
@@ -98,43 +99,47 @@ function Lane({
         {column.sub}
       </p>
 
-      <ul
-        className="m-0 flex min-h-0 flex-1 list-none flex-col gap-4 overflow-y-auto px-0.5 pt-4 pb-2"
-        aria-label={`${column.name} tickets`}
-      >
-        {loading ? (
-          [0, 1].map((key) => (
-            <li key={key}>
-              <Skeleton className="h-36 w-full rounded-sm" />
+      {/* Each lane scrolls on its own with the shared quiet thumb; a lane that
+          overflows makes room for it, so the thumb never sits on a ticket. */}
+      <ScrollArea className="min-h-0 flex-1">
+        <ul
+          className="m-0 flex list-none flex-col gap-4 px-0.5 pt-4 pb-2 in-data-has-overflow-y:pr-3"
+          aria-label={`${column.name} tickets`}
+        >
+          {loading ? (
+            [0, 1].map((key) => (
+              <li key={key}>
+                <Skeleton className="h-36 w-full rounded-sm" />
+              </li>
+            ))
+          ) : tickets.length === 0 ? (
+            <li className="text-text-muted text-xs">
+              {searching ? "No match" : "Nothing here"}
             </li>
-          ))
-        ) : tickets.length === 0 ? (
-          <li className="text-text-muted text-xs">
-            {searching ? "No match" : "Nothing here"}
-          </li>
-        ) : (
-          tickets.map((ticket) => (
-            <li key={ticket.order.id}>
-              <BoardTicketCard
-                ticket={ticket}
-                showMoney={showMoney}
-                now={now}
-                onOpen={onOpenTicket}
-              />
+          ) : (
+            tickets.map((ticket) => (
+              <li key={ticket.order.id}>
+                <BoardTicketCard
+                  ticket={ticket}
+                  showMoney={showMoney}
+                  now={now}
+                  onOpen={onOpenTicket}
+                />
+              </li>
+            ))
+          )}
+          {hidden > 0 ? (
+            <li className="text-xs">
+              <Link
+                href="/supplier/jobs"
+                className="text-text-primary underline underline-offset-2"
+              >
+                {hidden} more in All jobs
+              </Link>
             </li>
-          ))
-        )}
-        {hidden > 0 ? (
-          <li className="text-xs">
-            <Link
-              href="/supplier/jobs"
-              className="text-text-primary underline underline-offset-2"
-            >
-              {hidden} more in All jobs
-            </Link>
-          </li>
-        ) : null}
-      </ul>
+          ) : null}
+        </ul>
+      </ScrollArea>
     </section>
   );
 }
@@ -148,7 +153,7 @@ function Lane({
  * sorts the jobs into `columns` (`boardColumns`) and filters them for a
  * search; the counts in `summary` are over every ticket.
  */
-export function ShopBoard({
+export const ShopBoard = memo(function ShopBoard({
   columns,
   summary,
   showMoney,
@@ -184,7 +189,8 @@ export function ShopBoard({
     if (!start || !scroller || scroller.scrollLeft > 0) return;
     if (typeof window.matchMedia !== "function" || !window.matchMedia(PHONE_QUERY).matches) return;
     const lane = scroller.querySelector<HTMLElement>(`[data-lane="${start}"]`);
-    // The strip is the lanes' offset parent (relative), so offsetLeft is within it.
+    // The grid inside the viewport is the lanes' offset parent (relative) and
+    // starts at the viewport's left edge, so offsetLeft is the scroll position.
     if (lane) scroller.scrollLeft = lane.offsetLeft;
   }, [loading, start, anyTicket]);
 
@@ -200,26 +206,32 @@ export function ShopBoard({
         <OrderLabelsLegend className="w-full lg:ml-auto lg:w-auto" />
       </div>
 
-      <div
-        ref={lanes}
-        className={cn(
-          "relative grid min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto pt-2",
-          "[grid-template-columns:repeat(5,minmax(16rem,1fr))] md:[grid-template-columns:repeat(5,minmax(11.875rem,1fr))]",
-        )}
+      <ScrollArea
+        className="min-h-0 flex-1"
+        scrollbars="horizontal"
+        viewportRef={lanes}
+        viewportClassName="snap-x snap-mandatory"
       >
-        {columns.map((column, index) => (
-          <Lane
-            key={column.id}
-            column={column}
-            first={index === 0}
-            showMoney={showMoney}
-            now={now}
-            loading={loading}
-            searching={searching}
-            onOpenTicket={onOpenTicket}
-          />
-        ))}
-      </div>
+        <div
+          className={cn(
+            "relative grid h-full pt-2",
+            "[grid-template-columns:repeat(5,minmax(16rem,1fr))] md:[grid-template-columns:repeat(5,minmax(11.875rem,1fr))]",
+          )}
+        >
+          {columns.map((column, index) => (
+            <Lane
+              key={column.id}
+              column={column}
+              first={index === 0}
+              showMoney={showMoney}
+              now={now}
+              loading={loading}
+              searching={searching}
+              onOpenTicket={onOpenTicket}
+            />
+          ))}
+        </div>
+      </ScrollArea>
     </div>
   );
-}
+});

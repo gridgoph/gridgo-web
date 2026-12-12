@@ -28,7 +28,7 @@ const { listJobsMock, liveReloadMock, nav } = vi.hoisted(() => ({
 vi.mock("@/lib/api/client", async () => {
   const actual =
     await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client");
-  return { ...actual, listJobs: listJobsMock };
+  return { ...actual, listJobs: listJobsMock, listShopKnocks: async () => ({ count: 0, knocks: [] }) };
 });
 
 vi.mock("@/lib/live/useLiveReload", () => ({
@@ -44,13 +44,15 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", () => ({
   default: ({
     href,
+    prefetch,
     children,
     ...rest
   }: {
     href: string;
+    prefetch?: boolean;
     children: React.ReactNode;
   } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>
+    <a href={href} data-prefetch={prefetch} {...rest}>
       {children}
     </a>
   ),

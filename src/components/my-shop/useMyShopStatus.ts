@@ -64,7 +64,7 @@ export function useMyShopStatus() {
         } else {
           await load();
         }
-        setMessage({ tone: "ok", text: changeSentence(patch) });
+        setMessage({ tone: "ok", text: changeSentence(patch, before) });
         window.dispatchEvent(new Event(SHOP_STATUS_CHANGED));
       } catch (err) {
         const code = isApiError(err) ? err.code : null;

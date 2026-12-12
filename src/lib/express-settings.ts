@@ -66,6 +66,8 @@ export type SupplierVerificationSettings = {
 export type ShopRuleSettings = {
   acceptanceSeconds: number;
   demandAlertsPerDay: number;
+  knockWaitMinutes?: number;
+  knocksPerClientPerDay?: number;
   missedJobLimit: number;
   weeklyDueWeekday: number;
   weeklyDueTime: string;
@@ -114,6 +116,8 @@ export type LeaderboardDraft = {
 export type ShopRulesDraft = {
   acceptanceSeconds: string;
   demandAlertsPerDay: string;
+  knockWaitMinutes: string | null;
+  knocksPerClientPerDay: string | null;
   missedJobLimit: string;
   weeklyDueWeekday: string;
   weeklyDueTime: string;
@@ -272,6 +276,8 @@ export function expressSettingsSource(settings: {
       ? {
           acceptanceSeconds: money.acceptanceSeconds,
           demandAlertsPerDay: money.demandAlertsPerDay,
+          knockWaitMinutes: money.knockWaitMinutes,
+          knocksPerClientPerDay: money.knocksPerClientPerDay,
           missedJobLimit: money.missedJobLimit,
           weeklyDueWeekday: money.weeklyDueWeekday,
           weeklyDueTime: money.weeklyDueTime,
@@ -347,6 +353,8 @@ export function expressSettingsDraft(source: ExpressSettingsSource): ExpressSett
       ? {
           acceptanceSeconds: String(shop.acceptanceSeconds),
           demandAlertsPerDay: String(shop.demandAlertsPerDay),
+          knockWaitMinutes: textOf(shop.knockWaitMinutes),
+          knocksPerClientPerDay: textOf(shop.knocksPerClientPerDay),
           missedJobLimit: String(shop.missedJobLimit),
           weeklyDueWeekday: String(shop.weeklyDueWeekday),
           weeklyDueTime: shop.weeklyDueTime,
@@ -381,7 +389,7 @@ export function rebaseExpressDraft(
       const merged: Record<string, unknown> = { ...(theirs as Record<string, unknown>) };
       for (const field of Object.keys(merged)) {
         const edited = (now as Record<string, unknown>)[field];
-        if (edited !== (was as Record<string, unknown>)[field]) merged[field] = edited;
+        if (merged[field] !== null && edited !== (was as Record<string, unknown>)[field]) merged[field] = edited;
       }
       out[key] = merged;
     } else {
@@ -489,14 +497,17 @@ export function expressSettingsPatch(
     const rules: [keyof ShopRulesDraft, number, number, string][] = [
       ["acceptanceSeconds", 1, 3600, "Enter whole seconds from 1 to 3,600."],
       ["demandAlertsPerDay", 1, 100, "Enter a whole number from 1 to 100."],
+      ["knockWaitMinutes", 1, 120, "Enter whole minutes from 1 to 120."],
+      ["knocksPerClientPerDay", 1, 20, "Enter a whole number from 1 to 20."],
       ["missedJobLimit", 1, 100, "Enter a whole number from 1 to 100."],
       ["weeklyDueWeekday", 0, 6, "Choose a day."],
     ];
     const changed: Partial<ShopRuleSettings> = {};
     let ok = true;
     for (const [key, min, max, message] of rules) {
-      if (draft.shop[key] === loaded.shop[key]) continue;
-      const value = wholeNumber(draft.shop[key], min, max);
+      const input = draft.shop[key];
+      if (input === null || loaded.shop[key] === null || input === loaded.shop[key]) continue;
+      const value = wholeNumber(input, min, max);
       if (value === null) {
         ok = false;
         errors.push({ field: key === "weeklyDueWeekday" ? "weeklyDue" : key, message });
@@ -699,6 +710,8 @@ const CHANGE_FIELDS: ChangeField[] = [
   { path: ["expressCheckout", "shopsPerRound"], label: "Shops tried before asking", format: plain },
   { path: ["expressCheckout", "keepTryingNearbyMinutes"], label: "Keep trying Nearby", format: unit("min") },
   { path: ["shopMoney", "demandAlertsPerDay"], label: "Job alerts per day", format: plain },
+  { path: ["shopMoney", "knockWaitMinutes"], label: "Knock wait (minutes)", format: plain },
+  { path: ["shopMoney", "knocksPerClientPerDay"], label: "Daily knocks per client", format: plain },
   { path: ["shopMoney", "missedJobLimit"], label: "Missed jobs before pause", format: plain },
   {
     path: ["shopMoney", "weeklyDueWeekday"],
@@ -743,7 +756,9 @@ const API_DEFAULTS: Record<string, unknown> = {
   expressDeliveryMinimumMinor: 5000,
   expressLightColourMaxBps: 2500,
   "shopMoney.acceptanceSeconds": 60,
-  "shopMoney.demandAlertsPerDay": 2,
+  "shopMoney.demandAlertsPerDay": 3,
+  "shopMoney.knockWaitMinutes": 15,
+  "shopMoney.knocksPerClientPerDay": 3,
   "shopMoney.missedJobLimit": 3,
   "shopMoney.weeklyDueWeekday": 1,
   "shopMoney.weeklyDueTime": "23:59",

@@ -108,6 +108,7 @@ describe("ROLE_NAV", () => {
       "/ops/organizations",
       "/ops/partner-organizations",
       "/ops/founding-testers",
+      "/ops/referrals",
       "/ops/play-testers",
       "/ops/early-access",
       "/ops/payouts",
@@ -156,6 +157,7 @@ describe("ROLE_NAV", () => {
       "/admin/organizations",
       "/admin/partner-organizations",
       "/admin/founding-testers",
+      "/admin/referrals",
       "/admin/play-testers",
       "/admin/early-access",
       "/admin/shop-hours",
@@ -258,6 +260,7 @@ describe("ROLE_NAV", () => {
       "/admin/product-setup",
       "/admin/promotions",
       "/admin/quotes",
+      "/admin/referrals",
       "/admin/refunds",
       "/admin/rider-reviews",
       "/admin/riders",
@@ -313,6 +316,7 @@ describe("ROLE_NAV", () => {
       "/ops/quotes",
       "/ops/rankings",
       "/ops/recovery",
+      "/ops/referrals",
       "/ops/refunds",
       "/ops/rider-reviews",
       "/ops/riders",
@@ -450,6 +454,7 @@ describe("ROLE_NAV", () => {
         "/ops/organizations",
         "/ops/partner-organizations",
         "/ops/founding-testers",
+        "/ops/referrals",
         "/ops/play-testers",
         "/ops/early-access",
       ],
@@ -512,6 +517,7 @@ describe("ROLE_NAV", () => {
         "/admin/organizations",
         "/admin/partner-organizations",
         "/admin/founding-testers",
+        "/admin/referrals",
         "/admin/play-testers",
         "/admin/early-access",
         "/admin/shop-hours",
@@ -669,6 +675,10 @@ describe("Tracker visibility", () => {
 });
 
 describe("nav helpers", () => {
+  it("heads the shop's money page Money, as its rail group says (QA N2)", () => {
+    expect(contextTitleForPath("/supplier/payouts", "supplier")).toBe("Money");
+  });
+
   it("resolves nested job and QA titles", () => {
     expect(contextTitleForPath("/supplier/jobs/ord_1", "supplier")).toBe("Job");
     expect(contextTitleForPath("/ops/orders/ord_1", "ops_admin")).toBe("Order workspace");
@@ -802,6 +812,7 @@ describe("test operations rail", () => {
     expect(testOperationsAllowsPath("/ops/play-testers")).toBe(false);
     expect(testOperationsAllowsPath("/ops/organizations")).toBe(false);
     expect(testOperationsAllowsPath("/ops/founding-testers")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/referrals")).toBe(false);
   });
 });
 
@@ -872,13 +883,15 @@ describe("supplier rail by shop role", () => {
   it("shows Manager work pages, Listings, Hours and closed days, and Shop details and team — never Money or Capacity", () => {
     expect(visibleLabels({ shopStaff: true, shopManager: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs", "Schedule"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Listings", "Hours and closed days", "Shop details and team"]],
     ]);
   });
 
-  it("shows Staff Today, Board, All jobs, and Shop details and team — never Money, Messages, Listings, Capacity, or Hours", () => {
+  it("shows Staff Today, Board, All jobs, Messages, and Shop details and team — never Money, Listings, Capacity, or Hours", () => {
     expect(visibleLabels({ shopStaff: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Shop details and team"]],
     ]);
   });
@@ -945,13 +958,15 @@ describe("supplier rail by shop role", () => {
   it("shows Manager work pages, Listings, Hours and closed days, and Shop details and team — never Money or Capacity", () => {
     expect(visibleLabels({ shopStaff: true, shopManager: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs", "Schedule"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Listings", "Hours and closed days", "Shop details and team"]],
     ]);
   });
 
-  it("shows Staff Today, Board, All jobs, and Shop details and team — never Money, Messages, Listings, Capacity, or Hours", () => {
+  it("shows Staff Today, Board, All jobs, Messages, and Shop details and team — never Money, Listings, Capacity, or Hours", () => {
     expect(visibleLabels({ shopStaff: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Shop details and team"]],
     ]);
   });

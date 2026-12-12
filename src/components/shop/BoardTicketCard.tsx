@@ -21,7 +21,7 @@ import {
 import { useAcceptClock } from "@/lib/use-accept-clock";
 import { cn } from "@/lib/utils";
 
-/** The job page every ticket opens until the ticket drawer lands. */
+/** Keep a real job link for new tabs and screens without a drawer. */
 export function ticketHref(orderId: string): string {
   return `/supplier/jobs/${encodeURIComponent(orderId)}`;
 }
@@ -113,6 +113,7 @@ export function BoardTicketCard({
   return (
     <Link
       href={ticketHref(order.id)}
+      prefetch={onOpen ? false : undefined}
       onClick={open}
       className={cn(
         "gg-shop-ticket text-text-primary relative block px-3 pt-2.5 pb-3 text-left no-underline",

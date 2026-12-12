@@ -24,12 +24,14 @@ const OTHER = "other";
  * reasons as the phone app; GRIDGO takes the words as free text.
  */
 export function ExpressDeclineDialog({
+  fromKnock,
   open,
   busy,
   error,
   onCancel,
   onDecline,
 }: {
+  fromKnock?: boolean;
   open: boolean;
   busy: boolean;
   error: string | null;
@@ -59,7 +61,7 @@ export function ExpressDeclineDialog({
       <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <AlertDialogHeader>
           <AlertDialogTitle>Can&rsquo;t do this one?</AlertDialogTitle>
-          <AlertDialogDescription>{NO_PENALTY}</AlertDialogDescription>
+          <AlertDialogDescription>{fromKnock ? "The client can try another shop. This ends their request here." : NO_PENALTY}</AlertDialogDescription>
         </AlertDialogHeader>
         <FieldGroup>
           <Field data-invalid={missing && !reason ? true : undefined}>
@@ -125,7 +127,7 @@ export function ExpressDeclineDialog({
               onDecline(reason);
             }}
           >
-            {busy ? "Sending…" : "Send to another shop"}
+            {busy ? "Sending…" : fromKnock ? "Decline job" : "Send to another shop"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

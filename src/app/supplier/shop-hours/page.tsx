@@ -3,15 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ClosureDatesCard } from "@/app/supplier/shop-hours/_components/ClosureDatesCard";
-import { ExtendTodayCard } from "@/app/supplier/shop-hours/_components/ExtendTodayCard";
-import { WeeklyHoursCard } from "@/app/supplier/shop-hours/_components/WeeklyHoursCard";
-import { ShopStatusPanel } from "@/components/shop-hours/ShopStatusPanel";
+import { OpenNowCard } from "@/app/supplier/shop-hours/_components/OpenNowCard";
 import { useConfirm, useTicker } from "@/components/shop-hours/useConfirm";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { getMyShopHours, getSettings, isApiError, updateMyShopHours } from "@/lib/api/client";
 import { SHOP_STATUS_CHANGED } from "@/lib/shop-status";
 import type { ScheduleClosure, ShopHours, ShopHoursPatch, WeeklyWindow } from "@/lib/api/types";
@@ -177,88 +174,43 @@ export default function SupplierShopHoursPage() {
       );
     }
     return (
-      <div className="grid gap-4 lg:grid-cols-2" aria-label="Loading your shop hours" aria-busy>
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-52 w-full rounded-card" />
-          <Skeleton className="h-24 w-full rounded-card" />
-        </div>
-        <Skeleton className="h-96 w-full rounded-card" />
+      <div className="grid gap-3 lg:grid-cols-2" aria-label="Loading your shop hours" aria-busy>
+        <Skeleton className="h-[28rem] w-full rounded-card" />
+        <Skeleton className="h-64 w-full rounded-card" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-body text-text-secondary m-0 max-w-prose">
-        GRIDGO times every new job on these hours: the hour you have to answer it, its production
-        time and when it counts as late. Changes apply to new jobs. Jobs you already accepted keep
-        the dates you agreed to.
+    <div className="flex flex-col gap-3">
+      <p className="text-caption text-text-secondary m-0 max-w-prose">
+        What GRIDGO and clients know about your shop. New jobs are timed on these hours; jobs
+        you already accepted keep their dates.
       </p>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
-          <ShopStatusPanel hours={hours} now={now} reader="shop" />
-
-          <section
-            className="rounded-card border border-outline bg-surface flex flex-col gap-2 p-4"
-            aria-labelledby="temporarily-closed-label"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <h2 id="temporarily-closed-label" className="text-h3 text-text-primary m-0">
-                  <label htmlFor="temporarily-closed">Temporarily closed</label>
-                </h2>
-                <p className="text-body text-text-secondary m-0 max-w-prose">
-                  {hours.temporarilyClosed
-                    ? "Clients see your shop as closed with no reopening date, and cannot order. Switch off to reopen on your weekly hours."
-                    : "For a closure with no end date yet. Clients see your shop as closed and cannot order; jobs you already accepted stay yours."}
-                </p>
-              </div>
-              <span className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
-                <Switch
-                  id="temporarily-closed"
-                  checked={hours.temporarilyClosed}
-                  disabled={saving}
-                  onCheckedChange={(checked) => void setTemporarilyClosed(Boolean(checked))}
-                />
-              </span>
-            </div>
-            {closedError ? (
-              <p className="text-body text-error m-0" role="alert">
-                {closedError}
-              </p>
-            ) : null}
-          </section>
-
-          <ExtendTodayCard
-            hours={hours}
-            now={now}
-            saving={saving}
-            operatingWeek={operatingWeek}
-            ask={ask}
-            onSave={(closesMinute) =>
-              send({ extension: closesMinute == null ? null : { closesMinute } })
-            }
-          />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <WeeklyHoursCard
-            hours={hours}
-            now={now}
-            saving={saving}
-            onSave={(draft) =>
-              saveSchedule({ week: weekFromDraft(draft), overrides: overridesFromDraft(draft) })
-            }
-          />
-          <ClosureDatesCard
-            closures={hours.closures}
-            now={now}
-            saving={saving}
-            ask={ask}
-            onSave={(closures) => saveSchedule({ closures })}
-          />
-        </div>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <OpenNowCard
+          hours={hours}
+          now={now}
+          saving={saving}
+          operatingWeek={operatingWeek}
+          ask={ask}
+          onExtend={(closesMinute) =>
+            send({ extension: closesMinute == null ? null : { closesMinute } })
+          }
+          onClosedChange={(closed) => void setTemporarilyClosed(closed)}
+          closedError={closedError}
+          onSaveWeek={(draft) =>
+            saveSchedule({ week: weekFromDraft(draft), overrides: overridesFromDraft(draft) })
+          }
+        />
+        <ClosureDatesCard
+          closures={hours.closures}
+          now={now}
+          saving={saving}
+          ask={ask}
+          onSave={(closures) => saveSchedule({ closures })}
+        />
       </div>
       {dialog}
     </div>
