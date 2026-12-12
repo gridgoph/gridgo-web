@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bike, Check, FileText, FolderOpen, KeyRound, Printer, Zap } from "lucide-react";
@@ -8,33 +7,34 @@ import { Bike, Check, FileText, FolderOpen, KeyRound, Printer, Zap } from "lucid
 import { AnswerClock } from "@/components/shop/AnswerClock";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { acceptExpressJob, declineExpressJob, getOrder } from "@/lib/api/client";
+import { getOrder } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
 import { jobEarningsMinor } from "@/app/supplier/_lib/dashboard";
 import {
   COUNTER_CODE_VERB,
   EXPRESS_READY_VERB,
-  expressStage,
-  expressView,
   fulfilmentLine,
-  offerSecondsLeft,
   paymentLine,
   settingsLine,
   workLine,
 } from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
-import { hasSpecialInstructions, itemInstructions } from "@/lib/order-changes";
 import { orderReference } from "@/lib/order-reference";
-import { useAcceptClock } from "@/lib/use-accept-clock";
-import { useShortcut } from "@/lib/use-shortcut";
 import { cn } from "@/lib/utils";
 
-import { CounterCodeForm, CounterCodeSheet } from "./CounterCodeSheet";
-import { ExpressDeclineDialog } from "./ExpressDeclineDialog";
-import { acceptErrorMessage, markExpressReady } from "./express-actions";
+import { CounterCodeForm } from "./CounterCodeSheet";
+import { useExpressJobActions } from "./useExpressJobActions";
 
 /** The two-line label on a big action: the verb, then Bisaya and its key. */
-function ActionLabel({ verb, local, shortcut }: { verb: string; local: string; shortcut?: string }) {
+export function ActionLabel({
+  verb,
+  local,
+  shortcut,
+}: {
+  verb: string;
+  local: string;
+  shortcut?: string;
+}) {
   return (
     <span className="flex flex-col items-center leading-tight">
       <span className="text-body-lg" style={{ fontFamily: "var(--font-bold)" }}>
@@ -87,80 +87,29 @@ export function ExpressJobCard({
   lead?: boolean;
 }) {
   const router = useRouter();
-  const stage = expressStage(order);
-  const now = useAcceptClock(stage === "offer" ? order : null);
-  const [busy, setBusy] = useState<"accept" | "ready" | "decline" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [needsStep, setNeedsStep] = useState(false);
-  const [declineOpen, setDeclineOpen] = useState(false);
-  const [declineError, setDeclineError] = useState<string | null>(null);
-  const [codeOpen, setCodeOpen] = useState(false);
-  const [noteRead, setNoteRead] = useState(false);
-  const [tickMissing, setTickMissing] = useState(false);
-
-  const view = expressView(order);
-  const notes = [
-    ...itemInstructions(order).map((note) => note.text),
-    ...(view?.prints.map((print) => print.note) ?? []),
-  ].filter((text, index, all) => text && all.indexOf(text) === index);
-  const needsTick = hasSpecialInstructions(order) || notes.length > 0;
-  const seconds = stage === "offer" ? offerSecondsLeft(order, now) : null;
-  const expired = seconds === 0;
+  const actions = useExpressJobActions({
+    order,
+    shortcuts,
+    onChanged,
+    onHandedOver,
+    codeSheet: !stacked,
+  });
+  const {
+    stage,
+    view,
+    now,
+    expired,
+    busy,
+    error,
+    needsStep,
+    notes,
+    needsTick,
+    noteRead,
+    tickMissing,
+  } = actions;
   const earn = showMoney ? jobEarningsMinor(order) : 0;
   const reference = orderReference(order.id);
   const jobHref = `/supplier/jobs/${encodeURIComponent(order.id)}`;
-
-  async function accept() {
-    if (busy || expired) return;
-    if (needsTick && !noteRead) {
-      setTickMissing(true);
-      return;
-    }
-    setBusy("accept");
-    setError(null);
-    try {
-      await acceptExpressJob(order.id, needsTick);
-      onChanged(await getOrder(order.id).catch(() => null));
-    } catch (caught) {
-      setError(acceptErrorMessage(caught));
-      onChanged(await getOrder(order.id).catch(() => null));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function ready() {
-    if (busy) return;
-    setBusy("ready");
-    setError(null);
-    setNeedsStep(false);
-    const result = await markExpressReady(order);
-    setBusy(null);
-    if (result.kind === "ready") {
-      onChanged(result.order);
-      return;
-    }
-    setError(result.message);
-    setNeedsStep(result.kind === "needs_step");
-    onChanged(await getOrder(order.id).catch(() => null));
-  }
-
-  async function decline(reason: string) {
-    setBusy("decline");
-    setDeclineError(null);
-    try {
-      await declineExpressJob(order.id, reason);
-      setDeclineOpen(false);
-      onChanged(null);
-    } catch (caught) {
-      setDeclineError(acceptErrorMessage(caught).replace("Accept", "Your answer"));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  useShortcut("a", () => void accept(), shortcuts && stage === "offer" && !expired);
-  useShortcut("r", () => void ready(), shortcuts && stage === "working");
 
   if (!stage || !view) return null;
 
@@ -170,7 +119,13 @@ export function ExpressJobCard({
   const lead = leads ? "primary" : "default";
   const headline = [workLine(order), settingsLine(order)].filter(Boolean).join(" · ");
   const how = [fulfilmentLine(order), paymentLine(order)].filter(Boolean).join(" · ");
-  const Icon = offer ? FileText : stage === "working" ? Printer : stage === "counter" ? KeyRound : Bike;
+  const Icon = offer
+    ? FileText
+    : stage === "working"
+      ? Printer
+      : stage === "counter"
+        ? KeyRound
+        : Bike;
   const chip = offer
     ? "New Express job · do this first"
     : stage === "working"
@@ -199,9 +154,19 @@ export function ExpressJobCard({
         <div className="flex min-w-0 flex-col gap-1">
           <span className="gg-chip border-outline w-fit">
             {offer ? (
-              <Zap size={13} strokeWidth={2} aria-hidden style={{ color: "var(--color-info)" }} />
+              <Zap
+                size={13}
+                strokeWidth={2}
+                aria-hidden
+                style={{ color: "var(--color-info)" }}
+              />
             ) : (
-              <Check size={13} strokeWidth={2} aria-hidden style={{ color: "var(--color-success)" }} />
+              <Check
+                size={13}
+                strokeWidth={2}
+                aria-hidden
+                style={{ color: "var(--color-success)" }}
+              />
             )}
             <span className="text-caption text-text-primary">{chip}</span>
           </span>
@@ -223,10 +188,7 @@ export function ExpressJobCard({
                   type="button"
                   className="text-text-primary cursor-pointer underline"
                   disabled={busy !== null}
-                  onClick={() => {
-                    setDeclineError(null);
-                    setDeclineOpen(true);
-                  }}
+                  onClick={actions.openDecline}
                 >
                   Can&rsquo;t do it
                 </button>
@@ -243,12 +205,11 @@ export function ExpressJobCard({
             <label className="flex min-h-11 items-center gap-3">
               <Checkbox
                 checked={noteRead}
-                onCheckedChange={(checked) => {
-                  setNoteRead(Boolean(checked));
-                  setTickMissing(false);
-                }}
+                onCheckedChange={(checked) => actions.setNoteRead(Boolean(checked))}
               />
-              <span className="text-body text-text-primary">I&rsquo;ve read the client&rsquo;s note</span>
+              <span className="text-body text-text-primary">
+                I&rsquo;ve read the client&rsquo;s note
+              </span>
             </label>
           ) : null}
           {tickMissing && !noteRead ? (
@@ -288,7 +249,9 @@ export function ExpressJobCard({
         {offer && earn > 0 ? (
           <div className="flex flex-col">
             <span className="text-caption text-text-muted">You earn</span>
-            <span className="text-h2 text-text-primary tabular-nums">{formatPhp(earn)}</span>
+            <span className="text-h2 text-text-primary tabular-nums">
+              {formatPhp(earn)}
+            </span>
           </div>
         ) : null}
         {offer ? <AnswerClock order={order} now={now} /> : null}
@@ -298,12 +261,16 @@ export function ExpressJobCard({
             className="h-16 w-full min-w-44 px-8 md:w-auto"
             disabled={busy !== null || expired}
             aria-keyshortcuts={shortcuts ? "A" : undefined}
-            onClick={() => void accept()}
+            onClick={() => void actions.accept()}
           >
             {busy === "accept" ? (
               "Accepting…"
             ) : (
-              <ActionLabel verb="Accept" local="Dawata" shortcut={shortcuts ? "A" : undefined} />
+              <ActionLabel
+                verb="Accept"
+                local="Dawata"
+                shortcut={shortcuts ? "A" : undefined}
+              />
             )}
           </Button>
         ) : null}
@@ -322,12 +289,16 @@ export function ExpressJobCard({
               className="h-16 flex-1 min-w-44 px-8 md:flex-none"
               disabled={busy !== null}
               aria-keyshortcuts={shortcuts ? "R" : undefined}
-              onClick={() => void ready()}
+              onClick={() => void actions.ready()}
             >
               {busy === "ready" ? (
                 "Marking ready…"
               ) : (
-                <ActionLabel verb={EXPRESS_READY_VERB} local="Andam na" shortcut={shortcuts ? "R" : undefined} />
+                <ActionLabel
+                  verb={EXPRESS_READY_VERB}
+                  local="Andam na"
+                  shortcut={shortcuts ? "R" : undefined}
+                />
               )}
             </Button>
           </>
@@ -336,7 +307,7 @@ export function ExpressJobCard({
           <Button
             variant={lead}
             className="h-16 w-full min-w-44 px-8 md:w-auto"
-            onClick={() => setCodeOpen(true)}
+            onClick={actions.openCode}
           >
             <ActionLabel verb={COUNTER_CODE_VERB} local="Ihatag" />
           </Button>
@@ -348,32 +319,13 @@ export function ExpressJobCard({
         ) : null}
       </div>
 
-      <ExpressDeclineDialog
-        open={declineOpen}
-        busy={busy === "decline"}
-        error={declineError}
-        onCancel={() => setDeclineOpen(false)}
-        onDecline={(reason) => void decline(reason)}
-      />
+      {actions.dialogs}
       {stage === "counter" && stacked ? (
         <CounterCodeForm
           order={order}
           inline
           className="border-outline-subtle w-full border-t pt-4"
           onHandedOver={() => {
-            void getOrder(order.id)
-              .catch(() => order)
-              .then((fresh) => onHandedOver(fresh));
-          }}
-        />
-      ) : null}
-      {stage === "counter" && !stacked ? (
-        <CounterCodeSheet
-          order={order}
-          open={codeOpen}
-          onOpenChange={setCodeOpen}
-          onHandedOver={() => {
-            setCodeOpen(false);
             void getOrder(order.id)
               .catch(() => order)
               .then((fresh) => onHandedOver(fresh));

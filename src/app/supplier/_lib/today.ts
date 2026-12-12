@@ -6,6 +6,8 @@
  */
 import type { Order } from "@/lib/api/types";
 import { expressStage, isExpressDocumentOrder, type ExpressStage } from "@/lib/express-shop";
+import type { BoardColumn, BoardTicket } from "@/lib/shop-board";
+import { ticketName, ticketNextStep } from "@/lib/shop-board-ticket";
 
 import { finishedAt, isOpenJob, jobEarningsMinor } from "./dashboard";
 import { nextObligations, type NextObligation } from "./home-next";
@@ -75,4 +77,71 @@ export function greeting(now: Date, name: string | null | undefined): string {
   const part = hour < 12 ? "Magandang umaga" : hour < 18 ? "Magandang hapon" : "Magandang gabi";
   const first = (name ?? "").trim().split(/\s+/)[0];
   return first ? `${part}, ${first}!` : `${part}!`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Do this first (shop redesign, plan PR 9)                                    */
+
+const FIRST_STAGE_RANK: Record<ExpressStage, number> = { offer: 0, counter: 1, working: 2, rider: 3 };
+
+function timeOf(value: string | null | undefined): number {
+  const at = value ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;
+}
+
+/** How long the shop has left on a ticket: its answer clock in New, else its ready-by. */
+function timeLeftKey(ticket: BoardTicket): number {
+  if (ticket.keyInfo.kind === "answer_clock") return timeOf(ticket.keyInfo.deadlineAt);
+  return timeOf(ticket.order.readyBy);
+}
+
+/**
+ * Every ticket that is the shop's move, in the order Today asks for it:
+ * Express first (an offer, then the client at the counter, then the press),
+ * then the least time left (the answer clock in New, else the ready-by). A
+ * ticket with no clock and no ready-by goes last; Done never counts. A step
+ * shown but blocked (a claim hold) is not the shop's move, so it is not here.
+ */
+export function todoOrder(columns: readonly BoardColumn[]): BoardTicket[] {
+  const tickets = columns
+    .filter((column) => column.id !== "done")
+    .flatMap((column) => column.tickets)
+    .filter((ticket) => ticket.yourMove);
+  const rank = (ticket: BoardTicket) => {
+    if (!ticket.express) return 10;
+    const stage = expressStage(ticket.order);
+    return stage ? FIRST_STAGE_RANK[stage] : 5;
+  };
+  return tickets
+    .map((ticket, index) => ({ ticket, index }))
+    .sort((a, b) => {
+      const byRank = rank(a.ticket) - rank(b.ticket);
+      if (byRank) return byRank;
+      const left = timeLeftKey(a.ticket);
+      const right = timeLeftKey(b.ticket);
+      if (left !== right) return left < right ? -1 : 1;
+      return a.index - b.index;
+    })
+    .map(({ ticket }) => ticket);
+}
+
+/** The one ticket Today's yellow card shows, or null when nothing is the shop's move. */
+export function doThisFirst(columns: readonly BoardColumn[]): BoardTicket | null {
+  return todoOrder(columns)[0] ?? null;
+}
+
+/**
+ * The yellow card's headline: what the step is, then the job. Read from the
+ * ticket's lane and the job's own next step, never guessed.
+ */
+export function firstHeadline(ticket: BoardTicket, now: Date = new Date()): string {
+  const name = ticketName(ticket.order);
+  if (ticket.lane === "new") return `New job: ${name}`;
+  if (ticket.express) {
+    const stage = expressStage(ticket.order);
+    if (stage === "counter") return `The client is coming: ${name}`;
+    if (stage === "working") return `Print it: ${name}`;
+  }
+  const step = ticketNextStep(ticket, now);
+  return step ? `${step}: ${name}` : name;
 }

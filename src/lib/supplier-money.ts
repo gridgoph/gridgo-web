@@ -92,6 +92,8 @@ export type ShopMoneyRead = {
   /** Jobs per client payment method. A mixed voucher/QR job counts in both. */
   paymentMethods: Partial<Record<ClientPaymentMethod, number>>;
   payGridgo: PayGridgo | null;
+  /** Null on an API that does not send it: then nothing is said about cash being on or off. */
+  policy?: ShopMoneyPolicy | null;
 };
 
 /** `GET /settings` → `shopMoney`: the schedule and the launch bonus terms. */
@@ -103,7 +105,27 @@ export type ShopMoneySchedule = {
   bonusRateBps: number;
   bonusDays: number;
   bonusCapMinor: number;
+  /**
+   * The cash-out calendar: Manila weekdays (Sunday 0) and the dated
+   * exceptions, an extra business date beating a holiday. Absent on an older
+   * API, which then reads as "not known" and only GRIDGO's `nextPayoutAt` is
+   * used.
+   */
+  businessWeekdays?: number[] | null;
+  holidays?: string[];
+  extraBusinessDates?: string[];
+  /**
+   * Weekly netting (gridgo-api `docs/SHOP_WEEKLY_SETTLEMENT_API.md`): the
+   * Monday run and when a week's cash fees fall due. Null while GRIDGO settles
+   * daily (production today) or on an API that does not say.
+   */
+  weekly?: { dueWeekday: number; dueTime: string } | null;
+  /** Whether an unpaid weekly fee pauses new orders. Unknown is null. */
+  overduePauseEnabled?: boolean | null;
 };
+
+/** `policy` on the Owner's read: whether GRIDGO lets this shop take cash at its counter. */
+export type ShopMoneyPolicy = { counterCashEnabled: boolean };
 
 export type MoneyPeriod = "week" | "month";
 
@@ -245,7 +267,32 @@ export function readShopMoney(body: unknown): ShopMoneyRead | null {
     earningsByDay,
     paymentMethods,
     payGridgo: readPayGridgo(body.payGridgo),
+    policy:
+      isObject(body.policy) && typeof body.policy.counterCashEnabled === "boolean"
+        ? { counterCashEnabled: body.policy.counterCashEnabled }
+        : null,
   };
+}
+
+const isoDay = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value);
+
+function readWeekdays(value: unknown): number[] | null {
+  if (!Array.isArray(value)) return null;
+  const days = value.filter(
+    (day): day is number => Number.isInteger(day) && day >= 0 && day <= 6,
+  );
+  return days.length ? [...new Set(days)].sort((a, b) => a - b) : null;
+}
+
+function readWeekly(value: Raw): ShopMoneySchedule["weekly"] {
+  if (value.weeklyNettingEnabled !== true) return null;
+  const dueWeekday = value.weeklyDueWeekday;
+  const dueTime = clock(value.weeklyDueTime);
+  if (!Number.isInteger(dueWeekday) || (dueWeekday as number) < 0 || (dueWeekday as number) > 6 || !dueTime) {
+    return null;
+  }
+  return { dueWeekday: dueWeekday as number, dueTime };
 }
 
 /** `GET /settings` → `shopMoney`, or null when GRIDGO does not offer it yet. */
@@ -275,6 +322,14 @@ export function readShopMoneySchedule(value: unknown): ShopMoneySchedule | null 
     bonusRateBps,
     bonusDays,
     bonusCapMinor,
+    businessWeekdays: readWeekdays(value.businessWeekdays),
+    holidays: Array.isArray(value.holidays) ? value.holidays.filter(isoDay) : [],
+    extraBusinessDates: Array.isArray(value.extraBusinessDates)
+      ? value.extraBusinessDates.filter(isoDay)
+      : [],
+    weekly: readWeekly(value),
+    overduePauseEnabled:
+      typeof value.overduePauseEnabled === "boolean" ? value.overduePauseEnabled : null,
   };
 }
 
