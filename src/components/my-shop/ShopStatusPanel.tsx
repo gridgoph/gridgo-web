@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
-import { Bell, ChevronRight, Clock3, Moon, Pause, QrCode, Zap, type LucideIcon } from "lucide-react";
+import {
+  Bell, BellRing, ChevronRight, Clock3, DoorClosed, Moon, Pause, QrCode, Zap, type LucideIcon,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SkeletonLines } from "@/components/ui/loading";
@@ -43,7 +45,11 @@ function Row({
           <span id={titleId} className="text-body text-text-primary" style={{ fontFamily: "var(--font-medium)" }}>
             {title}
           </span>
-          {hint ? <span className="text-caption text-text-muted">{hint}</span> : null}
+          {hint ? (
+            <span id={titleId && `${titleId}-hint`} className="text-caption text-text-muted">
+              {hint}
+            </span>
+          ) : null}
         </div>
         {control}
       </div>
@@ -115,6 +121,41 @@ export function ShopStatusPanel({
   const paused = status ? isPaused(status, now) : false;
   const nightOn = status ? status.nightJobs !== "off" : false;
   const locked = !canEdit || busy;
+  const hasWaiting = status?.clientsWaitingNight !== undefined;
+  const hasNotifications = hasWaiting || status?.nightKnocks !== undefined;
+
+  function notificationRow(
+    field: "printerDemandPings" | "clientsWaitingNight" | "nightKnocks",
+    icon: LucideIcon,
+    title: string,
+    hint: string,
+  ) {
+    const checked = status?.[field];
+    if (checked === undefined) return null;
+    const titleId = `${ids}-${field}`;
+    return (
+      <Row
+        icon={icon}
+        title={title}
+        hint={hint}
+        titleId={titleId}
+        control={
+          !canEdit && hasNotifications ? (
+            <span className="text-body text-text-secondary">{checked ? "On" : "Off"}</span>
+          ) : (
+            <Switch
+              className="after:-inset-y-3.5"
+              checked={checked}
+              disabled={locked}
+              aria-labelledby={titleId}
+              aria-describedby={`${titleId}-hint`}
+              onCheckedChange={(next) => onSave({ [field]: next })}
+            />
+          )
+        }
+      />
+    );
+  }
 
   return (
     <section
@@ -187,20 +228,21 @@ export function ShopStatusPanel({
               </ToggleGroup>
             ) : null}
           </Row>
-          <Row
-            icon={Bell}
-            title="Ping me when clients need a printer"
-            hint="During night jobs, at most 3 a night"
-            titleId={`${ids}-pings`}
-            control={
-              <Switch
-                checked={status.printerDemandPings}
-                disabled={locked}
-                aria-labelledby={`${ids}-pings`}
-                onCheckedChange={(next) => onSave({ printerDemandPings: Boolean(next) })}
-              />
-            }
-          />
+          {hasNotifications ? (
+            <li className="pt-3">
+              <h3 className="text-overline text-text-secondary m-0 uppercase">Notifications</h3>
+            </li>
+          ) : null}
+          {notificationRow(
+            "printerDemandPings",
+            Bell,
+            hasWaiting ? "Tell me when clients are waiting" : "Ping me when clients need a printer",
+            hasWaiting
+              ? "On by default. We ping you when clients near you want to print, even when you're closed. Turning this off also stops the 7 AM recap."
+              : "During night jobs, at most 3 a night",
+          )}
+          {notificationRow("clientsWaitingNight", BellRing, "Night pings", "Clients waiting after 9 PM.")}
+          {notificationRow("nightKnocks", DoorClosed, "Night knocks", "Clients can knock after 9 PM")}
           <Row
             icon={Pause}
             title={paused ? pauseLine(status.pausedUntil as string, now) : "Pause shop"}

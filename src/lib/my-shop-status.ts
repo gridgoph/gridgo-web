@@ -41,6 +41,9 @@ export type MyShopStatus = {
   nightJobs: NightJobs;
   nightWindow: NightWindow | null;
   printerDemandPings: boolean;
+  /** Each preference is absent until GRIDGO offers it to the shop. */
+  clientsWaitingNight?: boolean;
+  nightKnocks?: boolean;
   pausedUntil: string | null;
 };
 
@@ -49,6 +52,8 @@ export type MyShopStatusPatch = {
   expressEnabled?: boolean;
   nightJobs?: NightJobs;
   printerDemandPings?: boolean;
+  clientsWaitingNight?: boolean;
+  nightKnocks?: boolean;
   /** Null resumes a paused shop. */
   pause?: PauseChoice | null;
 };
@@ -99,6 +104,8 @@ export function normalizeMyShopStatus(raw: unknown): MyShopStatus | null {
         ? { night: night.night, startsAt, endsAt }
         : null,
     printerDemandPings: raw.printerDemandPings === true,
+    ...(typeof raw.clientsWaitingNight === "boolean" ? { clientsWaitingNight: raw.clientsWaitingNight } : {}),
+    ...(typeof raw.nightKnocks === "boolean" ? { nightKnocks: raw.nightKnocks } : {}),
     pausedUntil: isoOf(raw.pausedUntil),
   };
 }
@@ -230,6 +237,12 @@ export function changeSentence(patch: MyShopStatusPatch): string {
   }
   if (patch.printerDemandPings === true) return "You will get a ping when clients near you need a printer.";
   if (patch.printerDemandPings === false) return "No more pings about clients who need a printer.";
+  if (patch.clientsWaitingNight !== undefined) {
+    return patch.clientsWaitingNight ? "Night pings are on." : "Night pings are off.";
+  }
+  if (patch.nightKnocks !== undefined) {
+    return patch.nightKnocks ? "Night knocks are on." : "Night knocks are off.";
+  }
   if (patch.pause === "one_hour") return "Paused for 1 hour. Jobs you already have still finish.";
   if (patch.pause === "today") return "Paused for the rest of today. Jobs you already have still finish.";
   if (patch.pause === null) return "Your shop is taking jobs again.";
