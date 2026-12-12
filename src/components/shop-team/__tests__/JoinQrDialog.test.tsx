@@ -334,6 +334,19 @@ describe("a slow, hung or failing renewal never leaves a dead code on screen", (
     await advance(5 * 60_000);
     expect(api.issueJoinQr).toHaveBeenCalledTimes(1);
   });
+
+  it("drops a hung request when the dialog unmounts", async () => {
+    api.issueJoinQr.mockImplementation(() => new Promise(() => undefined));
+    const { unmount } = render(
+      <JoinQrDialog open onOpenChange={() => undefined} roles={["staff"]} />,
+    );
+    await flush();
+    const signal = api.issueJoinQr.mock.calls[0]?.[1] as AbortSignal;
+    unmount();
+    expect(signal.aborted).toBe(true);
+    await advance(5 * 60_000);
+    expect(api.issueJoinQr).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("join QR rights", () => {

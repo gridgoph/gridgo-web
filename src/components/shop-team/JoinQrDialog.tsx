@@ -161,6 +161,7 @@ export function useRotatingJoinQr(open: boolean, role: JoinQrRole) {
       return;
     }
     void issue();
+    return stop;
   }, [open, issue, stop]);
 
   // Ask for the next code just before this one runs out.
