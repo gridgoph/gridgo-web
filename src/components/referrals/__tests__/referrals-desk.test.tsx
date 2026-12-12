@@ -352,6 +352,22 @@ describe("ReferralsDesk", () => {
     ).toBeVisible();
   });
 
+  it("tells Super Admin nothing changed when an unmapped error fails cancel", async () => {
+    api.cancelReferral.mockRejectedValue(new ApiError(500, { error: "server_error" }));
+    render(<ReferralsDesk tree="admin" />);
+    fireEvent.click((await rowFor("Ben Friend")).getByRole("button", { name: "Cancel" }));
+
+    const dialog = within(await screen.findByRole("alertdialog"));
+    fireEvent.change(dialog.getByLabelText("Why it is being cancelled"), {
+      target: { value: "Duplicate account" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel referral" }));
+
+    expect(await dialog.findByText(/Nothing was changed\./)).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Keep it" }));
+    expect((await rowFor("Ben Friend")).getByText("Rewarded")).toBeVisible();
+  });
+
   it("resumes a paused referral with a reason and reports the server outcome", async () => {
     api.resumeReferral.mockResolvedValue({
       referral: {
@@ -388,6 +404,24 @@ describe("ReferralsDesk", () => {
     ).toBeVisible();
   });
 
+  it("stays neutral when resume leaves a referral paused and points to the budget card", async () => {
+    api.resumeReferral.mockResolvedValue({ referral: pausedRow, budget });
+    render(<ReferralsDesk tree="admin" />);
+
+    fireEvent.click((await rowFor("Cara Waiting")).getByRole("button", { name: "Resume" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    fireEvent.change(dialog.getByLabelText("Why it can go now"), {
+      target: { value: "Rechecking after budget review" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Resume referral" }));
+
+    expect(
+      await screen.findByText(
+        "Still paused. Nothing was awarded yet. Check the monthly budget above or the friend's first paid order.",
+      ),
+    ).toBeVisible();
+  });
+
   it("shows program off cleanly when enabled is false and empty", async () => {
     api.listReferrals.mockResolvedValue(pageOf([], { enabled: false, total: 0 }));
     render(<ReferralsDesk tree="admin" />);
@@ -411,11 +445,15 @@ describe("ReferralsDesk", () => {
     expect(paused.queryByRole("button", { name: "Resume" })).toBeNull();
   });
 
-  it("shows program off cleanly when the server answers 404", async () => {
+  it("says referrals are not available yet when the server answers 404", async () => {
     api.listReferrals.mockRejectedValue(new ApiError(404, { error: "not_found" }));
     render(<ReferralsDesk tree="ops" />);
 
-    expect(await screen.findByText("Invite a friend is off")).toBeVisible();
+    expect(await screen.findByText("Referrals are not available yet")).toBeVisible();
+    expect(
+      screen.getByText(/This GRIDGO API does not have Invite a friend referrals yet/),
+    ).toBeVisible();
+    expect(screen.queryByText("Invite a friend is off")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 

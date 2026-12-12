@@ -275,14 +275,14 @@ export function ReferralsDesk({ tree }: { tree: "ops" | "admin" }) {
             ? "Referral resumed and vouchers awarded."
             : result.referral.status === "not_counted"
               ? "Resumed, but the referral did not pass the rules: it is now not counted."
-              : "Still paused: the monthly budget has no room for both vouchers yet.",
+              : "Still paused. Nothing was awarded yet. Check the monthly budget above or the friend's first paid order.",
       );
       setActingOn(null);
       void load();
     } catch (err) {
       setActionError(
         referralActionErrorText(err) ??
-          opsErrorMessage(err, `Could not ${acting.action} this referral. Try again.`),
+          `${opsErrorMessage(err, `Could not ${acting.action} this referral. Try again.`)} Nothing was changed.`,
       );
       if (
         isApiError(err) &&
@@ -441,8 +441,8 @@ export function ReferralsDesk({ tree }: { tree: "ops" | "admin" }) {
   if (unavailable) {
     return (
       <EmptyState
-        title="Invite a friend is off"
-        body="The Invite a friend program is turned off on the server. Referrals will appear here once it is enabled."
+        title="Referrals are not available yet"
+        body="This GRIDGO API does not have Invite a friend referrals yet. They appear here after the API update."
       />
     );
   }
