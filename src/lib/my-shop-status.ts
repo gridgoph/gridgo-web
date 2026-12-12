@@ -223,7 +223,7 @@ export function hoursLine(status: MyShopStatus): string {
 }
 
 /** The sentence said after a change lands, so the shop knows it took. */
-export function changeSentence(patch: MyShopStatusPatch): string {
+export function changeSentence(patch: MyShopStatusPatch, status?: MyShopStatus): string {
   if (patch.temporarilyClosed === true) return "Your shop is closed. No new jobs until you open it.";
   if (patch.temporarilyClosed === false) return "Your shop is open again.";
   if (patch.expressEnabled === true) return "Express is on. Clients can send you Express documents.";
@@ -234,6 +234,9 @@ export function changeSentence(patch: MyShopStatusPatch): string {
     return patch.nightJobs === "all_night"
       ? "Night jobs are on all night, after your closing time."
       : `Night jobs are on until ${label}, after your closing time.`;
+  }
+  if (status?.clientsWaitingNight !== undefined && patch.printerDemandPings !== undefined) {
+    return patch.printerDemandPings ? "Clients waiting alerts are on." : "Clients waiting alerts are off.";
   }
   if (patch.printerDemandPings === true) return "You will get a ping when clients near you need a printer.";
   if (patch.printerDemandPings === false) return "No more pings about clients who need a printer.";

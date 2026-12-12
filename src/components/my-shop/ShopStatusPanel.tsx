@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import {
   Bell, BellRing, ChevronRight, Clock3, DoorClosed, Moon, Pause, QrCode, Zap, type LucideIcon,
 } from "lucide-react";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { SkeletonLines } from "@/components/ui/loading";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { getSettings } from "@/lib/api/client";
 import {
   hoursLine,
   isPaused,
@@ -21,6 +22,32 @@ import {
   type NightJobs,
 } from "@/lib/my-shop-status";
 import { cn } from "@/lib/utils";
+
+function ClientsWaitingNote() {
+  const [limits, setLimits] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void getSettings().then(({ shopMoney }) => {
+      if (!active || !shopMoney || !("demandRadiusMeters" in shopMoney)) return;
+      const { demandAlertsPerDay: count, demandRadiusMeters: meters } = shopMoney;
+      if (typeof count !== "number" || !Number.isSafeInteger(count) || count <= 0) return;
+      if (typeof meters !== "number" || !Number.isSafeInteger(meters) || meters <= 0) return;
+      const radius = meters < 1000 ? `${meters} m` : `${meters / 1000} km`;
+      setLimits(`At most ${count} ${count === 1 ? "ping" : "pings"} a day, only for clients within ${radius}.`);
+    }).catch(() => {
+      // The preferences still work when GRIDGO cannot supply the limits.
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <p className="text-caption text-text-muted m-0">
+      {limits && `${limits} `}Turning this off means you won&apos;t know when clients are waiting.
+    </p>
+  );
+}
 
 function Row({
   icon: Icon,
@@ -128,19 +155,20 @@ export function ShopStatusPanel({
     field: "printerDemandPings" | "clientsWaitingNight" | "nightKnocks",
     icon: LucideIcon,
     title: string,
-    hint: string,
+    hint?: string,
   ) {
     const checked = status?.[field];
     if (checked === undefined) return null;
     const titleId = `${ids}-${field}`;
+    const muted = field === "clientsWaitingNight" && !status?.printerDemandPings;
     return (
       <Row
         icon={icon}
         title={title}
-        hint={hint}
+        hint={muted ? "Night pings pause while Clients waiting alerts are off." : hint}
         titleId={titleId}
         control={
-          !canEdit && hasNotifications ? (
+          muted || (!canEdit && hasNotifications) ? (
             <span className="text-body text-text-secondary">{checked ? "On" : "Off"}</span>
           ) : (
             <Switch
@@ -148,12 +176,14 @@ export function ShopStatusPanel({
               checked={checked}
               disabled={locked}
               aria-labelledby={titleId}
-              aria-describedby={`${titleId}-hint`}
+              aria-describedby={hint ? `${titleId}-hint` : undefined}
               onCheckedChange={(next) => onSave({ [field]: next })}
             />
           )
         }
-      />
+      >
+        {field === "clientsWaitingNight" && canEdit ? <ClientsWaitingNote /> : null}
+      </Row>
     );
   }
 
@@ -239,10 +269,10 @@ export function ShopStatusPanel({
             hasWaiting ? "Tell me when clients are waiting" : "Ping me when clients need a printer",
             hasWaiting
               ? "On by default. We ping you when clients near you want to print, even when you're closed. Turning this off also stops the 7 AM recap."
-              : "During night jobs, at most 3 a night",
+              : hasNotifications ? undefined : "During night jobs, at most 3 a night",
           )}
           {notificationRow("clientsWaitingNight", BellRing, "Night pings", "Clients waiting after 9 PM.")}
-          {notificationRow("nightKnocks", DoorClosed, "Night knocks", "Clients can knock after 9 PM")}
+          {notificationRow("nightKnocks", DoorClosed, "Night knocks", "Clients can knock after 9 PM.")}
           <Row
             icon={Pause}
             title={paused ? pauseLine(status.pausedUntil as string, now) : "Pause shop"}
