@@ -17,8 +17,11 @@ const api = vi.hoisted(() => ({
   getSupplierReadiness: vi.fn(),
   listJobs: vi.fn(),
   listIssues: vi.fn(),
-  // Today reads Night knocks; answered here so no real request outlives a test.
+  // Today also reads Night knocks and the shop's money: answered here, so no
+  // real request outlives a test and lands after the environment is gone.
   listShopKnocks: vi.fn(() => Promise.resolve({ count: 0, knocks: [] })),
+  getMyShopMoney: vi.fn(() => Promise.reject(new Error("not in this test"))),
+  getShopMoneySchedule: vi.fn(() => Promise.reject(new Error("not in this test"))),
 }));
 
 vi.stubGlobal("React", React);
