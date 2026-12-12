@@ -5,7 +5,12 @@
  * without React.
  */
 import type { Order } from "@/lib/api/types";
-import { expressStage, isExpressDocumentOrder, type ExpressStage } from "@/lib/express-shop";
+import {
+  clientOnTheWay,
+  expressStage,
+  isExpressDocumentOrder,
+  type ExpressStage,
+} from "@/lib/express-shop";
 import type { BoardColumn, BoardTicket } from "@/lib/shop-board";
 import { ticketName, ticketNextStep } from "@/lib/shop-board-ticket";
 
@@ -103,10 +108,7 @@ function timeLeftKey(ticket: BoardTicket): number {
  * off waits quietly on the Board, as before.
  */
 export function clientComing(ticket: BoardTicket): boolean {
-  if (expressStage(ticket.order) !== "counter") return false;
-  const express = ticket.order.expressOrder as { onMyWay?: unknown } | null | undefined;
-  const onMyWay = express?.onMyWay;
-  return onMyWay != null && typeof onMyWay === "object";
+  return clientOnTheWay(ticket.order);
 }
 
 /** Whether Today counts a ticket as one of the shop's things to do. */
@@ -116,7 +118,8 @@ function onTodayList(ticket: BoardTicket): boolean {
 
 /**
  * Today's "N things to do": the Board's own count of the shop's moves, plus
- * each client on the way to the counter the Board does not count.
+ * each client on the way to the counter the Board does not count. The rail's
+ * Today count adds the same (`useNavCounts`), so the two agree.
  */
 export function todoCount(columns: readonly BoardColumn[], needYou: number): number {
   const coming = columns
