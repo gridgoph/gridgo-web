@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ShopHours, WeeklyWindow } from "@/lib/api/types";
 
-import { openNowTag, weekRows } from "./hours-week";
+import { defaultExtensionMinute, openNowTag, weekRows } from "./hours-week";
 
 const MON_SAT: WeeklyWindow[] = [1, 2, 3, 4, 5, 6].map((weekday) => ({
   weekday,
@@ -94,5 +94,36 @@ describe("openNowTag", () => {
     expect(openNowTag(hours({ calendarAvailable: false }), NOW)).toMatchObject({
       label: "Hours need setting",
     });
+  });
+});
+
+describe("defaultExtensionMinute", () => {
+  it("is two hours past the usual close when GRIDGO takes that time", () => {
+    expect(
+      defaultExtensionMinute({
+        kind: "available",
+        normalClose: 1080,
+        choices: [1110, 1140, 1170, 1200, 1230],
+        current: null,
+      }),
+    ).toBe(1200);
+  });
+
+  it("falls back to the latest time left when two hours later is not on offer", () => {
+    expect(
+      defaultExtensionMinute({
+        kind: "available",
+        normalClose: 1320,
+        choices: [1350, 1380, 1410],
+        current: null,
+      }),
+    ).toBe(1410);
+  });
+
+  it("is null when no time is left or the day cannot run later", () => {
+    expect(
+      defaultExtensionMinute({ kind: "available", normalClose: 1080, choices: [], current: null }),
+    ).toBeNull();
+    expect(defaultExtensionMinute({ kind: "unavailable", reason: "Closed today" })).toBeNull();
   });
 });

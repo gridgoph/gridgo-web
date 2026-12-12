@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,6 +68,13 @@ beforeEach(() => {
   });
 });
 
+/** Flips "Stay open later today" on and accepts the past-GRIDGO-hours question. */
+async function switchOnLater() {
+  fireEvent.click(await screen.findByRole("switch", { name: "Stay open later today" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /^Stay open until / }));
+}
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -115,26 +122,78 @@ describe("supplier Shop hours", () => {
     ).toBeInTheDocument();
   });
 
-  it("extends today to the first time GRIDGO accepts, and warns it runs past GRIDGO's hours", async () => {
+  it("saves two hours past the usual close when the switch goes on, asking first when that is past GRIDGO's hours", async () => {
     api.getMyShopHours.mockResolvedValue(hours());
-    api.updateMyShopHours.mockResolvedValue(
-      hours({ version: 2, todayExtension: { day: "2026-10-16", opensMinute: 1080, closesMinute: 1110 }, dispatchWaits: true }),
-    );
+    const saved = hours({ version: 2, todayExtension: EXTENDED, dispatchWaits: true });
+    api.updateMyShopHours.mockResolvedValue(saved);
     render(<SupplierShopHoursPage />);
-    // The switch opens the times; nothing is saved until the shop presses for one.
-    fireEvent.click(await screen.findByRole("switch", { name: "Stay open later today" }));
+    const later = await screen.findByRole("switch", { name: "Stay open later today" });
+    expect(later).not.toBeChecked();
+    fireEvent.click(later);
+    // GRIDGO closes at 5:00 PM here, so the shop is told before anything saves.
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Stay open until 8:00 PM today?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/past GRIDGO's own hours today/)).toBeInTheDocument();
     expect(api.updateMyShopHours).not.toHaveBeenCalled();
-    const button = await screen.findByRole("button", { name: "Stay open until 6:30 PM" });
-    // GRIDGO closes at 5:00 PM here, so the warning shows before saving.
-    expect(screen.getByTestId("dispatch-notice")).toHaveTextContent(
-      "Review and dispatch resume in the next working window.",
-    );
-    fireEvent.click(button);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stay open until 8:00 PM" }));
     await waitFor(() =>
-      expect(api.updateMyShopHours).toHaveBeenCalledWith(1, { extension: { closesMinute: 1110 } }),
+      expect(api.updateMyShopHours).toHaveBeenCalledWith(1, { extension: { closesMinute: 1200 } }),
     );
-    expect(await screen.findByText("Until 6:30 PM today")).toBeInTheDocument();
+    expect(await screen.findByText("Until 8:00 PM today")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Stay open later today" })).toBeChecked();
+    expect(screen.getByTestId("dispatch-notice")).toBeInTheDocument();
+    cleanup();
+    // After a reload the switch reads what GRIDGO holds: still on, still 8:00 PM.
+    api.getMyShopHours.mockResolvedValue(saved);
+    render(<SupplierShopHoursPage />);
+    expect(await screen.findByRole("switch", { name: "Stay open later today" })).toBeChecked();
+    expect(screen.getByText("Until 8:00 PM today")).toBeInTheDocument();
+  });
+
+  it("saves straight away when the time is inside GRIDGO's hours", async () => {
+    api.getSettings.mockResolvedValue({
+      operatingHours: {
+        timeZone: "Asia/Manila",
+        schedule: {
+          utcOffsetMinutes: 480,
+          week: [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opensMinute: 480, closesMinute: 1320 })),
+          closures: [],
+        },
+        artworkReviewMinutes: 60,
+        priorityDispatchCutoffMinute: 960,
+      },
+    });
+    api.getMyShopHours.mockResolvedValue(hours());
+    api.updateMyShopHours.mockResolvedValue(hours({ version: 2, todayExtension: EXTENDED }));
+    render(<SupplierShopHoursPage />);
+    await waitFor(() => expect(api.getSettings).toHaveBeenCalled());
+    await act(async () => undefined);
+    fireEvent.click(await screen.findByRole("switch", { name: "Stay open later today" }));
+    await waitFor(() =>
+      expect(api.updateMyShopHours).toHaveBeenCalledWith(1, { extension: { closesMinute: 1200 } }),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Until 8:00 PM today")).toBeInTheDocument();
+  });
+
+  it("stays off and saves nothing when the shop says Not now", async () => {
+    api.getMyShopHours.mockResolvedValue(hours());
+    render(<SupplierShopHoursPage />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Stay open later today" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(api.updateMyShopHours).not.toHaveBeenCalled();
+    expect(screen.getByRole("switch", { name: "Stay open later today" })).not.toBeChecked();
+  });
+
+  it("stays off with GRIDGO's reason when the save is refused", async () => {
+    api.getMyShopHours.mockResolvedValue(hours());
+    api.updateMyShopHours.mockRejectedValue(new ApiError(500, { error: "server_error" }));
+    render(<SupplierShopHoursPage />);
+    await switchOnLater();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Stay open later today" })).not.toBeChecked();
   });
 
   it("sends today's extension again with a new week", async () => {
@@ -237,8 +296,7 @@ describe("supplier Shop hours", () => {
     api.getMyShopHours.mockResolvedValueOnce(hours()).mockResolvedValueOnce(hours({ version: 3 }));
     api.updateMyShopHours.mockRejectedValue(new ApiError(409, { error: "supplier_profile_stale" }));
     render(<SupplierShopHoursPage />);
-    fireEvent.click(await screen.findByRole("switch", { name: "Stay open later today" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Stay open until 6:30 PM" }));
+    await switchOnLater();
     expect(
       await screen.findByText(/Your shop's details changed somewhere else while this page was open/),
     ).toBeInTheDocument();
@@ -253,8 +311,7 @@ describe("supplier Shop hours", () => {
     window.addEventListener(SHOP_STATUS_CHANGED, heard);
     try {
       render(<SupplierShopHoursPage />);
-      fireEvent.click(await screen.findByRole("switch", { name: "Stay open later today" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Stay open until 6:30 PM" }));
+      await switchOnLater();
       await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
     } finally {
       window.removeEventListener(SHOP_STATUS_CHANGED, heard);

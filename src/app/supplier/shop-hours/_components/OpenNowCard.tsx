@@ -3,7 +3,11 @@
 import { useState, type ReactNode } from "react";
 
 import { WeeklyHoursCard } from "@/app/supplier/shop-hours/_components/WeeklyHoursCard";
-import { openNowTag, weekRows } from "@/app/supplier/_lib/hours-week";
+import {
+  defaultExtensionMinute,
+  openNowTag,
+  weekRows,
+} from "@/app/supplier/_lib/hours-week";
 import { DispatchNotice } from "@/components/shop-hours/DispatchNotice";
 import type { ConfirmRequest } from "@/components/shop-hours/useConfirm";
 import { Button } from "@/components/ui/button";
@@ -15,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -55,8 +60,8 @@ type Props = {
  * The left card of Hours and closed days (the prototype's "Open now"): open
  * or not with when today ends, the two switches a shop reaches for during
  * the day (stay open later, closed for now), then the week, one row a day.
- * The week opens in a dialog to change; nothing here saves without the
- * shop pressing for it.
+ * Both switches save when flipped, as a switch reads; the week opens in a
+ * dialog and saves only from its own button.
  */
 export function OpenNowCard({
   hours,
@@ -167,7 +172,7 @@ export function OpenNowCard({
       </div>
 
       <Dialog open={weekOpen} onOpenChange={(open) => !saving && setWeekOpen(open)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Weekly hours</DialogTitle>
             <DialogDescription>
@@ -175,17 +180,20 @@ export function OpenNowCard({
               accepted keep their dates.
             </DialogDescription>
           </DialogHeader>
-          <WeeklyHoursCard
-            bare
-            hours={hours}
-            now={now}
-            saving={saving}
-            onSave={async (draft) => {
-              const refused = await onSaveWeek(draft);
-              if (!refused) setWeekOpen(false);
-              return refused;
-            }}
-          />
+          {/* The week scrolls inside the dialog, under its title, on a short screen. */}
+          <ScrollArea className="-mr-3 [&>[data-slot=scroll-area-viewport]]:max-h-[calc(100dvh-11rem)] [&>[data-slot=scroll-area-viewport]]:pr-3">
+            <WeeklyHoursCard
+              bare
+              hours={hours}
+              now={now}
+              saving={saving}
+              onSave={async (draft) => {
+                const refused = await onSaveWeek(draft);
+                if (!refused) setWeekOpen(false);
+                return refused;
+              }}
+            />
+          </ScrollArea>
         </DialogContent>
       </Dialog>
     </section>
@@ -241,10 +249,11 @@ function SwitchRow({
 }
 
 /**
- * Staying open later, today only. The switch opens the times GRIDGO would
- * take (a day the shop already opens, later than its usual close, before
- * midnight and at least 30 minutes from now); the shop saves one with the
- * button. Off asks before ending a saved extension.
+ * Staying open later, today only. Like "Closed for now", the switch saves
+ * when it is flipped: on saves two hours past the usual close (or the
+ * nearest time GRIDGO takes), asking first only when that runs past GRIDGO's
+ * own hours; off asks before ending it. Once saved, the times below change
+ * it with the button. The switch is on only for an extension GRIDGO holds.
  */
 function StayOpenLaterRow({
   hours,
@@ -262,7 +271,8 @@ function StayOpenLaterRow({
   onSave: (closesMinute: number | null) => Promise<string | null>;
 }) {
   const state = extensionState(hours, now);
-  const [picking, setPicking] = useState(false);
+  // The switch shows on while its own save is on the way, and only then.
+  const [turningOn, setTurningOn] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -275,16 +285,32 @@ function StayOpenLaterRow({
   const until = picked != null && choices.includes(picked) ? picked : fallback;
   const pastGridgo =
     until != null ? extensionPastGridgoHours(until, operatingWeek, now) : null;
-  const open = state.kind === "available" && (current != null || picking);
 
-  async function extend() {
+  async function start() {
+    const minute = defaultExtensionMinute(state);
+    if (minute == null) return;
+    if (extensionPastGridgoHours(minute, operatingWeek, now)) {
+      const confirmed = await ask({
+        title: `Stay open until ${timeLabel(minute)} today?`,
+        body: "That is past GRIDGO's own hours today. Review and dispatch resume in the next working window. You can change the time after.",
+        confirmLabel: `Stay open until ${timeLabel(minute)}`,
+        cancelLabel: "Not now",
+      });
+      if (!confirmed) return;
+    }
+    setTurningOn(true);
+    try {
+      setError(await onSave(minute));
+    } finally {
+      setTurningOn(false);
+    }
+  }
+
+  async function change() {
     if (until == null) return;
     const refused = await onSave(until);
     setError(refused);
-    if (!refused) {
-      setPicked(null);
-      setPicking(false);
-    }
+    if (!refused) setPicked(null);
   }
 
   async function end() {
@@ -301,45 +327,40 @@ function StayOpenLaterRow({
     });
     if (!confirmed) return;
     setError(await onSave(null));
+    setPicked(null);
   }
 
   const detail = current
     ? `Until ${timeLabel(current.closesMinute)} today`
-    : state.kind === "available"
-      ? `You usually close at ${timeLabel(state.normalClose)}. Today only.`
-      : state.reason;
+    : turningOn
+      ? "Saving…"
+      : state.kind === "available"
+        ? `You usually close at ${timeLabel(state.normalClose)}. Today only.`
+        : state.reason;
 
   return (
     <SwitchRow
       id="stay-open-later"
       title="Stay open later today"
       detail={detail}
-      checked={open}
-      disabled={saving || state.kind === "unavailable"}
+      checked={current != null || turningOn}
+      disabled={saving || turningOn || state.kind === "unavailable"}
       onCheckedChange={(next) => {
         setError(null);
-        if (next) setPicking(true);
-        else if (current) void end();
-        else {
-          setPicking(false);
-          setPicked(null);
-        }
+        if (next) void start();
+        else void end();
       }}
     >
-      {open ? (
+      {current ? (
         <div className="rounded-field bg-surface-variant flex flex-col gap-3 p-3">
-          {current ? (
-            <p className="text-caption text-text-secondary m-0">
-              New jobs are timed with these extra hours. Jobs you already accepted keep
-              their dates.
-            </p>
-          ) : null}
-          {current && hours.dispatchWaits ? <DispatchNotice /> : null}
+          <p className="text-caption text-text-secondary m-0">
+            New jobs are timed with these extra hours. Jobs you already accepted keep
+            their dates.
+          </p>
+          {hours.dispatchWaits ? <DispatchNotice /> : null}
           {choices.length ? (
             <Field>
-              <FieldLabel htmlFor="extend-until">
-                {current ? "Change to" : "Stay open until"}
-              </FieldLabel>
+              <FieldLabel htmlFor="extend-until">Change to</FieldLabel>
               <Select
                 value={until != null ? String(until) : null}
                 onValueChange={(value) => {
@@ -371,18 +392,16 @@ function StayOpenLaterRow({
                 At least {EXTENSION_LEAD_MINUTES} minutes from now, and before midnight.
               </p>
             </Field>
-          ) : current ? (
+          ) : (
             <p className="text-caption text-text-muted m-0">
               It is too late to move it again today: a new time has to be at least{" "}
               {EXTENSION_LEAD_MINUTES} minutes away.
             </p>
-          ) : null}
-          {until != null && pastGridgo && !(current && hours.dispatchWaits) ? (
-            <DispatchNotice />
-          ) : null}
-          {until != null && until !== current?.closesMinute ? (
+          )}
+          {until != null && pastGridgo && !hours.dispatchWaits ? <DispatchNotice /> : null}
+          {until != null && until !== current.closesMinute ? (
             <div>
-              <Button disabled={saving} onClick={() => void extend()}>
+              <Button disabled={saving} onClick={() => void change()}>
                 {saving ? "Saving…" : `Stay open until ${timeLabel(until)}`}
               </Button>
             </div>

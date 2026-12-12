@@ -96,6 +96,15 @@ describe("expressFigure", () => {
     ).toBe("No Express offers in the last 30 days");
     expect(expressFigure(null).hint).toBe("GRIDGO has not sent this figure yet");
   });
+
+  it("names no window GRIDGO did not send", () => {
+    expect(
+      expressFigure({ windowDays: null, offered: 4, accepted: 3, rate: 0.75 }).hint,
+    ).toBe("3 of 4 offers");
+    expect(
+      expressFigure({ windowDays: null, offered: 0, accepted: 0, rate: null }).hint,
+    ).toBe("No Express offers yet");
+  });
 });
 
 describe("readyOnTimeFigure", () => {

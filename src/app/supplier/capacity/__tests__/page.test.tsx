@@ -101,8 +101,11 @@ describe("How much you can make", () => {
     );
     expect(screen.getByTestId("capacity-row-plans")).toBeInTheDocument();
     expect(screen.queryByTestId("capacity-row-old")).not.toBeInTheDocument();
-    expect(screen.getByTestId("promised-line")).toHaveTextContent("137 of 2,000 a day");
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "7");
+    // Lines count different things, so no units added up and no "Room" verdict.
+    expect(screen.getByTestId("promised-line")).toHaveTextContent(/^\d+ jobs? still in production$/);
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Room")).not.toBeInTheDocument();
+    expect(screen.queryByText("More than a day")).not.toBeInTheDocument();
     expect(screen.getByTestId("capacity-unset")).toHaveTextContent(
       "One line has no daily figure yet.",
     );
@@ -126,7 +129,7 @@ describe("How much you can make", () => {
     expect(mocks.update).toHaveBeenCalledWith("docs", { capacityDaily: 1500 });
     finish(line({ id: "docs", capacityDaily: 1500 }));
     await waitFor(() =>
-      expect(screen.getByTestId("promised-line")).toHaveTextContent("137 of 1,500 a day"),
+      expect(screen.getByLabelText("Document printing, how many a day")).toHaveValue("1500"),
     );
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });

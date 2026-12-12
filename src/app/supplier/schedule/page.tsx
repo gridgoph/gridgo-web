@@ -32,6 +32,7 @@ import {
 import { ScheduleTicket } from "@/app/supplier/schedule/_components/ScheduleTicket";
 import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -329,22 +330,36 @@ export default function SupplierSchedulePage() {
             <ToggleGroupItem value="week">Week</ToggleGroupItem>
             <ToggleGroupItem value="month">Month</ToggleGroupItem>
           </ToggleGroup>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label={`Previous ${unit}`}
-            onClick={() => step(-1)}
-          >
-            <ChevronLeft aria-hidden />
-          </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label={`Next ${unit}`}
-            onClick={() => step(1)}
-          >
-            <ChevronRight aria-hidden />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label={`Previous ${unit}`}
+                  onClick={() => step(-1)}
+                />
+              }
+            >
+              <ChevronLeft aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>{`Previous ${unit}`}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label={`Next ${unit}`}
+                  onClick={() => step(1)}
+                />
+              }
+            >
+              <ChevronRight aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>{`Next ${unit}`}</TooltipContent>
+          </Tooltip>
           <Button variant="secondary" onClick={() => setAnchor(scheduleToday())}>
             Today
           </Button>

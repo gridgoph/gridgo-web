@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusChip } from "@/components/ui/StatusChip";
 import {
   ApiError,
   getTaxonomy,
@@ -46,8 +45,8 @@ const ROW_GRID =
  * How much you can make (shop redesign, plan PR 12; the prototype's Capacity
  * page, a day only). One row per live line: its daily figure, typed straight
  * in and saved on its own, and its usual time; Change opens the line's full
- * editor (daily, weekly and time) as before. Under it, what the shop has
- * promised now against a day's work, from the jobs still in production.
+ * editor (daily, weekly and time) as before. Under it,
+ * how many jobs are still in production (no units added across lines).
  *
  * Read from the shop's own service lines and jobs only: GRIDGO sends no
  * per-line "promised today" or "full" flag, so the page shows neither.
@@ -356,71 +355,33 @@ function CapacityRow({
   );
 }
 
-/** What is promised now against a day's work, across every live line. */
+/**
+ * How many jobs are still in production. No units and no "room" verdict:
+ * each line counts its own thing and jobs do not say which line they use,
+ * so the shop reads each line's figure above against the Board itself.
+ */
 function PromisedCard({
   snapshot,
 }: {
   snapshot: ReturnType<typeof buildCapacitySnapshot>;
 }) {
-  const promised = promisedNow(snapshot);
-  const units = promised.units.toLocaleString("en-PH");
+  const { jobs } = promisedNow(snapshot);
   return (
     <section className="gg-card flex flex-col gap-2" aria-labelledby="promised-heading">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2
-          id="promised-heading"
-          className="text-body text-text-primary m-0 flex-1"
-          style={{ fontFamily: "var(--font-bold)" }}
-        >
-          Promised now
-        </h2>
-        {promised.daily != null ? (
-          promised.over ? (
-            <StatusChip tone="error" icon="triangle-alert" label="More than a day" />
-          ) : (
-            <StatusChip tone="success" icon="circle-check" label="Room" />
-          )
-        ) : null}
-      </div>
+      <h2
+        id="promised-heading"
+        className="text-body text-text-primary m-0"
+        style={{ fontFamily: "var(--font-bold)" }}
+      >
+        Promised now
+      </h2>
       <p className="text-body text-text-primary m-0" data-testid="promised-line">
-        <span className="gg-shop-num">{units}</span>
-        {promised.daily != null ? (
-          <>
-            {" of "}
-            <span className="gg-shop-num">
-              {promised.daily.toLocaleString("en-PH")}
-            </span>{" "}
-            a day
-          </>
-        ) : (
-          " in production"
-        )}
+        <span className="gg-shop-num">{jobs.toLocaleString("en-PH")}</span>{" "}
+        {jobs === 1 ? "job" : "jobs"} still in production
       </p>
       <p className="text-caption text-text-muted m-0">
-        {promised.jobs} job{promised.jobs === 1 ? "" : "s"} still in production
-      </p>
-      {promised.percent != null ? (
-        <div
-          className="h-2 overflow-hidden rounded-full bg-surface-variant"
-          role="progressbar"
-          aria-label="Promised now against a day's work"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(promised.percent)}
-        >
-          <div
-            className={cn(
-              "h-full rounded-full",
-              promised.over ? "bg-error" : "bg-foreground",
-            )}
-            style={{ width: `${promised.percent}%` }}
-          />
-        </div>
-      ) : null}
-      <p className="text-caption text-text-muted m-0">
-        {promised.over
-          ? "Your jobs in production add up to more than your lines make in a day. Raise a daily figure, or see the jobs on the "
-          : "Units on jobs you accepted that are not yet handed over, against the daily figures above added together. See them on the "}
+        Jobs you accepted that are not handed over yet. Each line counts its own
+        thing, so check each line&apos;s figure above against the jobs on the{" "}
         <Link className="underline underline-offset-2" href="/supplier/board">
           Board
         </Link>

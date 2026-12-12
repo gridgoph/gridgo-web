@@ -225,33 +225,24 @@ describe("dailyCapacityChange (the A day box)", () => {
 });
 
 describe("promisedNow", () => {
-  it("sets the jobs in production against the daily figures added together", () => {
+  it("counts the jobs still in production, and never adds different lines' units into one verdict", () => {
     const snapshot = buildCapacitySnapshot(
       [
-        service({ id: "a", state: "live", capacityDaily: 60 }),
-        service({ id: "b", state: "live", capacityDaily: 40 }),
+        service({ id: "a", state: "live", capacityDaily: 2000 }),
+        service({ id: "b", state: "live", capacityDaily: 4 }),
       ],
       [
         job({ id: "j1", state: "production", quantity: 30 }),
-        job({ id: "j2", state: "delivered", quantity: 500 }),
+        job({ id: "j2", state: "ready_for_dispatch", quantity: 10 }),
+        job({ id: "j3", state: "delivered", quantity: 500 }),
       ],
     );
-    expect(promisedNow(snapshot)).toEqual({ units: 30, jobs: 1, daily: 100, percent: 30, over: false });
+    // 40 units "of 2,004 a day" would read as room while line b (4 a day) has 10 promised.
+    expect(promisedNow(snapshot)).toEqual({ jobs: 2 });
   });
 
-  it("says more than a day, with the bar full, never past it", () => {
-    const snapshot = buildCapacitySnapshot(
-      [service({ id: "a", state: "live", capacityDaily: 10 })],
-      [job({ id: "j1", state: "production", quantity: 25 })],
-    );
-    expect(promisedNow(snapshot)).toMatchObject({ percent: 100, over: true });
-  });
-
-  it("draws no bar without a daily figure", () => {
-    const snapshot = buildCapacitySnapshot(
-      [service({ id: "a", state: "live" })],
-      [job({ id: "j1", state: "production", quantity: 5 })],
-    );
-    expect(promisedNow(snapshot)).toEqual({ units: 5, jobs: 1, daily: null, percent: null, over: false });
+  it("is zero with nothing in production", () => {
+    const snapshot = buildCapacitySnapshot([service({ id: "a", state: "live" })], []);
+    expect(promisedNow(snapshot)).toEqual({ jobs: 0 });
   });
 });

@@ -28,7 +28,8 @@ export function onTheBoardCount(columns: readonly BoardColumn[]): number {
 }
 
 export type ExpressAcceptance = {
-  windowDays: number;
+  /** Null when GRIDGO did not say; the hint then names no window. */
+  windowDays: number | null;
   offered: number;
   accepted: number;
   rate: number | null;
@@ -53,7 +54,7 @@ export function readExpressAcceptance(body: unknown): ExpressAcceptance | null {
   if (offered == null || accepted == null) return null;
   const rate = record.rate == null ? null : count(record.rate);
   return {
-    windowDays: count(record.windowDays) ?? 30,
+    windowDays: count(record.windowDays),
     offered,
     accepted,
     rate: rate != null && rate <= 1 ? rate : null,
@@ -72,13 +73,18 @@ export function expressFigure(acceptance: ExpressAcceptance | null): HowFigure {
     return {
       value: NOT_KNOWN,
       label,
-      hint: `No Express offers in the last ${acceptance.windowDays} days`,
+      hint:
+        acceptance.windowDays != null
+          ? `No Express offers in the last ${acceptance.windowDays} days`
+          : "No Express offers yet",
     };
   }
   return {
     value: percent(acceptance.rate),
     label,
-    hint: `${acceptance.accepted} of ${acceptance.offered} offers, last ${acceptance.windowDays} days`,
+    hint: `${acceptance.accepted} of ${acceptance.offered} offers${
+      acceptance.windowDays != null ? `, last ${acceptance.windowDays} days` : ""
+    }`,
   };
 }
 

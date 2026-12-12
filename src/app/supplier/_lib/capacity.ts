@@ -274,26 +274,15 @@ export function dailyCapacityChange(
   return { kind: "save", patch: { capacityDaily: Number(text) } };
 }
 
-/** The shop-wide line under the table: what is promised now against a day. */
-export type PromisedNow = {
-  units: number;
-  jobs: number;
-  /** Sum of the live lines' daily figures; null when none sets one. */
-  daily: number | null;
-  /** 0–100 for the bar; null without a daily figure. */
-  percent: number | null;
-  over: boolean;
-};
+/**
+ * The shop-wide card under the table: how many jobs are still in production.
+ * Deliberately no units and no "room" verdict: each line counts its own thing
+ * (pages, sheets, tarpaulins), jobs do not say which line they use, and a
+ * job's quantity is in its own unit, so adding them up against the lines'
+ * daily figures would read "room" for a line that is already full.
+ */
+export type PromisedNow = { jobs: number };
 
 export function promisedNow(snapshot: CapacitySnapshot): PromisedNow {
-  const daily = snapshot.declared.daily;
-  const units = snapshot.committed.unitCount;
-  const percent = daily != null && daily > 0 ? Math.min(100, (units / daily) * 100) : null;
-  return {
-    units,
-    jobs: snapshot.committed.jobCount,
-    daily,
-    percent,
-    over: daily != null && units > daily,
-  };
+  return { jobs: snapshot.committed.jobCount };
 }

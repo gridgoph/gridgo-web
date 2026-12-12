@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 
 import type { ConfirmRequest } from "@/components/shop-hours/useConfirm";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -119,15 +120,22 @@ export function ClosureDatesCard({ closures, now, saving, ask, onSave }: Props) 
                 >
                   Change
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={saving}
-                  aria-label={`Remove closed days ${label}`}
-                  onClick={() => void remove(closure)}
-                >
-                  <X aria-hidden />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={saving}
+                        aria-label={`Remove closed days ${label}`}
+                        onClick={() => void remove(closure)}
+                      />
+                    }
+                  >
+                    <X aria-hidden />
+                  </TooltipTrigger>
+                  <TooltipContent>Remove</TooltipContent>
+                </Tooltip>
               </li>
             );
           })}

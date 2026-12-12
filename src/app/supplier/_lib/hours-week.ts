@@ -9,10 +9,11 @@ import { WEEKDAYS } from "@/lib/hub-pickup";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 import {
   effectiveWeek,
-  extensionToday,
   manilaClock,
   shopStatus,
   timeLabel,
+  todayCloseMinute,
+  type ExtensionState,
 } from "@/lib/shop-hours";
 
 export type WeekRow = {
@@ -70,14 +71,7 @@ export function openNowTag(hours: ShopHours, now: Date | number): OpenNowTag {
     case "closed":
       return { tone: "neutral", icon: "clock", label: "Closed" };
     case "open": {
-      const clock = manilaClock(now);
-      const close =
-        extensionToday(hours, now)?.closesMinute ??
-        effectiveWeek(hours)
-          .filter(
-            (row) => row.weekday === clock.weekday && row.opensMinute <= clock.minute,
-          )
-          .sort((a, b) => b.closesMinute - a.closesMinute)[0]?.closesMinute;
+      const close = todayCloseMinute(hours, now);
       return {
         tone: "success",
         icon: "circle-check",
@@ -85,4 +79,19 @@ export function openNowTag(hours: ShopHours, now: Date | number): OpenNowTag {
       };
     }
   }
+}
+
+/** How much later than the usual close the switch stays open by default. */
+export const DEFAULT_EXTENSION_MINUTES = 120;
+
+/**
+ * The time "Stay open later today" saves when it is switched on: two hours
+ * past the usual close (the prototype's 6:00 PM to 8:00 PM), else the nearest
+ * time GRIDGO still takes. The shop changes it right after; null when no time
+ * is left today.
+ */
+export function defaultExtensionMinute(state: ExtensionState): number | null {
+  if (state.kind !== "available" || !state.choices.length) return null;
+  const target = state.normalClose + DEFAULT_EXTENSION_MINUTES;
+  return state.choices.find((minute) => minute >= target) ?? state.choices[state.choices.length - 1];
 }
