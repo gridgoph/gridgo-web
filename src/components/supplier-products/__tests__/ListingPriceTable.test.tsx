@@ -951,7 +951,9 @@ describe("ListingPriceTable and SupplierProductFacts", () => {
     expect(within(card).getByText("9 of 12 offered")).toBeInTheDocument();
 
     const table = within(card).getByRole("table");
-    expect(table.closest("[data-slot='table-container']")).toHaveClass("overflow-x-auto");
+    // The table scrolls sideways inside its own pane (the shared ScrollArea).
+    expect(table.closest("[data-slot='table-container']")).not.toBeNull();
+    expect(table.closest("[data-slot='scroll-area-viewport']")).toHaveStyle({ overflow: "scroll" });
     expect(within(table).getByRole("columnheader", { name: "Per page" })).toHaveClass(
       "sticky",
       "left-0",

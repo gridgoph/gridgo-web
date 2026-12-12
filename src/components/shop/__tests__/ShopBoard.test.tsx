@@ -253,6 +253,10 @@ describe("a phone opens on work (pre-release QA N5)", () => {
     }));
   }
 
+  // The lanes scroll sideways in the board's ScrollArea viewport.
+  const strip = () =>
+    lane("printing").closest<HTMLElement>("[data-slot='scroll-area-viewport']")!;
+
   it("scrolls the lanes to it on a phone, and leaves a PC's board where it is", () => {
     // jsdom has no layout: give each lane a place across the strip.
     const offset = vi
@@ -265,23 +269,28 @@ describe("a phone opens on work (pre-release QA N5)", () => {
     try {
       stubPhone(true);
       renderBoard(withoutNew());
-      expect(lane("printing").parentElement!.scrollLeft).toBe(300);
+      expect(strip().scrollLeft).toBe(300);
       cleanup();
       stubPhone(false);
       renderBoard(withoutNew());
-      expect(lane("printing").parentElement!.scrollLeft).toBe(0);
+      expect(strip().scrollLeft).toBe(0);
       cleanup();
 
       // A first read that failed leaves an empty board; the retry still places it (review N-f).
       stubPhone(true);
       const props = (orders: Order[]) => {
         const columns = boardColumns(orders, NOW);
-        return { columns, summary: boardSummary(columns, NOW), showMoney: true, now: NOW };
+        return {
+          columns,
+          summary: boardSummary(columns, NOW),
+          showMoney: true,
+          now: NOW,
+        };
       };
       const { rerender } = render(<ShopBoard {...props([])} />);
-      expect(lane("printing").parentElement!.scrollLeft).toBe(0);
+      expect(strip().scrollLeft).toBe(0);
       rerender(<ShopBoard {...props(withoutNew())} />);
-      expect(lane("printing").parentElement!.scrollLeft).toBe(300);
+      expect(strip().scrollLeft).toBe(300);
     } finally {
       offset.mockRestore();
       vi.unstubAllGlobals();
