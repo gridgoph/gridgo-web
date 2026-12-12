@@ -80,6 +80,7 @@ export type NavIconKey =
   | "promotions"
   | "home-promos"
   | "founding-testers"
+  | "referrals"
   | "play-testers"
   | "early-access"
   | "cash"
@@ -793,6 +794,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          // Invite a friend referrals (gridgo-api#596, docs/INVITE_FRIEND_API.md).
+          id: "ops-referrals",
+          href: "/ops/referrals",
+          label: "Referrals",
+          title: "Invite a friend referrals",
+          icon: "referrals",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           // Google Play's 14-day closed test (gridgo-api docs/TESTER_PROGRAM_API.md).
           id: "ops-play-testers",
           href: "/ops/play-testers",
@@ -1266,6 +1277,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           label: "Founding Testers",
           title: "Founding Testers",
           icon: "founding-testers",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
+          // Invite a friend referrals (gridgo-api#596, docs/INVITE_FRIEND_API.md).
+          id: "admin-referrals",
+          href: "/admin/referrals",
+          label: "Referrals",
+          title: "Invite a friend referrals",
+          icon: "referrals",
           ready: true,
           placeholderBody: "",
         },

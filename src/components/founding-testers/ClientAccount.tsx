@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
 import { MissionList } from "@/components/founding-testers/MissionProgress";
@@ -293,9 +294,17 @@ export function ClientAccount({
           className="flex flex-col gap-2 lg:col-span-2"
           aria-labelledby="tester-rewards-heading"
         >
-          <h2 id="tester-rewards-heading" className="text-h3 text-text-primary m-0">
-            Tester rewards
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="tester-rewards-heading" className="text-h3 text-text-primary m-0">
+              Tester rewards
+            </h2>
+            <Link
+              href={`/${tree}/referrals?inviterId=${encodeURIComponent(userId)}`}
+              className="text-body text-text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            >
+              View referrals
+            </Link>
+          </div>
           <TesterRewardsList tree={tree} clientId={userId} />
         </section>
       ) : null}

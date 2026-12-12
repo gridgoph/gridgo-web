@@ -306,6 +306,10 @@ describe("Client account", () => {
       section.getByText("₱15.00 voucher, expires Nov 19, 2026, 4:00 PM."),
     ).toBeVisible();
     expect(screen.queryByText(/PRIVATECODE/)).toBeNull();
+    expect(screen.getByRole("link", { name: "View referrals" })).toHaveAttribute(
+      "href",
+      "/ops/referrals?inviterId=c1",
+    );
   });
 
   it("shows progress and what the reward will be before completion", async () => {

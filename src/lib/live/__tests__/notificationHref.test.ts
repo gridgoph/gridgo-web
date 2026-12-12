@@ -478,6 +478,21 @@ it("opens tester reward and invite notices on their tab in each staff tree", () 
   );
 });
 
+it("opens Invite a friend referral notices on Referrals in each staff tree", () => {
+  for (const type of [
+    "referral_counted",
+    "referral_rewarded",
+    "referral_paused",
+    "referral_not_counted",
+    "referral_cancelled",
+    "referral_mapped",
+  ]) {
+    expect(notificationHref("super_admin", note({ type }))).toBe("/admin/referrals");
+    expect(notificationHref("ops_admin", note({ type }))).toBe("/ops/referrals");
+    expect(notificationHref("supplier", note({ type }))).toBeNull();
+  }
+});
+
 it("opens a rider's review screen in the reader's own tree", () => {
   for (const type of [
     "rider_under_review",
