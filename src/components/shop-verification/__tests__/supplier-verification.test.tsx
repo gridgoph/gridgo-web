@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   getSupplierReadiness: vi.fn(),
   listJobs: vi.fn(),
   listIssues: vi.fn(),
+  // Today reads Night knocks; answered here so no real request outlives a test.
+  listShopKnocks: vi.fn(() => Promise.resolve({ count: 0, knocks: [] })),
 }));
 
 vi.stubGlobal("React", React);
