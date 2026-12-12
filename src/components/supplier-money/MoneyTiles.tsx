@@ -66,7 +66,7 @@ export function MoneyTiles({
   // balance; it is never ready to release until the work is done.
   const rule =
     baseRule && balances.netMinor > 0 && unaccepted && unaccepted.minor > 0
-      ? `${baseRule} Offers you have not accepted yet are not in it.`
+      ? `${baseRule} Pay on offers you have not accepted yet is counted here, but the cash-out does not send it.`
       : baseRule;
   const when = cashOutLine(cashOutIso, now);
   const bothSides = balances.owedMinor > 0 && balances.owingMinor > 0;
@@ -145,7 +145,7 @@ export function MoneyTiles({
           testId="balance-owed"
           amountMinor={balances.owedMinor}
           label="GRIDGO owes you"
-          hint={owedTileLine(unaccepted)}
+          hint={owedTileLine(unaccepted, balances.owedMinor)}
         />
 
         <Tile

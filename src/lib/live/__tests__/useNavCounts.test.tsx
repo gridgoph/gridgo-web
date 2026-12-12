@@ -12,9 +12,10 @@ import type { InvalidatePing } from "@/lib/api/types";
 import { LiveContext, type LiveContextValue } from "@/lib/live/LiveProvider";
 import { NavCountsProvider, useNavCounts } from "@/lib/live/useNavCounts";
 
-const { listIssueReports, listSupportChatThreads } = vi.hoisted(() => ({
+const { listIssueReports, listSupportChatThreads, listShopKnocks } = vi.hoisted(() => ({
   listIssueReports: vi.fn(),
   listSupportChatThreads: vi.fn(),
+  listShopKnocks: vi.fn(() => Promise.resolve({ count: 0, knocks: [] as unknown[] })),
 }));
 
 vi.mock("@/lib/api/client", () => ({
@@ -26,6 +27,9 @@ vi.mock("@/lib/api/client", () => ({
   listEscalations: vi.fn(),
   listIssueReports,
   listJobs: vi.fn(),
+  listShopKnocks,
+  getShopKnock: vi.fn(),
+  isApiError: () => false,
   listOrders: vi.fn(),
   listUsers: vi.fn(),
 }));
@@ -174,5 +178,36 @@ describe("the shop's Today count (QA W1)", () => {
       </NavCountsProvider>,
     );
     expect(await screen.findByText("today 1")).toBeInTheDocument();
+  });
+
+  it("counts a waiting Night knock, as Today's title does", async () => {
+    const { listJobs } = await import("@/lib/api/client");
+    vi.mocked(listJobs).mockResolvedValue([
+      readyPickup("coming", true),
+    ] as unknown as Awaited<ReturnType<typeof listJobs>>);
+    const now = Date.now();
+    listShopKnocks.mockResolvedValueOnce({
+      count: 2,
+      knocks: [
+        {
+          id: "k1",
+          status: "waiting",
+          createdAt: new Date(now).toISOString(),
+          expiresAt: new Date(now + 300_000).toISOString(),
+        },
+        {
+          id: "k2",
+          status: "expired",
+          createdAt: new Date(now - 900_000).toISOString(),
+          expiresAt: new Date(now - 600_000).toISOString(),
+        },
+      ],
+    });
+    render(
+      <NavCountsProvider sources={["jobs-need-action"]} pathname="/supplier/dashboard">
+        <TodayBadge />
+      </NavCountsProvider>,
+    );
+    expect(await screen.findByText("today 2")).toBeInTheDocument();
   });
 });

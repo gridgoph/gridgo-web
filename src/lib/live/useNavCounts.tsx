@@ -60,6 +60,7 @@ import { ridersWaitingCount } from "@/lib/rider-review";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
 import { shopMoneyNeedsAction } from "@/lib/shop-money";
 import { buildNeedsOperations } from "@/lib/shop-changes";
+import { useKnocks } from "@/app/supplier/_components/knocks/useKnocks";
 import { clientOnTheWay } from "@/lib/express-shop";
 import { needsSupplierAction } from "@/lib/supplier-actions";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
@@ -347,8 +348,11 @@ function JobsActionCount({
     void load();
   }, [load]);
   const now = useAcceptDeadlines(jobs ?? NO_JOBS);
-  // A client on the way to the counter is a hand-over to do, as Today counts it.
-  const count = jobs?.filter((job) => needsSupplierAction(job, now) || clientOnTheWay(job)).length;
+  // A client on the way to the counter is a hand-over to do, and a waiting
+  // Night knock is a job to answer: Today counts both, so the badge does too.
+  const knocks = useKnocks();
+  const jobCount = jobs?.filter((job) => needsSupplierAction(job, now) || clientOnTheWay(job)).length;
+  const count = jobCount == null ? undefined : jobCount + knocks.waiting.length;
   useEffect(() => {
     if (count == null) return;
     onCount("jobs-need-action", count);

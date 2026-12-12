@@ -584,13 +584,15 @@ describe("Money says what its figures are (QA W2, W3, N1)", () => {
     const owed = await screen.findByTestId("balance-owed");
     await waitFor(() =>
       expect(owed).toHaveTextContent(
-        "Your shop pay, not sent yet. ₱1,200.00 of it is on 1 offer you have not accepted yet.",
+        "Your shop pay on paid orders, not sent yet. ₱1,200.00 of it is on 1 offer you have not accepted yet.",
       ),
     );
     expect(owed).not.toHaveTextContent("accepted jobs");
-    expect(screen.getByTestId("next-payout")).toHaveTextContent(
-      "Offers you have not accepted yet are not in it.",
+    const balance = screen.getByTestId("next-payout");
+    expect(balance).toHaveTextContent(
+      "Pay on offers you have not accepted yet is counted here, but the cash-out does not send it.",
     );
+    expect(balance).not.toHaveTextContent("are not in it");
   });
 
   it("says nothing about offers when none are waiting", async () => {
@@ -599,9 +601,11 @@ describe("Money says what its figures are (QA W2, W3, N1)", () => {
     api.getMyShopMoney.mockResolvedValue(money());
     renderPage();
     await screen.findByTestId("money-row-ord_e1a2b3c4d5e6");
-    expect(screen.getByTestId("balance-owed")).toHaveTextContent("Your shop pay, not sent yet");
+    expect(screen.getByTestId("balance-owed")).toHaveTextContent(
+      "Your shop pay on paid orders, not sent yet.",
+    );
     expect(screen.getByTestId("balance-owed")).not.toHaveTextContent("offer");
-    expect(screen.getByTestId("next-payout")).not.toHaveTextContent("Offers");
+    expect(screen.getByTestId("next-payout")).not.toHaveTextContent(/offers/i);
   });
 
   it("titles the QR list and How you earn with the daily rhythm when GRIDGO pays daily", async () => {

@@ -543,10 +543,24 @@ describe("shop pay booked on offers not accepted yet (QA W2)", () => {
   });
 
   it("words the tile without claiming every peso is on accepted jobs", () => {
-    expect(owedTileLine(null)).toBe("Your shop pay, not sent yet");
-    expect(owedTileLine({ minor: 0, offers: 0 })).toBe("Your shop pay, not sent yet");
+    expect(owedTileLine(null)).toBe("Your shop pay on paid orders, not sent yet.");
+    expect(owedTileLine({ minor: 0, offers: 0 })).toBe(
+      "Your shop pay on paid orders, not sent yet.",
+    );
     expect(owedTileLine({ minor: 2400000, offers: 9 })).toBe(
-      "Your shop pay, not sent yet. ₱24,000.00 of it is on 9 offers you have not accepted yet.",
+      "Your shop pay on paid orders, not sent yet. ₱24,000.00 of it is on 9 offers you have not accepted yet.",
+    );
+  });
+
+  it("never says more is on offers than GRIDGO owes in all", () => {
+    expect(owedTileLine({ minor: 2400000, offers: 9 }, 1000000)).toBe(
+      "Your shop pay on paid orders, not sent yet. ₱10,000.00 of it is on 9 offers you have not accepted yet.",
+    );
+    expect(owedTileLine({ minor: 2400000, offers: 9 }, 0)).toBe(
+      "Your shop pay on paid orders, not sent yet.",
+    );
+    expect(owedTileLine({ minor: 2400000, offers: 9 }, -500)).toBe(
+      "Your shop pay on paid orders, not sent yet.",
     );
   });
 });

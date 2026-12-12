@@ -313,13 +313,25 @@ export function unacceptedOffersOwed(
   return { minor, offers };
 }
 
-/** The "GRIDGO owes you" tile's line: what the figure is, and how much waits on offers. */
+/**
+ * The "GRIDGO owes you" tile's line: what the figure is, and how much waits on
+ * offers. GRIDGO books a job's shop pay once the client has paid, which can be
+ * before the job is offered or accepted, so the line says "paid orders". The
+ * offers' share never reads above the owed figure it is part of.
+ */
 export function owedTileLine(
   unaccepted: { minor: number; offers: number } | null,
+  owedMinor?: number,
 ): string {
-  if (!unaccepted || unaccepted.minor <= 0) return "Your shop pay, not sent yet";
+  const base = "Your shop pay on paid orders, not sent yet.";
+  if (!unaccepted) return base;
+  const minor =
+    owedMinor == null
+      ? unaccepted.minor
+      : Math.min(unaccepted.minor, Math.max(0, owedMinor));
+  if (minor <= 0) return base;
   const offers = unaccepted.offers === 1 ? "1 offer" : `${unaccepted.offers} offers`;
-  return `Your shop pay, not sent yet. ${formatPhp(unaccepted.minor)} of it is on ${offers} you have not accepted yet.`;
+  return `${base} ${formatPhp(minor)} of it is on ${offers} you have not accepted yet.`;
 }
 
 /* -------------------------------------------------------------------------- */
