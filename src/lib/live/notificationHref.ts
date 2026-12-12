@@ -259,6 +259,13 @@ export function notificationHref(role: Role, notification: Notification): string
     return null;
   }
 
+  // Invite a friend referral updates (gridgo-api#596): staff land on Referrals.
+  if (type.startsWith("referral_")) {
+    if (role === "super_admin") return "/admin/referrals";
+    if (role === "ops_admin") return "/ops/referrals";
+    return null;
+  }
+
   // Client refund notices name the order, not the request, so staff land on
   // the refund inbox with that order and it opens the request. The shop's copy
   // falls through to its job, where the settled payout shows. A shop

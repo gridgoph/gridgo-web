@@ -108,6 +108,7 @@ describe("ROLE_NAV", () => {
       "/ops/organizations",
       "/ops/partner-organizations",
       "/ops/founding-testers",
+      "/ops/referrals",
       "/ops/play-testers",
       "/ops/early-access",
       "/ops/payouts",
@@ -156,6 +157,7 @@ describe("ROLE_NAV", () => {
       "/admin/organizations",
       "/admin/partner-organizations",
       "/admin/founding-testers",
+      "/admin/referrals",
       "/admin/play-testers",
       "/admin/early-access",
       "/admin/shop-hours",
@@ -258,6 +260,7 @@ describe("ROLE_NAV", () => {
       "/admin/product-setup",
       "/admin/promotions",
       "/admin/quotes",
+      "/admin/referrals",
       "/admin/refunds",
       "/admin/rider-reviews",
       "/admin/riders",
@@ -313,6 +316,7 @@ describe("ROLE_NAV", () => {
       "/ops/quotes",
       "/ops/rankings",
       "/ops/recovery",
+      "/ops/referrals",
       "/ops/refunds",
       "/ops/rider-reviews",
       "/ops/riders",
@@ -450,6 +454,7 @@ describe("ROLE_NAV", () => {
         "/ops/organizations",
         "/ops/partner-organizations",
         "/ops/founding-testers",
+        "/ops/referrals",
         "/ops/play-testers",
         "/ops/early-access",
       ],
@@ -512,6 +517,7 @@ describe("ROLE_NAV", () => {
         "/admin/organizations",
         "/admin/partner-organizations",
         "/admin/founding-testers",
+        "/admin/referrals",
         "/admin/play-testers",
         "/admin/early-access",
         "/admin/shop-hours",
@@ -806,6 +812,7 @@ describe("test operations rail", () => {
     expect(testOperationsAllowsPath("/ops/play-testers")).toBe(false);
     expect(testOperationsAllowsPath("/ops/organizations")).toBe(false);
     expect(testOperationsAllowsPath("/ops/founding-testers")).toBe(false);
+    expect(testOperationsAllowsPath("/ops/referrals")).toBe(false);
   });
 });
 
