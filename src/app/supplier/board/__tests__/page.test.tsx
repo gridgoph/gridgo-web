@@ -159,11 +159,13 @@ describe("the Board page", () => {
     renderPage();
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(13);
-    expect(within(table).getByText("Brochures, tri-fold")).toBeInTheDocument();
+    expect(within(table).getByText(/Brochures, tri-fold/)).toBeInTheDocument();
     expect(
       within(table).getByRole("columnheader", { name: /You earn/ }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("shop-board")).toBeNull();
+    // The Board's own search narrows the table; it has no second search box.
+    expect(screen.queryByPlaceholderText("Search jobs, sizes, materials…")).toBeNull();
   });
 
   it("shows the Owner what each job pays", async () => {

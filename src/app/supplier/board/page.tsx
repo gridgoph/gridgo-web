@@ -240,6 +240,7 @@ function SupplierBoard() {
             now={now}
             loading={pending}
             onOpen={openTicket}
+            searchable={false}
             toolbar={
               <Button variant="secondary" disabled={loading} onClick={() => void load()}>
                 Refresh

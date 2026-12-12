@@ -585,7 +585,24 @@ type Props<T> = {
    * one, and a page that no longer exists moves to the last one.
    */
   keepPageOnRefresh?: boolean;
+  /**
+   * Makes the whole row (or phone card) a pointer target. A click that lands
+   * on a link, button or field inside the row is left to that control, so the
+   * row still needs one keyboard-reachable control that does the same.
+   */
+  onRowClick?: (row: T) => void;
+  /** Told the column the reader sorted by, or null when no header sort is on. */
+  onSortChange?: (sortId: string | null) => void;
 };
+
+/** Whether a click inside a clickable row belongs to a control of its own. */
+function fromInnerControl(event: React.MouseEvent<HTMLElement>): boolean {
+  // A drag that selected text is a reader copying, not opening the row.
+  if (typeof window !== "undefined" && window.getSelection()?.toString()) return true;
+  const target = event.target as HTMLElement | null;
+  const control = target?.closest?.("a,button,input,select,textarea,label,[role='menuitem']");
+  return Boolean(control && event.currentTarget.contains(control));
+}
 
 /**
  * Dense data table for ops/admin queues, powered by `@tanstack/react-table`.
@@ -619,6 +636,8 @@ export function DataTable<T>({
   itemLabel = "rows",
   initialFilter = "",
   keepPageOnRefresh = false,
+  onRowClick,
+  onSortChange,
 }: Props<T>) {
   const [sorting, setSorting] = React.useState<SortingState>(
     defaultSortId
@@ -636,6 +655,15 @@ export function DataTable<T>({
   }
 
   const columnDefs = React.useMemo(() => toColumnDefs(columns), [columns]);
+
+  // Tell the page when the reader's own header sort changes (not on mount).
+  const sortId = sorting[0]?.id ?? null;
+  const reportedSort = React.useRef(sortId);
+  React.useEffect(() => {
+    if (reportedSort.current === sortId) return;
+    reportedSort.current = sortId;
+    onSortChange?.(sortId);
+  }, [sortId, onSortChange]);
 
   const table = useReactTable<T>({
     data,
@@ -775,7 +803,20 @@ export function DataTable<T>({
             rows.map((row) => {
               if (renderMobileCard) {
                 return (
-                  <li key={row.id} className="border-outline-subtle border-b p-3 last:border-b-0">
+                  <li
+                    key={row.id}
+                    className={cn(
+                      "border-outline-subtle border-b p-3 last:border-b-0",
+                      onRowClick && "hover:bg-surface-variant cursor-pointer",
+                    )}
+                    onClick={
+                      onRowClick
+                        ? (event) => {
+                            if (!fromInnerControl(event)) onRowClick(row.original);
+                          }
+                        : undefined
+                    }
+                  >
                     {renderMobileCard(row.original)}
                   </li>
                 );
@@ -793,7 +834,17 @@ export function DataTable<T>({
               return (
                 <li
                   key={row.id}
-                  className="border-outline-subtle border-b p-4 last:border-b-0"
+                  className={cn(
+                    "border-outline-subtle border-b p-4 last:border-b-0",
+                    onRowClick && "hover:bg-surface-variant cursor-pointer",
+                  )}
+                  onClick={
+                    onRowClick
+                      ? (event) => {
+                          if (!fromInnerControl(event)) onRowClick(row.original);
+                        }
+                      : undefined
+                  }
                 >
                   {primaryCell ? (
                     // Actions sit beside the title while the title keeps 10rem;
@@ -916,7 +967,17 @@ export function DataTable<T>({
                 </TableRow>
               ) : (
                 rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    key={row.id}
+                    className={onRowClick ? "cursor-pointer" : undefined}
+                    onClick={
+                      onRowClick
+                        ? (event) => {
+                            if (!fromInnerControl(event)) onRowClick(row.original);
+                          }
+                        : undefined
+                    }
+                  >
                     {row.getVisibleCells().map((cell) => (
                       <TableCell
                         key={cell.id}
