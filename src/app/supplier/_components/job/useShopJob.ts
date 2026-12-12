@@ -56,13 +56,16 @@ import {
 import { useAcceptClock } from "@/lib/use-accept-clock";
 import { uploadErrorMessage } from "@/lib/upload-errors";
 
+import { useKnockOrder } from "../knocks/knockOrder";
 import { PHOTO_WORDS, supplierErrorMessage, type PhotoKind } from "./job-words";
 
 /** The job's read: loaded once, reloaded on its live ping and when its hour runs out. */
 export function useSupplierJob(orderId: string) {
-  const [job, setJob] = useState<Order | null>(null);
+  const offer = useKnockOrder(orderId);
+  const initialOrderId = useRef(offer?.id);
+  const [job, setJob] = useState<Order | null>(offer ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!offer);
 
   const load = useSerializedLoad(
     useCallback(async () => {
@@ -90,8 +93,10 @@ export function useSupplierJob(orderId: string) {
   useLiveReload("jobs", load, { matchId: orderId });
 
   useEffect(() => {
+    if (initialOrderId.current === orderId) return;
+    initialOrderId.current = undefined;
     void load();
-  }, [load]);
+  }, [load, orderId]);
 
   const now = useAcceptClock(job);
   const answerExpired = job != null && acceptWindow(job, now).kind === "expired";

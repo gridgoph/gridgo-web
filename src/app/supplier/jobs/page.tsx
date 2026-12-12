@@ -16,6 +16,7 @@ import type { Order } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { parseJobFilter, type JobFilterId } from "@/lib/shop-jobs";
 import { useAcceptDeadlines } from "@/lib/use-accept-clock";
+import { JobKnocks } from "@/app/supplier/_components/knocks/KnockCards";
 import { JobsTable } from "../_components/JobsTable";
 import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer";
 
@@ -23,7 +24,10 @@ import { useTicketDrawer } from "@/app/supplier/_components/ticket/TicketDrawer"
 export default function SupplierJobsPage() {
   return (
     <Suspense fallback={null}>
-      <SupplierJobsBoard />
+      <div className="flex flex-col gap-4">
+        <JobKnocks />
+        <SupplierJobsBoard />
+      </div>
     </Suspense>
   );
 }

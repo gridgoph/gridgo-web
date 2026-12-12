@@ -173,6 +173,7 @@ import type {
   RescheduleRequest,
   ShopFailureEvent,
   ShopHours,
+  ShopKnock,
   ShopFileAccess,
   ExpressSettings,
   ShopHoursPatch,
@@ -1415,8 +1416,31 @@ function shopHoursOf(path: string, raw: unknown): ShopHours {
 // Express document jobs (gridgo-api docs/EXPRESS_API.md). Owner and Staff.
 // ---------------------------------------------------------------------------
 
+export function listShopKnocks() {
+  return request<{ count: number; knocks: ShopKnock[] }>("/me/knocks?limit=100");
+}
+
+export function getShopKnock(id: string) {
+  return request<{ knock: ShopKnock }>(`/me/knocks/${encodeURIComponent(id)}`);
+}
+
+export function declineShopKnock(id: string) {
+  return request<{ knock: ShopKnock }>(`/me/knocks/${encodeURIComponent(id)}/decline`, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
+/** Opens an offer for this shop. The normal Express acceptance still follows. */
+export function acceptShopKnock(id: string) {
+  return request<{ knock: ShopKnock; orderId: string; order: Order }>(
+    `/me/knocks/${encodeURIComponent(id)}/accept`,
+    { method: "POST", body: "{}" },
+  );
+}
+
 /**
- * Take an Express offer inside its five minutes. `specialInstructionsRead` is
+ * Take an Express offer within its answer window. `specialInstructionsRead` is
  * sent only when the order has notes. Repeating it is harmless.
  */
 export async function acceptExpressJob(

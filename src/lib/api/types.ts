@@ -2487,7 +2487,34 @@ export type HubPickup = {
   feeMinor: number;
 };
 
+/** Shop projection only. A knock never carries a client, address or artwork. */
+export type ShopKnock = {
+  id: string;
+  status: "waiting" | "accepted" | "declined" | "expired" | "withdrawn";
+  job: {
+    productType: "documents" | "plans";
+    fulfillmentMode: "pickup" | "delivery";
+    items: {
+      paper: string;
+      colour?: "bw" | "colour" | "blue";
+      planType?: "whiteprint" | "blue_ink" | "blue_paper";
+      quantity: number;
+    }[];
+  };
+  needed: "now";
+  listPriceMinor: number;
+  distanceMeters: number | null;
+  createdAt: string;
+  expiresAt: string;
+  answeredAt: string | null;
+  orderId?: string;
+  statusMessage?: string;
+};
+
 export type Notification = {
+  /** Only a single express_knock notice names a job. */
+  knockId?: string;
+  knockCount?: number;
   id: string;
   userId: string;
   type?: string;
@@ -3903,6 +3930,7 @@ export type ExpressPaymentReview = {
  * the client, Operations and Super Admin (gridgo-api `publicExpress`).
  */
 export type ExpressOrderFacts = {
+  fromKnock?: boolean;
   /** `checkout` (paid before a shop is asked) or `after_acceptance` (paid once a shop accepts). */
   paymentTiming?: string | null;
   /** `2` on an accept-first order. */
@@ -5871,6 +5899,8 @@ export type ShopMoneySettings = {
    */
   acceptanceSeconds?: number;
   demandAlertsPerDay?: number;
+  knockWaitMinutes?: number;
+  knocksPerClientPerDay?: number;
   missedJobLimit?: number;
   /** 0 Sunday … 6 Saturday, Manila. */
   weeklyDueWeekday?: number;

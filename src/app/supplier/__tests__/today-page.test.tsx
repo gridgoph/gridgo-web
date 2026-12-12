@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 vi.stubGlobal("React", React);
 
 const api = vi.hoisted(() => ({
+  listShopKnocks: vi.fn(),
   listJobs: vi.fn(),
   getSupplierReadiness: vi.fn(),
   getMyShopMoney: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@/lib/api/client", async (original) => {
   const actual = await original<typeof import("@/lib/api/client")>();
   return {
     ...actual,
+    listShopKnocks: api.listShopKnocks,
     listJobs: api.listJobs,
     getSupplierReadiness: api.getSupplierReadiness,
     getMyShopMoney: api.getMyShopMoney,
@@ -119,6 +121,7 @@ function renderAs(role: ShopSummary["role"] | null) {
 
 beforeEach(() => {
   const now = new Date();
+  api.listShopKnocks.mockResolvedValue({ count: 0, knocks: [] });
   api.listJobs.mockResolvedValue(boardFixtures(now));
   api.getSupplierReadiness.mockResolvedValue({ ready: true, operational: { ready: true, steps: [], listings: [] } });
   api.getMyShopMoney.mockResolvedValue(MONEY);
@@ -133,6 +136,21 @@ afterEach(() => {
 });
 
 describe("Today, one screen: the Owner", () => {
+  it("counts a waiting knock as the first thing to do when there are no orders", async () => {
+    api.listJobs.mockResolvedValue([]);
+    api.listShopKnocks.mockResolvedValue({ count: 1, knocks: [{
+      id: "k", status: "waiting", createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
+      job: { productType: "documents", fulfillmentMode: "pickup", items: [{ paper: "a4", quantity: 2 }] },
+    }] });
+    renderAs(null);
+    expect(await screen.findByText("1 thing to do")).toBeVisible();
+    const first = within(screen.getByTestId("do-this-first"));
+    expect(first.getByText("See the job")).toHaveAttribute("href", "/supplier/jobs/knocks/k");
+    expect(first.getByRole("timer")).toHaveAccessibleName("5 minutes left to answer");
+    expect(screen.queryByText(/Nothing waiting/)).toBeNull();
+  });
+
   it("leads with the Express offer, with what it pays, its clock and Accept", async () => {
     renderAs(null);
     const first = await screen.findByTestId("do-this-first");

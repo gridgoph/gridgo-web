@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RefreshCw, Search } from "lucide-react";
 
+import { JobKnocks } from "@/app/supplier/_components/knocks/KnockCards";
 import { JobsTable } from "@/app/supplier/_components/JobsTable";
 import { ShopBoard } from "@/components/shop/ShopBoard";
 import { Button } from "@/components/ui/button";
@@ -146,6 +147,7 @@ function SupplierBoard() {
 
   return (
     <div className="flex min-h-[32rem] flex-col gap-3 md:h-[calc(100dvh-5.5rem)]">
+      <JobKnocks compact />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <ToggleGroup
           value={[view]}

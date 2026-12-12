@@ -55,7 +55,7 @@ export type AnswerClockView =
       display: string;
       unit: "min";
       primaryLabel: string;
-      secondaryLabel: string;
+      secondaryLabel?: string;
       ariaLabel: string;
     }
   | {
@@ -210,7 +210,19 @@ export function AnswerClock({
   const liveNow = useAcceptClock(now ? null : order);
   const view = answerClockView(order, now ?? liveNow);
   if (!view) return null;
+  return <AnswerRing view={view} surface={surface} className={className} />;
+}
 
+/** Also used for a knock, whose wall clock runs even while the shop is closed. */
+export function AnswerRing({
+  view,
+  surface = "default",
+  className,
+}: {
+  view: AnswerClockView;
+  surface?: "default" | "yellow";
+  className?: string;
+}) {
   const isUrgent = view.kind === "express" && view.urgent;
   const isExpired = view.kind !== "paused" && view.expired;
   const isAlert = isUrgent || isExpired;
@@ -318,12 +330,14 @@ export function AnswerClock({
         >
           {view.primaryLabel}
         </span>
-        <span
-          className={cn(secondaryColor)}
-          style={{ fontFamily: "var(--font-medium)", fontSize: "11px", lineHeight: "15px" }}
-        >
-          {view.secondaryLabel}
-        </span>
+        {view.secondaryLabel ? (
+          <span
+            className={cn(secondaryColor)}
+            style={{ fontFamily: "var(--font-medium)", fontSize: "11px", lineHeight: "15px" }}
+          >
+            {view.secondaryLabel}
+          </span>
+        ) : null}
       </div>
     </div>
   );
