@@ -361,7 +361,7 @@ export function RoleGate({ allow, children }: Props) {
   }
 
   return (
-    <ShopAccessProvider shop={allow === "supplier" ? shop : null}>
+    <ShopAccessProvider accountId={auth.user.id} shop={allow === "supplier" ? shop : null}>
       <AppShell role={allow} testOperations={testOperations}>
         {children}
       </AppShell>

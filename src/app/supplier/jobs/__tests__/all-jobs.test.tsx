@@ -24,6 +24,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/lib/api/client", async () => ({
   ...(await vi.importActual<typeof import("@/lib/api/client")>("@/lib/api/client")),
+  listShopKnocks: async () => ({ count: 0, knocks: [] }),
   listJobs: m.listJobs,
 }));
 vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));

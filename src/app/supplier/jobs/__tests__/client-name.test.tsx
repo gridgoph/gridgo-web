@@ -11,6 +11,7 @@ vi.stubGlobal("React", React);
 const listJobs = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  listShopKnocks: async () => ({ count: 0, knocks: [] }),
   listJobs,
 }));
 vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));

@@ -210,7 +210,19 @@ export function AnswerClock({
   const liveNow = useAcceptClock(now ? null : order);
   const view = answerClockView(order, now ?? liveNow);
   if (!view) return null;
+  return <AnswerRing view={view} surface={surface} className={className} />;
+}
 
+/** Also used for a knock, whose wall clock runs even while the shop is closed. */
+export function AnswerRing({
+  view,
+  surface = "default",
+  className,
+}: {
+  view: AnswerClockView;
+  surface?: "default" | "yellow";
+  className?: string;
+}) {
   const isUrgent = view.kind === "express" && view.urgent;
   const isExpired = view.kind !== "paused" && view.expired;
   const isAlert = isUrgent || isExpired;

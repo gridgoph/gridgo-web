@@ -16,6 +16,14 @@ function note(partial: Partial<Notification>): Notification {
 }
 
 describe("notificationHref", () => {
+  it("opens a single knock or the grouped queue only in the shop", () => {
+    const single = note({ type: "express_knock", knockId: "a/b" });
+    expect(notificationHref("supplier", single)).toBe("/supplier/jobs/knocks/a%2Fb");
+    expect(notificationHref("supplier", note({ type: "express_knock", knockCount: 2 }))).toBe("/supplier/jobs");
+    expect(notificationHref("ops_admin", single)).toBeNull();
+    expect(notificationHref("super_admin", single)).toBeNull();
+  });
+
   it("lands product template notices on the price check, the desk or the shop's products", () => {
     for (const type of [
       "template_product_price_check",

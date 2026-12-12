@@ -6,6 +6,7 @@ import type { ShopRole, ShopSummary, ShopWorker } from "@/lib/api/types";
 import { isShopStaff, shopCapabilities, type ShopCapabilities } from "@/lib/shop-team";
 
 export type ShopAccess = {
+  accountId?: string;
   /** The shop and this person's place in it, from `/auth/me/supplier`. */
   shop: ShopSummary | null;
   /** Not the Owner (Staff or Manager): no Money, no Owner settings. */
@@ -36,15 +37,18 @@ const ShopAccessContext = createContext<ShopAccess>(OWNER);
  * it. Hiding is a courtesy: the API refuses every Owner-only route on its own.
  */
 export function ShopAccessProvider({
+  accountId,
   shop,
   children,
 }: {
+  accountId?: string;
   shop: ShopSummary | null;
   children: ReactNode;
 }) {
   const value = useMemo<ShopAccess>(() => {
     const role: ShopRole = shop?.role ?? "owner";
     return {
+      accountId,
       shop,
       staff: isShopStaff(shop),
       manager: role === "manager",
@@ -52,7 +56,7 @@ export function ShopAccessProvider({
       worker: shop?.worker ?? null,
       can: shopCapabilities(role),
     };
-  }, [shop]);
+  }, [accountId, shop]);
   return <ShopAccessContext.Provider value={value}>{children}</ShopAccessContext.Provider>;
 }
 

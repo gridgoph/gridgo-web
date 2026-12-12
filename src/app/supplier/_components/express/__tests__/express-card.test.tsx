@@ -133,6 +133,21 @@ describe("Express offer card", () => {
     }
   });
 
+  it("keeps a knock decline with this client instead of promising automatic rerouting", async () => {
+    const offer = express();
+    card({ ...offer, expressOrder: { ...offer.expressOrder, fromKnock: true } });
+    fireEvent.click(screen.getByRole("button", { name: /Can.t do it/ }));
+    expect(await screen.findByText(/The client can try another shop/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Decline job" })).toBeVisible();
+    expect(screen.queryByText("Send to another shop")).toBeNull();
+  });
+
+  it("shows no reroute on expiry of a knock offer", () => {
+    const offer = express();
+    card({ ...offer, expressOrder: { ...offer.expressOrder, fromKnock: true, acceptBy: new Date(0).toISOString() } });
+    expect(screen.getByText(/Time to accept ran out. The client can try another shop/)).toBeVisible();
+  });
+
   it("never shows Staff what the job pays", () => {
     card(express(), { showMoney: false });
     expect(screen.queryByText("You earn")).not.toBeInTheDocument();

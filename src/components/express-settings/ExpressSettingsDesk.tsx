@@ -589,6 +589,25 @@ function SuppliersTab({ draft, update, errorFor }: TabProps) {
               error={errorFor("demandAlertsPerDay")}
             />
           ) : null}
+          {shop && shop.knockWaitMinutes !== null ? (
+            <NumberSetting
+              label="Knock wait"
+              suffix="min"
+              value={shop.knockWaitMinutes}
+              onChange={setShop("knockWaitMinutes")}
+              hint="Give a closed shop 1 to 120 minutes to answer."
+              error={errorFor("knockWaitMinutes")}
+            />
+          ) : null}
+          {shop && shop.knocksPerClientPerDay !== null ? (
+            <NumberSetting
+              label="Daily knock limit per client"
+              value={shop.knocksPerClientPerDay}
+              onChange={setShop("knocksPerClientPerDay")}
+              hint="1 to 20 knocks per Manila day."
+              error={errorFor("knocksPerClientPerDay")}
+            />
+          ) : null}
         </SettingsGrid>
       </SettingsCard>
 
