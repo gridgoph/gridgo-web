@@ -30,6 +30,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { getShopMoneySchedule } from "@/lib/api/client";
@@ -251,174 +252,180 @@ export function Ticket({
         <LaneSteps steps={steps} />
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-        {expressCardShown ? null : (
-          <div className="flex">
-            <StatusChip tone={chip.tone} label={chip.label} icon={chip.icon} />
-          </div>
-        )}
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-4 px-5 py-4">
+          {expressCardShown ? null : (
+            <div className="flex">
+              <StatusChip tone={chip.tone} label={chip.label} icon={chip.icon} />
+            </div>
+          )}
 
-        {expressDoc ? (
-          <ExpressJobCard
-            order={job}
-            showMoney={!shopStaff}
-            shortcuts={false}
-            stacked
-            // The drawer's one yellow step: the card's, unless the regular
-            // steps below still finish the job.
-            lead={!expressRegular}
-            showDetailsLink={false}
-            onChanged={(next) => {
-              if (next) {
-                setJob(next);
-                void load().catch(() => undefined);
-                return;
-              }
-              // Declined: the job leaves this shop, and the drawer with it.
-              onChange?.();
-              onClose();
-            }}
-            onHandedOver={(order) => {
-              setJob(order);
-              work.setHandedOver(order);
-            }}
-          />
-        ) : answer.kind !== "none" ? (
-          <AcceptWindowCard order={job} now={now} />
-        ) : null}
-
-        {stop ? (
-          <section className="border-outline-subtle bg-surface-variant flex flex-col gap-1 rounded-field border px-3 py-2">
-            <p className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-medium)" }}>
-              {stop.title}
-            </p>
-            <p className="text-body text-text-secondary m-0 max-w-prose">{stop.body}</p>
-          </section>
-        ) : null}
-        <SupplierCounterRead order={job} />
-        <SupplierForcedNotice order={job} />
-
-        {check && !stopped ? <PackagingChecklist check={check} finished={finished} /> : null}
-
-        {notes.length ? (
-          <SpecialInstructionsCard
-            notes={notes}
-            readAt={instructionsReadAt(job)}
-            offer={job.state === "supplier_assigned" && !shopLetJobGo(job) && !stopped}
-            onRequestChange={changeAllowed && !needsTick ? () => work.setChangeOpen(true) : undefined}
-          />
-        ) : null}
-
-        {changeRequest ? (
-          <ChangeRequestCard
-            request={changeRequest}
-            earlier={earlierChanges}
-            originalColour={originalColourOf(job, changeRequest.lineItemId)}
-          />
-        ) : null}
-
-        <dl className="m-0" aria-label="The job">
-          <Fact term="What to make">{whatToMake(job)}</Fact>
-          <Fact term="Ready by">{readyBy ? formatDateTime(readyBy) : "Not set yet"}</Fact>
-          <Fact term="Goes to">{goesTo(job)}</Fact>
-          <Fact term="Files">
-            {expressDoc ? (
-              <Link href={`${fullPage}/files`} className="text-text-primary underline">
-                Open files
-              </Link>
-            ) : (
-              hasJobFiles(job) ? (
-                <JobFilesDialog order={job} />
-              ) : (
-                "No files on this job"
-              )
-            )}
-          </Fact>
-        </dl>
-
-        <PayBox
-          job={job}
-          stopped={stopped}
-          onAddProof={work.openProof}
-          addDisabled={acting !== null}
-        />
-
-        {/* A counter pickup has no rider: the client's code is the hand-over. */}
-        {isExpressCounterPickup(job) ? null : <HandoverTimeline order={job} audience="shop" />}
-        <ShopPickup order={job} stopped={stopped} onJobChanged={() => void load()} />
-
-        <Collapsible>
-          <CollapsibleTrigger
-            render={
-              <Button variant="ghost" className="group -ml-2 w-fit">
-                <ChevronDown
-                  data-icon="inline-start"
-                  aria-hidden
-                  className="transition-transform group-data-[panel-open]:rotate-180"
-                />
-                Full spec
-              </Button>
-            }
-          />
-          <CollapsibleContent className="pt-2">
-            <OrderMeta order={job} showMoney={false} fromJobDetails />
-          </CollapsibleContent>
-        </Collapsible>
-
-        <section className="flex flex-col gap-2" aria-labelledby="ticket-history-heading">
-          <h3 id="ticket-history-heading" className="text-h3 text-text-primary m-0">
-            What happened
-          </h3>
-          {job.actions?.length ? <OrderActions actions={job.actions} /> : null}
-          <Timeline
-            entries={job.timeline}
-            newestFirst
-            presentState={(state) => shopTimelineState(job, state)}
-          />
-        </section>
-
-        {/*
-          The Owner's cancel and later ready-by forms stay on the full page:
-          they are long forms, not a ticket's step.
-        */}
-        {shopStaff ? null : (
-          <div className="flex flex-col items-start gap-2">
-            <Link href={fullPageLink} className="text-body text-text-primary min-h-11 underline">
-              Cancel or ask for a later ready-by
-            </Link>
-            <Link
-              href={`/supplier/report?orderId=${encodeURIComponent(job.id)}&title=${encodeURIComponent(job.title)}`}
-              className="text-body text-text-primary min-h-11 underline"
-            >
-              Report a problem
-            </Link>
-          </div>
-        )}
-      </div>
-
-      <footer className="flex max-h-[45dvh] flex-col gap-3 overflow-y-auto border-t border-outline-subtle px-5 py-3">
-        {showsSteps ? <JobActionBar work={work} showFiles={false} compact /> : null}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {/* The order's client chat, when GRIDGO says it exists for this shop. */}
-          {canDiscuss(job) ? (
-            <Link
-              href={discussHref(job.id)}
-              className={buttonVariants({ variant: "secondary" })}
-              // Messages may already be the page underneath: close either way.
-              onClick={onClose}
-            >
-              <MessageCircle data-icon="inline-start" aria-hidden />
-              Discuss
-            </Link>
+          {expressDoc ? (
+            <ExpressJobCard
+              order={job}
+              showMoney={!shopStaff}
+              shortcuts={false}
+              stacked
+              // The drawer's one yellow step: the card's, unless the regular
+              // steps below still finish the job.
+              lead={!expressRegular}
+              showDetailsLink={false}
+              onChanged={(next) => {
+                if (next) {
+                  setJob(next);
+                  void load().catch(() => undefined);
+                  return;
+                }
+                // Declined: the job leaves this shop, and the drawer with it.
+                onChange?.();
+                onClose();
+              }}
+              onHandedOver={(order) => {
+                setJob(order);
+                work.setHandedOver(order);
+              }}
+            />
+          ) : answer.kind !== "none" ? (
+            <AcceptWindowCard order={job} now={now} />
           ) : null}
-          <Link
-            href={fullPageLink}
-            className="text-body text-text-primary inline-flex min-h-11 w-fit items-center gap-1.5 underline"
-          >
-            <ExternalLink className="size-4" aria-hidden />
-            Open full page
-          </Link>
+
+          {stop ? (
+            <section className="border-outline-subtle bg-surface-variant flex flex-col gap-1 rounded-field border px-3 py-2">
+              <p className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-medium)" }}>
+                {stop.title}
+              </p>
+              <p className="text-body text-text-secondary m-0 max-w-prose">{stop.body}</p>
+            </section>
+          ) : null}
+          <SupplierCounterRead order={job} />
+          <SupplierForcedNotice order={job} />
+
+          {check && !stopped ? <PackagingChecklist check={check} finished={finished} /> : null}
+
+          {notes.length ? (
+            <SpecialInstructionsCard
+              notes={notes}
+              readAt={instructionsReadAt(job)}
+              offer={job.state === "supplier_assigned" && !shopLetJobGo(job) && !stopped}
+              onRequestChange={changeAllowed && !needsTick ? () => work.setChangeOpen(true) : undefined}
+            />
+          ) : null}
+
+          {changeRequest ? (
+            <ChangeRequestCard
+              request={changeRequest}
+              earlier={earlierChanges}
+              originalColour={originalColourOf(job, changeRequest.lineItemId)}
+            />
+          ) : null}
+
+          <dl className="m-0" aria-label="The job">
+            <Fact term="What to make">{whatToMake(job)}</Fact>
+            <Fact term="Ready by">{readyBy ? formatDateTime(readyBy) : "Not set yet"}</Fact>
+            <Fact term="Goes to">{goesTo(job)}</Fact>
+            <Fact term="Files">
+              {expressDoc ? (
+                <Link href={`${fullPage}/files`} className="text-text-primary underline">
+                  Open files
+                </Link>
+              ) : (
+                hasJobFiles(job) ? (
+                  <JobFilesDialog order={job} />
+                ) : (
+                  "No files on this job"
+                )
+              )}
+            </Fact>
+          </dl>
+
+          <PayBox
+            job={job}
+            stopped={stopped}
+            onAddProof={work.openProof}
+            addDisabled={acting !== null}
+          />
+
+          {/* A counter pickup has no rider: the client's code is the hand-over. */}
+          {isExpressCounterPickup(job) ? null : <HandoverTimeline order={job} audience="shop" />}
+          <ShopPickup order={job} stopped={stopped} onJobChanged={() => void load()} />
+
+          <Collapsible>
+            <CollapsibleTrigger
+              render={
+                <Button variant="ghost" className="group -ml-2 w-fit">
+                  <ChevronDown
+                    data-icon="inline-start"
+                    aria-hidden
+                    className="transition-transform group-data-[panel-open]:rotate-180"
+                  />
+                  Full spec
+                </Button>
+              }
+            />
+            <CollapsibleContent className="pt-2">
+              <OrderMeta order={job} showMoney={false} fromJobDetails />
+            </CollapsibleContent>
+          </Collapsible>
+
+          <section className="flex flex-col gap-2" aria-labelledby="ticket-history-heading">
+            <h3 id="ticket-history-heading" className="text-h3 text-text-primary m-0">
+              What happened
+            </h3>
+            {job.actions?.length ? <OrderActions actions={job.actions} /> : null}
+            <Timeline
+              entries={job.timeline}
+              newestFirst
+              presentState={(state) => shopTimelineState(job, state)}
+            />
+          </section>
+
+          {/*
+            The Owner's cancel and later ready-by forms stay on the full page:
+            they are long forms, not a ticket's step.
+          */}
+          {shopStaff ? null : (
+            <div className="flex flex-col items-start gap-2">
+              <Link href={fullPageLink} className="text-body text-text-primary min-h-11 underline">
+                Cancel or ask for a later ready-by
+              </Link>
+              <Link
+                href={`/supplier/report?orderId=${encodeURIComponent(job.id)}&title=${encodeURIComponent(job.title)}`}
+                className="text-body text-text-primary min-h-11 underline"
+              >
+                Report a problem
+              </Link>
+            </div>
+          )}
         </div>
+      </ScrollArea>
+
+      <footer className="border-t border-outline-subtle">
+        <ScrollArea viewportClassName="max-h-[45dvh]">
+          <div className="flex flex-col gap-3 px-5 py-3">
+            {showsSteps ? <JobActionBar work={work} showFiles={false} compact /> : null}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {/* The order's client chat, when GRIDGO says it exists for this shop. */}
+              {canDiscuss(job) ? (
+                <Link
+                  href={discussHref(job.id)}
+                  className={buttonVariants({ variant: "secondary" })}
+                  // Messages may already be the page underneath: close either way.
+                  onClick={onClose}
+                >
+                  <MessageCircle data-icon="inline-start" aria-hidden />
+                  Discuss
+                </Link>
+              ) : null}
+              <Link
+                href={fullPageLink}
+                className="text-body text-text-primary inline-flex min-h-11 w-fit items-center gap-1.5 underline"
+              >
+                <ExternalLink className="size-4" aria-hidden />
+                Open full page
+              </Link>
+            </div>
+          </div>
+        </ScrollArea>
       </footer>
 
       <JobDialogs work={work} />

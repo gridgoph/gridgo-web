@@ -13,7 +13,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { WithTooltip } from "@/components/ui/icon-button";
 import { applyTheme, clearTheme, readThemePreference, type ThemePreference } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 type Choice = ThemePreference | "system";
 
@@ -28,14 +30,13 @@ function isChoice(value: unknown): value is Choice {
 }
 
 /**
- * System, Light, or Dark. System clears the stored choice so the device
- * preference applies. Light and Dark stay on this browser.
- *
- * From tablet width up the three words sit in the header. On a phone they
- * would push the page title to "Opera…", so there the header carries one
- * icon button (the current choice's icon) that opens the same three choices.
+ * System, Light, or Dark, behind one icon button at every width: the icon is
+ * the current choice (a screen for System, a sun, a moon), the tooltip and
+ * accessible name say it in words, and the menu offers all three. System
+ * clears the stored choice so the device preference applies; Light and Dark
+ * stay on this browser.
  */
-export function ThemeToggle() {
+export function ThemeToggle({ className }: { className?: string }) {
   const [choice, setChoice] = useState<Choice>("system");
 
   useEffect(() => {
@@ -57,67 +58,46 @@ export function ThemeToggle() {
 
   const current = CHOICES.find((entry) => entry.id === choice) ?? CHOICES[0];
   const CurrentIcon = current.icon;
+  const name = `Colour theme: ${current.label}`;
 
   return (
-    <>
-      <div
-        role="group"
-        aria-label="Colour theme"
-        className="hidden items-center gap-1 md:flex"
-        data-testid="theme-toggle-wide"
-      >
-        {CHOICES.map((entry) => (
-          <Button
-            key={entry.id}
-            variant={choice === entry.id ? "secondary" : "ghost"}
-            size="sm"
-            aria-pressed={choice === entry.id}
-            onClick={() => pick(entry.id)}
+    <DropdownMenu>
+      <WithTooltip label={name}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={name}
+              data-slot="theme-toggle"
+              className={cn("self-center", className)}
+            />
+          }
+        >
+          <CurrentIcon aria-hidden />
+        </DropdownMenuTrigger>
+      </WithTooltip>
+      <DropdownMenuContent align="end" sideOffset={8} className="min-w-44">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Colour theme</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={choice}
+            onValueChange={(value) => {
+              if (isChoice(value)) pick(value);
+            }}
           >
-            {entry.label}
-          </Button>
-        ))}
-      </div>
-      <div className="md:hidden" data-testid="theme-toggle-compact">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Colour theme: ${current.label}`}
-              />
-            }
-          >
-            <CurrentIcon aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={4} className="min-w-40">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Colour theme</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={choice}
-                onValueChange={(value) => {
-                  if (isChoice(value)) pick(value);
-                }}
-              >
-                {CHOICES.map((entry) => {
-                  const Icon = entry.icon;
-                  return (
-                    <DropdownMenuRadioItem
-                      key={entry.id}
-                      value={entry.id}
-                      className="min-h-11"
-                    >
-                      <Icon aria-hidden />
-                      {entry.label}
-                    </DropdownMenuRadioItem>
-                  );
-                })}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </>
+            {CHOICES.map((entry) => {
+              const Icon = entry.icon;
+              return (
+                <DropdownMenuRadioItem key={entry.id} value={entry.id} className="min-h-11">
+                  <Icon aria-hidden />
+                  {entry.label}
+                </DropdownMenuRadioItem>
+              );
+            })}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

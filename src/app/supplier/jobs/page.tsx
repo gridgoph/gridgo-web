@@ -5,7 +5,10 @@ import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { RefreshCw } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ApiError, listJobs } from "@/lib/api/client";
@@ -142,14 +145,15 @@ function SupplierJobsBoard() {
         toolbar={
           // Live updates keep a phone's list current; on a phone the button
           // would take a row of its own above the first job.
-          <Button
-            variant="secondary"
+          <IconButton
+            label="Refresh jobs"
+            variant="outline"
             className="hidden md:inline-flex"
             disabled={loading}
             onClick={() => void load()}
           >
-            Refresh
-          </Button>
+            <RefreshCw aria-hidden />
+          </IconButton>
         }
       />
     </div>

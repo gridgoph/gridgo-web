@@ -4,14 +4,24 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * One tooltip delay for the whole portal: long enough that a pointer passing
+ * over a row of icons does not flash a label at each, short enough that a
+ * hover to read one is answered. The root layout's provider uses it, so no
+ * call site picks its own.
+ */
+const TOOLTIP_DELAY_MS = 300
+
 function TooltipProvider({
-  delay = 0,
+  delay = TOOLTIP_DELAY_MS,
+  closeDelay = 0,
   ...props
 }: TooltipPrimitive.Provider.Props) {
   return (
     <TooltipPrimitive.Provider
       data-slot="tooltip-provider"
       delay={delay}
+      closeDelay={closeDelay}
       {...props}
     />
   )
@@ -63,4 +73,10 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+export {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipProvider,
+  TOOLTIP_DELAY_MS,
+}

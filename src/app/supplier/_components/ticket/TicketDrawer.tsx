@@ -28,9 +28,11 @@ import {
 } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { X } from "lucide-react";
 
 import { useSupplierJob } from "@/app/supplier/_components/job/useShopJob";
 import { Button } from "@/components/ui/button";
+import { WithTooltip } from "@/components/ui/icon-button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonDetail } from "@/components/ui/loading";
 import {
@@ -126,6 +128,7 @@ export function TicketDrawer({
   onClose: () => void;
   onChange?: () => void;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
   return (
     <Sheet
       open={orderId !== null}
@@ -136,9 +139,13 @@ export function TicketDrawer({
       {/*
         The panel itself takes focus on open so a screen reader starts at the
         ticket; it is a container, not a control, so it draws no focus ring
-        (every control inside keeps the global one).
+        (every control inside keeps the global one). Left to the default, focus
+        would land on Close, open its tooltip, and the first Escape would only
+        hide the tooltip.
       */}
       <SheetContent
+        ref={panel}
+        initialFocus={panel}
         side="right"
         showCloseButton={false}
         className="border-outline-subtle w-full outline-none focus-visible:outline-none gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
@@ -156,15 +163,18 @@ export function TicketDrawer({
 /* -------------------------------------------------------------------------- */
 /* Reading the job                                                             */
 
+/** Close, Escape or a click outside all close the drawer; this is the visible one. */
 function CloseButton() {
   return (
-    <SheetClose
-      render={
-        <Button variant="ghost" className="text-body text-text-primary -mr-2 shrink-0 underline" />
-      }
-    >
-      Close
-    </SheetClose>
+    <WithTooltip label="Close (Esc)">
+      <SheetClose
+        render={
+          <Button variant="ghost" size="icon" aria-label="Close" className="-mt-1.5 -mr-2 shrink-0" />
+        }
+      >
+        <X aria-hidden />
+      </SheetClose>
+    </WithTooltip>
   );
 }
 
