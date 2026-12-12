@@ -2,12 +2,11 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Pencil } from "lucide-react";
 
 import { SamplePhoto } from "@/app/supplier/_components/SamplePhoto";
 import { ListingPreviewBody } from "@/app/supplier/_components/ListingPreviewBody";
 import { listingErrorMessage } from "@/app/supplier/_lib/listings-api";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { OrderTypeLabel } from "@/components/shop/OrderLabels";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -32,7 +31,6 @@ import {
   normalizePrepSteps,
   priceLine,
   printerCapLine,
-  subcategoryName,
   type BoardStanding,
   type Listing,
   type ListingReadiness,
@@ -110,7 +108,7 @@ export function ListingCard({
       alt={first?.altText ?? listing.name}
       emptyLabel={layout === "row" ? "No photo" : "No photo yet"}
       className={
-        layout === "row" ? "aspect-auto size-[5.5rem] shrink-0 md:size-[6.5rem]" : undefined
+        layout === "row" ? "aspect-auto size-[5.5rem] shrink-0 md:size-[6.5rem]" : "aspect-[2/1]"
       }
     />
   );
@@ -118,8 +116,8 @@ export function ListingCard({
   const name = listing.name || "Untitled product";
   const title = (
     <p
-      className="text-body text-text-primary m-0 truncate"
-      style={{ fontFamily: "var(--font-medium)" }}
+      className="text-body text-text-primary m-0 min-w-0 flex-1 line-clamp-2"
+      style={{ fontFamily: "var(--font-bold)" }}
     >
       {preview ? (
         name
@@ -134,19 +132,26 @@ export function ListingCard({
     </p>
   );
 
+  // An Add products Documents or Plans table with Express prices: the ticket's Express label.
   const identity = (
-    <>
+    <div className="flex min-w-0 items-start gap-2">
       {title}
-      <p className="text-caption text-text-muted m-0 truncate">
-        {subcategoryName(taxonomy, listing.subcategoryCode)}
-      </p>
-    </>
+      {listing.hasExpressPricing === true ? (
+        <span className="shrink-0">
+          <OrderTypeLabel type="express" />
+        </span>
+      ) : null}
+    </div>
+  );
+  const price = (
+    <p className="gg-shop-num text-body text-text-primary m-0" data-testid="listing-price">
+      {priceLine(listing)}
+    </p>
   );
   const quote = (
     <>
-      <p className="text-body text-text-primary m-0">{priceLine(listing)}</p>
       {cap ? <p className="text-caption text-text-secondary m-0">{cap}</p> : null}
-      <p className="text-caption text-text-secondary m-0">{readyIn}</p>
+      <p className="text-caption text-text-muted m-0">{readyIn}</p>
       {/* Express is now Same day; a listing still flagged asks the shop to check it. */}
       {listing.productionTimeReview?.required ? (
         <span className="flex">
@@ -210,34 +215,26 @@ export function ListingCard({
     setClientFormats(formatList);
   }
 
+  // Quiet text actions, as on the prototype's listing cards: the page keeps
+  // its one yellow button for Add a listing.
   const actions = preview ? null : (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href={href}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-        >
-          <Pencil data-icon="inline-start" aria-hidden />
+    <div className="mt-auto flex flex-col gap-1 pt-1">
+      <div className="-ml-1 flex flex-wrap items-center gap-x-1">
+        <Link href={href} className={TEXT_ACTION}>
           Edit
         </Link>
-        <Button
-          size="sm"
+        <button
           type="button"
+          className={TEXT_ACTION}
           disabled={takenDown || hiding}
           aria-describedby={takenDown ? hideHintId : undefined}
           onClick={() => void hide()}
         >
-          {listing.onTheBoard && !takenDown ? (
-            <EyeOff data-icon="inline-start" aria-hidden />
-          ) : (
-            <Eye data-icon="inline-start" aria-hidden />
-          )}
           {hideLabel}
-        </Button>
-        <Button size="sm" type="button" onClick={() => void openClientView()}>
-          <Eye data-icon="inline-start" aria-hidden />
+        </button>
+        <button type="button" className={TEXT_ACTION} onClick={() => void openClientView()}>
           View as client
-        </Button>
+        </button>
       </div>
       {takenDown ? (
         <p id={hideHintId} className="text-caption text-text-secondary m-0">
@@ -280,13 +277,16 @@ export function ListingCard({
     return (
       <div className="rounded-card border-outline bg-surface grid grid-cols-[5.5rem_minmax(0,1fr)] items-start overflow-hidden border md:grid-cols-[6.5rem_minmax(0,1fr)]">
         {photo}
-        <div className="flex min-w-0 flex-col gap-2 p-2">
+        <div className="flex min-w-0 flex-col gap-1 p-2 pl-3">
           <div className="grid min-w-0 items-start gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-1">
               {identity}
               {status}
             </div>
-            <div className="flex min-w-0 flex-col gap-1">{quote}</div>
+            <div className="flex min-w-0 flex-col gap-1">
+              {price}
+              {quote}
+            </div>
           </div>
           {actions}
         </div>
@@ -301,18 +301,23 @@ export function ListingCard({
       className="rounded-card border-outline bg-surface flex flex-col overflow-hidden border"
     >
       {photo}
-      <div className="flex flex-col gap-3 p-3">
-        <div className="flex flex-col gap-1">
-          {identity}
-          {status}
-          {quote}
-        </div>
+      <div className="flex flex-1 flex-col gap-1.5 p-3">
+        {identity}
+        {price}
+        {status}
+        {quote}
         {actions}
       </div>
       {clientDialog}
     </div>
   );
 }
+
+/** Edit, Hide and View as client: underlined words with the 44px floor. */
+const TEXT_ACTION = cn(
+  "text-body text-text-primary inline-flex min-h-11 items-center px-1 underline underline-offset-[3px] [font-family:var(--font-bold)]",
+  "decoration-1 hover:decoration-2 disabled:cursor-not-allowed disabled:text-text-muted disabled:no-underline",
+);
 
 /**
  * One status. A live listing whose edit is in review stays Live, and the
