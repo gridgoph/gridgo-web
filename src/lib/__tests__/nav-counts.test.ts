@@ -79,7 +79,7 @@ describe("rail counts", () => {
       ]),
     );
     expect(counted).toEqual({
-      supplier: ["supplier-today:jobs-need-action"],
+      supplier: ["supplier-today:jobs-need-action", "supplier-chat:shop-chats-unread"],
       ops_admin: [
         "ops-orders:orders-waiting",
         "ops-chat:chat-unread",

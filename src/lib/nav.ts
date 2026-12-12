@@ -166,7 +166,8 @@ export type NavCountKey =
   | "early-access-waiting"
   | "rider-reviews-waiting"
   | "cash-topups-waiting"
-  | "shop-money-open";
+  | "shop-money-open"
+  | "shop-chats-unread";
 
 /**
  * One rail section. A missing `label` is a top-level cluster (Overview / Jobs)
@@ -262,6 +263,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           icon: "chat",
           ready: true,
           placeholderBody: "",
+          // Unread client messages across the shop's Express chats (`GET /me/shop-chats`).
+          count: "shop-chats-unread",
         },
       ],
     },
@@ -1679,6 +1682,10 @@ export const SHOP_STAFF_NAV_IDS: ReadonlySet<string> = new Set([
   "supplier-today",
   "supplier-board",
   "supplier-jobs",
+  // Client and rider chats: GRIDGO answers `/me/shop-chats` and the order
+  // chats to Staff and Managers (gridgo-api `staffRouteAllowed`). The GRIDGO
+  // support chat stays the Owner's; the Messages page hides it for them.
+  "supplier-chat",
   // Read-only shop status and the positive team view (gridgoph/gridgo-web#328).
   "supplier-my-shop",
   "supplier-team",

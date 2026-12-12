@@ -55,6 +55,14 @@ vi.mock("@/lib/api/support-chat-party", () => ({
   deleteSupportChatThread,
 }));
 
+vi.mock("@/lib/api/shop-chats", () => ({
+  listShopChats: vi.fn(async () => ({ threads: [], unreadCount: 0, nextOffset: null })),
+  shopChatsUnread: vi.fn(async () => 0),
+  getShopClientChat: vi.fn(),
+  postShopClientChat: vi.fn(),
+  sendExpressPriceOffer: vi.fn(),
+}));
+
 vi.mock("@/lib/api/support-chat", () => ({
   openSupportChatStream: (handlers: { onEvent: (event: SupportChatEvent) => void }) => {
     streamHandlers.current = handlers;
@@ -94,6 +102,7 @@ afterEach(() => {
 beforeEach(() => {
   query.value = "";
   window.history.replaceState(null, "", "/supplier/chat");
+  vi.spyOn(apiClient, "listJobs").mockResolvedValue([]);
   vi.spyOn(apiClient, "getFileDownloadUrl").mockResolvedValue(
     "https://files.test/photo.jpg",
   );
@@ -123,18 +132,20 @@ beforeEach(() => {
 describe("supplier chat", () => {
   it("lists this shop's Operations conversations and a New chat control", async () => {
     render(<SupplierChatPage />);
-    expect(await screen.findByText("Your conversations")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "GRIDGO" })).toBeTruthy();
     expect(screen.getByText("Where is the payout?")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "New chat" }).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Message Operations")).toBeNull();
+    expect(screen.queryByLabelText("Message GRIDGO Operations")).toBeNull();
   });
 
   it("opens a thread, marks it read, and shows the composer", async () => {
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    expect(screen.getByLabelText("Message Operations")).toBeTruthy();
+    expect(screen.getByLabelText("Message GRIDGO Operations")).toBeTruthy();
     await waitFor(() => {
       expect(screen.getAllByText("Where is the payout?")).toHaveLength(2);
     });
@@ -165,7 +176,7 @@ describe("supplier chat", () => {
     await waitFor(() => {
       expect(openSupportChatThread).toHaveBeenCalled();
     });
-    expect(await screen.findByLabelText("Message Operations")).toBeTruthy();
+    expect(await screen.findByLabelText("Message GRIDGO Operations")).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "No messages yet" })).toBeTruthy();
   });
 
@@ -184,9 +195,11 @@ describe("supplier chat", () => {
     });
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const composer = await screen.findByLabelText("Message Operations");
+    const composer = await screen.findByLabelText("Message GRIDGO Operations");
     fireEvent.change(composer, { target: { value: "Send the receipt." } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => {
@@ -206,10 +219,9 @@ describe("supplier chat", () => {
       unreadCount: 0,
     });
     render(<SupplierChatPage />);
-    expect(await screen.findByText("No conversations yet")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Start a chat with Operations. It stays here so you can come back to it.",
+      await screen.findByText(
+        "No chats with GRIDGO yet. Start one about a job, a payout or anything else.",
       ),
     ).toBeTruthy();
   });
@@ -227,16 +239,18 @@ describe("supplier chat", () => {
       unreadCount: 0,
     });
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("No conversations yet")).toBeTruthy();
+    expect(await screen.findByText(/No chats with GRIDGO yet/)).toBeTruthy();
   });
 
   it("keeps the draft and shows an error when sending fails", async () => {
     sendSupportChatMessage.mockRejectedValue(new ApiError(500, { error: "unavailable" }));
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const composer = await screen.findByLabelText("Message Operations");
+    const composer = await screen.findByLabelText("Message GRIDGO Operations");
     fireEvent.change(composer, { target: { value: "Still waiting." } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -255,9 +269,11 @@ describe("supplier chat", () => {
     );
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const composer = await screen.findByLabelText("Message Operations");
+    const composer = await screen.findByLabelText("Message GRIDGO Operations");
     fireEvent.change(composer, { target: { value: "On my way." } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const sending = await screen.findByRole("button", { name: "Sending…" });
@@ -281,9 +297,11 @@ describe("supplier chat", () => {
   it("appends a live Operations reply and marks it read", async () => {
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    await screen.findByLabelText("Message Operations");
+    await screen.findByLabelText("Message GRIDGO Operations");
     await waitFor(() => expect(markSupportChatRead).toHaveBeenCalled());
     markSupportChatRead.mockClear();
     streamHandlers.current?.onEvent({
@@ -300,8 +318,11 @@ describe("supplier chat", () => {
         mine: false,
       },
     });
-    expect(await screen.findByText("Sent this morning.")).toBeTruthy();
-    expect(screen.getByText(/Operations ·/)).toBeTruthy();
+    const reply = await screen.findByText("Sent this morning.");
+    expect(reply.closest("[data-testid=chat-bubble]")).toHaveAttribute(
+      "data-side",
+      "theirs",
+    );
     expect(screen.queryByText("Desk Agent")).toBeNull();
     await waitFor(() => expect(markSupportChatRead).toHaveBeenCalledWith("thread-1"));
   });
@@ -326,20 +347,24 @@ describe("supplier chat", () => {
     });
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const runs = await screen.findAllByTestId("chat-run");
-    expect(runs).toHaveLength(2);
-    expect(runs[0]).toHaveAttribute("data-side", "incoming");
-    expect(runs[0]).toHaveClass("justify-start");
-    expect(runs[0]).toHaveTextContent("We are looking.");
-    expect(runs[1]).toHaveAttribute("data-side", "outgoing");
-    expect(runs[1]).toHaveClass("justify-end");
-    expect(runs[1]).toHaveTextContent("Where is the payout?");
-    expect(within(runs[1]!).queryByTestId("chat-avatar")).toBeNull();
+    const log = await screen.findByRole("log", {
+      name: "Messages with GRIDGO Operations",
+    });
+    const bubbles = await within(log).findAllByTestId("chat-bubble");
+    expect(bubbles).toHaveLength(2);
+    expect(bubbles[0]).toHaveAttribute("data-side", "theirs");
+    expect(bubbles[0]).toHaveClass("self-start");
+    expect(bubbles[0]).toHaveTextContent("We are looking.");
+    expect(bubbles[1]).toHaveAttribute("data-side", "mine");
+    expect(bubbles[1]).toHaveClass("self-end", "bg-action-yellow");
+    expect(bubbles[1]).toHaveTextContent("Where is the payout?");
   });
 
-  it("shows one avatar and one time for two incoming messages in a row", async () => {
+  it("draws GRIDGO's replies like every other chat on Messages, never naming the agent", async () => {
     getSupportChatThread.mockResolvedValue({
       thread: { ...thread, unreadCount: 0 },
       messages: [
@@ -359,14 +384,19 @@ describe("supplier chat", () => {
     });
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const run = await screen.findByTestId("chat-run");
-    expect(run).toHaveAttribute("data-side", "incoming");
-    expect(within(run).getAllByTestId("chat-avatar")).toHaveLength(1);
-    expect(within(run).getAllByTestId("chat-run-time")).toHaveLength(1);
-    expect(within(run).getAllByTestId("chat-bubble")).toHaveLength(2);
-    expect(within(run).getByTestId("chat-run-time")).toHaveTextContent(/^Operations ·/);
+    const log = await screen.findByRole("log", {
+      name: "Messages with GRIDGO Operations",
+    });
+    const bubbles = await within(log).findAllByTestId("chat-bubble");
+    expect(bubbles).toHaveLength(2);
+    for (const bubble of bubbles) {
+      expect(bubble).toHaveAttribute("data-side", "theirs");
+      expect(within(bubble).getByText("GRIDGO Operations")).toHaveClass("sr-only");
+    }
     expect(screen.queryByText("Desk Agent")).toBeNull();
   });
 
@@ -385,10 +415,15 @@ describe("supplier chat", () => {
     });
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const run = await screen.findByTestId("chat-run");
-    fireEvent.click(await within(run).findByRole("img", { name: "proof.jpg" }));
+    const log = await screen.findByRole("log", {
+      name: "Messages with GRIDGO Operations",
+    });
+    const bubble = await within(log).findByTestId("chat-bubble");
+    fireEvent.click(await within(bubble).findByRole("img", { name: "proof.jpg" }));
     expect(await screen.findByRole("img", { name: "proof.jpg preview" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(screen.getByText("150%")).toBeTruthy();
@@ -418,7 +453,9 @@ describe("supplier chat", () => {
     });
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
     const chips = await screen.findAllByTestId("chat-day");
     expect(chips.map((chip) => chip.textContent)).toEqual([
@@ -430,16 +467,21 @@ describe("supplier chat", () => {
   it("keeps Operations and Send outside the scrolling messages", async () => {
     render(<SupplierChatPage />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Where is the payout\?/,
+      }),
     );
-    const transcript = (await screen.findByTestId("chat-run")).closest(
-      "div.overflow-y-auto",
-    )!;
+    await screen.findByTestId("chat-bubble");
+    const transcript = screen
+      .getByRole("log", { name: "Messages with GRIDGO Operations" })
+      .closest("[data-slot=scroll-area]")!;
     expect(transcript.contains(screen.getByRole("button", { name: "Send" }))).toBe(false);
-    expect(transcript.contains(screen.getByLabelText("Message Operations"))).toBe(false);
+    expect(transcript.contains(screen.getByLabelText("Message GRIDGO Operations"))).toBe(
+      false,
+    );
     expect(
       screen
-        .getAllByRole("heading", { name: "Operations" })
+        .getAllByRole("heading", { name: "GRIDGO Operations" })
         .every((name) => !transcript.contains(name)),
     ).toBe(true);
     expect(transcript.closest(".grid")).toHaveClass("min-h-0", "flex-1");
@@ -461,18 +503,30 @@ describe("supplier chat", () => {
     });
     render(<SupplierChatPage />);
     expect(
-      await screen.findByRole("button", { name: "Operations, Preview 0" }),
+      await screen.findByRole("button", {
+        name: /^GRIDGO Operations, Support, Preview 0(,|$)/,
+      }),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Operations, Preview 8" })).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: /^GRIDGO Operations, Support, Preview 8(,|$)/,
+      }),
+    ).toBeNull();
     expect(screen.getByText("Page 1 of 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.getByRole("button", { name: "Operations, Preview 8" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^GRIDGO Operations, Support, Preview 8(,|$)/ }),
+    ).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Conversations per page" }), {
       target: { value: "16" },
     });
     expect(screen.getByText("Page 1 of 1")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Operations, Preview 0" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Operations, Preview 8" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^GRIDGO Operations, Support, Preview 0(,|$)/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^GRIDGO Operations, Support, Preview 8(,|$)/ }),
+    ).toBeTruthy();
   });
 });
 
@@ -516,10 +570,12 @@ it("adopts a second conversation query without remounting the chat", async () =>
 it("keeps the conversation URL aligned with manual selection and returning to the inbox", async () => {
   render(<SupplierChatPage />);
   fireEvent.click(
-    await screen.findByRole("button", { name: "Operations, Where is the payout?" }),
+    await screen.findByRole("button", {
+      name: /^GRIDGO Operations, Support, Where is the payout\?/,
+    }),
   );
-  await screen.findByLabelText("Message Operations");
+  await screen.findByLabelText("Message GRIDGO Operations");
   expect(new URLSearchParams(window.location.search).get("thread")).toBe("thread-1");
-  fireEvent.click(screen.getByRole("button", { name: "All conversations" }));
+  fireEvent.click(screen.getByRole("button", { name: "All messages" }));
   expect(new URLSearchParams(window.location.search).get("thread")).toBeNull();
 });
