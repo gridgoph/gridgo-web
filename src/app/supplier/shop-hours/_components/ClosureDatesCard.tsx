@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 
-import { ClosureRows } from "@/components/shop-hours/ClosureRows";
 import type { ConfirmRequest } from "@/components/shop-hours/useConfirm";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -19,12 +19,15 @@ import { Input } from "@/components/ui/input";
 import type { ScheduleClosure } from "@/lib/api/types";
 import { closureLabel } from "@/lib/operating-hours";
 import {
+  MAX_CLOSED_DAYS,
+  closedDayCount,
   closureLengthLabel,
   manilaClock,
   validateClosure,
   withClosure,
   withoutClosure,
 } from "@/lib/shop-hours";
+import { cn } from "@/lib/utils";
 
 type Props = {
   closures: ScheduleClosure[];
@@ -50,78 +53,115 @@ export function ClosureDatesCard({ closures, now, saving, ask, onSave }: Props) 
 
   async function remove(closure: ScheduleClosure) {
     const confirmed = await ask({
-      title: `Remove the closure on ${closureLabel(closure)}?`,
+      title: `Remove the closed days ${closureLabel(closure)}?`,
       body: "GRIDGO will count those dates as open days again when it times new jobs.",
-      confirmLabel: "Remove closure",
+      confirmLabel: "Remove closed days",
       cancelLabel: "Keep it",
       destructive: true,
     });
     if (!confirmed) return;
     const refused = await onSave(withoutClosure(closures, closure));
-    setNotice(refused ? { tone: "error", text: refused } : { tone: "success", text: "Closure removed." });
+    setNotice(refused ? { tone: "error", text: refused } : { tone: "success", text: "Closed days removed." });
   }
 
+  const used = closedDayCount(closures);
   return (
     <section
-      className="rounded-card border border-outline bg-surface flex flex-col gap-4 p-4"
+      className="gg-card flex min-w-0 flex-col gap-3"
       aria-labelledby="closure-dates-heading"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex max-w-prose flex-col gap-1">
-          <h2 id="closure-dates-heading" className="text-h3 text-text-primary m-0">
-            Closure dates
-          </h2>
-          <p className="text-body text-text-secondary m-0">
-            Holidays and other days you are shut. GRIDGO does not count them when it times a job,
-            and clients see your shop as closed on them.
-          </p>
-        </div>
+      <div className="flex flex-col gap-1">
+        <h2
+          id="closure-dates-heading"
+          className="text-h3 text-text-primary m-0"
+          style={{ fontFamily: "var(--font-bold)" }}
+        >
+          Closed days
+        </h2>
+        <p className="text-caption text-text-muted m-0 max-w-prose">
+          Holidays and other days you are shut. GRIDGO does not time a job across them, and
+          clients see your shop as closed.
+        </p>
+      </div>
+
+      {closures.length ? (
+        <ul className="m-0 flex list-none flex-col p-0" aria-label="Closed days">
+          {closures.map((closure) => {
+            const label = closureLabel(closure);
+            const past = closure.endDay < today;
+            const running = !past && closure.startDay <= today;
+            return (
+              <li
+                key={`${closure.startDay}-${closure.endDay}`}
+                className="flex min-h-11 items-center gap-2 border-b border-outline-subtle py-2"
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className={cn("text-body", past ? "text-text-muted" : "text-text-primary")}
+                    style={past ? undefined : { fontFamily: "var(--font-bold)" }}
+                  >
+                    {label}
+                  </span>
+                  <span className="text-caption text-text-muted">
+                    {closureLengthLabel(closure)}
+                    {past ? ", passed" : running ? ", closed today" : ""}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  className="min-h-11 px-2 underline underline-offset-4"
+                  style={{ fontFamily: "var(--font-bold)" }}
+                  disabled={saving}
+                  aria-label={`Change closed days ${label}`}
+                  onClick={() => {
+                    setNotice(null);
+                    setEditing({ replacing: closure });
+                  }}
+                >
+                  Change
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={saving}
+                        aria-label={`Remove closed days ${label}`}
+                        onClick={() => void remove(closure)}
+                      />
+                    }
+                  >
+                    <X aria-hidden />
+                  </TooltipTrigger>
+                  <TooltipContent>Remove</TooltipContent>
+                </Tooltip>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-body text-text-secondary m-0">
+          No closed days yet. Add one before a holiday so no job is timed across it.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
-          variant="secondary"
           disabled={saving}
           onClick={() => {
             setNotice(null);
             setEditing({ replacing: null });
           }}
         >
-          <Plus aria-hidden />
-          Add closure dates
+          Add closed days
         </Button>
+        {closures.length ? (
+          <p className="text-caption text-text-muted m-0 tabular-nums">
+            {used} of {MAX_CLOSED_DAYS} closed days used.
+          </p>
+        ) : null}
       </div>
-
-      <ClosureRows
-        closures={closures}
-        today={today}
-        empty="No closure dates. Add one before a holiday so no job is timed across it."
-        actions={(closure) => {
-          const label = closureLabel(closure);
-          return (
-            <span className="flex shrink-0">
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={saving}
-                aria-label={`Change closure ${label}`}
-                onClick={() => {
-                  setNotice(null);
-                  setEditing({ replacing: closure });
-                }}
-              >
-                <Pencil aria-hidden />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={saving}
-                aria-label={`Remove closure ${label}`}
-                onClick={() => void remove(closure)}
-              >
-                <X aria-hidden />
-              </Button>
-            </span>
-          );
-        }}
-      />
 
       {notice ? (
         <p
@@ -145,7 +185,7 @@ export function ClosureDatesCard({ closures, now, saving, ask, onSave }: Props) 
             setEditing(null);
             setNotice({
               tone: "success",
-              text: editing?.replacing ? "Closure dates changed." : "Closure dates added.",
+              text: editing?.replacing ? "Closed days changed." : "Closed days added.",
             });
           }
           return refused;
@@ -191,14 +231,14 @@ function ClosureDialog({
     <Dialog open={editing !== null} onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{replacing ? "Change closure dates" : "Add closure dates"}</DialogTitle>
+          <DialogTitle>{replacing ? "Change closed days" : "Add closed days"}</DialogTitle>
           <DialogDescription>
             Jobs you already accepted keep their dates. Dates are Philippine dates.
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="closure-start">First closed date</FieldLabel>
+            <FieldLabel htmlFor="closure-start">First closed day</FieldLabel>
             <Input
               id="closure-start"
               type="date"
@@ -215,7 +255,7 @@ function ClosureDialog({
             />
           </Field>
           <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="closure-end">Last closed date</FieldLabel>
+            <FieldLabel htmlFor="closure-end">Last closed day</FieldLabel>
             <Input
               id="closure-end"
               type="date"
@@ -228,7 +268,7 @@ function ClosureDialog({
                 setError(null);
               }}
             />
-            <FieldDescription>The same date for a one-day closure.</FieldDescription>
+            <FieldDescription>The same day for a one-day closure.</FieldDescription>
           </Field>
         </FieldGroup>
         {startDay && endDay && endDay >= startDay ? (
@@ -246,7 +286,7 @@ function ClosureDialog({
             Cancel
           </Button>
           <Button variant="secondary" disabled={saving} onClick={() => void save()}>
-            {saving ? "Saving…" : replacing ? "Save closure dates" : "Add closure dates"}
+            {saving ? "Saving…" : replacing ? "Save closed days" : "Add closed days"}
           </Button>
         </DialogFooter>
       </DialogContent>

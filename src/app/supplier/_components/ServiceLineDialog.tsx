@@ -41,7 +41,7 @@ type Props = {
   onSaved: (service: SupplierService) => void;
 };
 
-function saveErrorMessage(err: unknown): string {
+export function saveErrorMessage(err: unknown): string {
   if (!isApiError(err))
     return "Could not reach GRIDGO. Check your connection and try again.";
   switch (err.code) {

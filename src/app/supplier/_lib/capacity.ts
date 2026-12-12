@@ -156,17 +156,6 @@ export function buildCapacitySnapshot(
   };
 }
 
-/** Format a capacity figure or an honest unavailable label. */
-export function formatCapacityFigure(
-  value: number | null | undefined,
-  unitSingular = "unit",
-): string {
-  if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const unit =
-    Math.abs(value) === 1 ? unitSingular : `${unitSingular}s`;
-  return `${value.toLocaleString("en-PH")} ${unit}`;
-}
-
 // ---------------------------------------------------------------------------
 // Editing one live line: its capacity and usual production time
 // ---------------------------------------------------------------------------
@@ -212,6 +201,13 @@ export function serviceLineProblem(
   draft: ServiceLineDraft,
   dayMinutes: number = DEFAULT_DAY_MINUTES,
 ): string | null {
+  return capacityCountsProblem(draft) ?? singleTimeProblem(draft.turnaround, dayMinutes);
+}
+
+/** The daily and weekly counts' own problems, leaving the production time aside. */
+export function capacityCountsProblem(
+  draft: Pick<ServiceLineDraft, "capacityDaily" | "capacityWeekly">,
+): string | null {
   const daily = wholeCount(draft.capacityDaily);
   const weekly = wholeCount(draft.capacityWeekly);
   if (daily === "invalid") return "Daily capacity is a whole number of units, like 500.";
@@ -219,7 +215,7 @@ export function serviceLineProblem(
   if (daily != null && weekly != null && weekly > 0 && weekly < daily) {
     return "Weekly capacity is lower than daily capacity. Raise the weekly figure or lower the daily one.";
   }
-  return singleTimeProblem(draft.turnaround, dayMinutes);
+  return null;
 }
 
 /**
@@ -239,4 +235,54 @@ export function serviceLinePatch(
     Object.assign(patch, timeFields("turnaround", draft.turnaround));
   }
   return patch;
+}
+
+// ---------------------------------------------------------------------------
+// The daily figure typed straight into the Capacity table
+// ---------------------------------------------------------------------------
+
+export type DailyCapacityChange =
+  | { kind: "unchanged" }
+  | { kind: "problem"; message: string }
+  | { kind: "save"; patch: UpdateSupplierServiceInput };
+
+/**
+ * What typing `raw` into a line's "A day" box would save: nothing when it is
+ * the figure GRIDGO already holds, a plain-words problem when GRIDGO would
+ * refuse it (the same rules as the line's dialog), else only `capacityDaily`.
+ * A blank box is not "no limit": the API keeps a figure that is left out, so
+ * the shop is asked for a number instead. The production time is not this
+ * box's to judge; the line's dialog checks it when the shop changes it.
+ */
+export function dailyCapacityChange(
+  service: SupplierService,
+  raw: string,
+): DailyCapacityChange {
+  const text = raw.trim();
+  if (text === (service.capacityDaily != null ? String(service.capacityDaily) : "")) {
+    return { kind: "unchanged" };
+  }
+  if (!text) {
+    return { kind: "problem", message: "Type how many you can make in a day, like 500." };
+  }
+  // Only the count changes here, so the line's production time is not judged.
+  const problem = capacityCountsProblem({
+    capacityDaily: text,
+    capacityWeekly: service.capacityWeekly != null ? String(service.capacityWeekly) : "",
+  });
+  if (problem) return { kind: "problem", message: problem };
+  return { kind: "save", patch: { capacityDaily: Number(text) } };
+}
+
+/**
+ * The shop-wide card under the table: how many jobs are still in production.
+ * Deliberately no units and no "room" verdict: each line counts its own thing
+ * (pages, sheets, tarpaulins), jobs do not say which line they use, and a
+ * job's quantity is in its own unit, so adding them up against the lines'
+ * daily figures would read "room" for a line that is already full.
+ */
+export type PromisedNow = { jobs: number };
+
+export function promisedNow(snapshot: CapacitySnapshot): PromisedNow {
+  return { jobs: snapshot.committed.jobCount };
 }
