@@ -55,7 +55,7 @@ export type AnswerClockView =
       display: string;
       unit: "min";
       primaryLabel: string;
-      secondaryLabel: string;
+      secondaryLabel?: string;
       ariaLabel: string;
     }
   | {
@@ -330,12 +330,14 @@ export function AnswerRing({
         >
           {view.primaryLabel}
         </span>
-        <span
-          className={cn(secondaryColor)}
-          style={{ fontFamily: "var(--font-medium)", fontSize: "11px", lineHeight: "15px" }}
-        >
-          {view.secondaryLabel}
-        </span>
+        {view.secondaryLabel ? (
+          <span
+            className={cn(secondaryColor)}
+            style={{ fontFamily: "var(--font-medium)", fontSize: "11px", lineHeight: "15px" }}
+          >
+            {view.secondaryLabel}
+          </span>
+        ) : null}
       </div>
     </div>
   );

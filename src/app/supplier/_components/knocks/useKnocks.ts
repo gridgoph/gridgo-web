@@ -39,6 +39,7 @@ export function useKnocks(id?: string) {
   const [read, setRead] = useState<Read>();
   const [now, setNow] = useState(Date.now);
   const disabled = useRef(false);
+  const waitingUntil = useRef(0);
   const load = useSerializedLoad(
     useCallback(async () => {
       try {
@@ -47,9 +48,15 @@ export function useKnocks(id?: string) {
           : (await listShopKnocks()).knocks;
         disabled.current = false;
         const visible = rows.length && (await canAnswer(access)) ? rows : [];
+        waitingUntil.current = visible.reduce(
+          (end, row) =>
+            row.status === "waiting" ? Math.max(end, Date.parse(row.expiresAt)) : end,
+          0,
+        );
         setRead({ scope, rows: visible });
         setNow(Date.now());
       } catch (err) {
+        waitingUntil.current = 0;
         disabled.current = isApiError(err) && (err.status === 404 || err.status === 403);
         setRead({
           scope,
@@ -77,7 +84,9 @@ export function useKnocks(id?: string) {
       if (
         resource === "identity" ||
         resource === "settings" ||
-        (resource === "notifications" && !disabled.current)
+        (resource === "notifications" &&
+          !disabled.current &&
+          (id || waitingUntil.current > Date.now()))
       )
         refresh();
     });
@@ -87,7 +96,7 @@ export function useKnocks(id?: string) {
       clearTimeout(timer);
       window.removeEventListener("online", refresh);
     };
-  }, [load, subscribe]);
+  }, [id, load, subscribe]);
 
   const previous = useRef({ latest, connected });
   useEffect(() => {

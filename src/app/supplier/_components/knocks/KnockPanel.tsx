@@ -8,9 +8,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { acceptShopKnock, declineShopKnock, isApiError } from "@/lib/api/client";
 import type { ShopKnock } from "@/lib/api/types";
+import { useShopAccess } from "@/lib/auth/shop-access";
 import { formatPhp } from "@/lib/format";
 import { ActionLabel, OfferCard } from "../express/ExpressJobCard";
 import { jobFacts, KnockClock } from "./KnockCards";
+import { rememberKnockOrder } from "./knockOrder";
 import { useKnocks } from "./useKnocks";
 
 const answered = "Someone on your team already answered.";
@@ -54,6 +56,7 @@ function closedResult(
 
 export function KnockPanel({ id }: { id: string }) {
   const router = useRouter();
+  const access = useShopAccess();
   const { knock, loading, error, now, reload } = useKnocks(id);
   const [result, setResult] = useState<Result>();
   const [failed, setFailed] = useState<string>();
@@ -71,7 +74,8 @@ export function KnockPanel({ id }: { id: string }) {
     setFailed(undefined);
     try {
       if (action === "accept") {
-        const { orderId } = await acceptShopKnock(id);
+        const { orderId, order } = await acceptShopKnock(id);
+        rememberKnockOrder(access, order);
         setResult({ message: "Confirm the Express job now.", orderId });
         router.replace(jobUrl(orderId));
       } else {
@@ -94,7 +98,10 @@ export function KnockPanel({ id }: { id: string }) {
             setResult({ message: missing });
             return;
         }
-        if (err.status === 404 || err.status === 403) {
+        if (
+          err.status === 404 ||
+          (err.status === 403 && err.code !== "supplier_not_approved")
+        ) {
           setResult({ message: missing });
           return;
         }
@@ -176,8 +183,11 @@ export function KnockPanel({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-4">
             <KnockClock knock={knock} now={now} />
             <p className="text-body text-text-secondary m-0 min-w-40 flex-1">
-              Client name and file show once you say yes. If time runs out, the client is
-              told you’re unavailable.
+              Client name and file show once you say yes. Answer in{" "}
+              {Math.round(
+                (Date.parse(knock.expiresAt) - Date.parse(knock.createdAt)) / 60000,
+              )}{" "}
+              min or the client is told you&apos;re unavailable.
             </p>
           </div>
           {failed ? (

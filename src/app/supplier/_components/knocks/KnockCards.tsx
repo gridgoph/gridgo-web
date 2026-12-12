@@ -68,7 +68,6 @@ export function KnockClock({
         display: String(minutesLeft),
         unit: "min",
         primaryLabel: "to answer",
-        secondaryLabel: "Express knock",
         ariaLabel: `${minutesLeft} ${minutesLeft === 1 ? "minute" : "minutes"} left to answer`,
       }}
     />

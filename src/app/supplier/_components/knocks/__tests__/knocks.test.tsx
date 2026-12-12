@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { ShopKnock, ShopSummary, InvalidatePing } from "@/lib/api/types";
 import { ShopAccessProvider } from "@/lib/auth/shop-access";
+import { useSupplierJob } from "../../job/useShopJob";
 import { KnockPanel } from "../KnockPanel";
 import { JobKnocks, jobFacts } from "../KnockCards";
 
 vi.stubGlobal("React", React);
 const mocks = vi.hoisted(() => ({
   listShopKnocks: vi.fn(),
+  getOrder: vi.fn(),
   getShopKnock: vi.fn(),
   acceptShopKnock: vi.fn(),
   declineShopKnock: vi.fn(),
@@ -25,8 +27,9 @@ vi.mock("@/lib/api/client", async (original) => ({
 }));
 vi.mock("@/lib/api/shop-team", () => ({ getMyShopTeam: mocks.getMyShopTeam }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
+const notifications: { type: string; id: string }[] = [];
 vi.mock("@/lib/live/LiveProvider", () => ({
-  useLiveOptional: () => ({ notifications: [], live: true, subscribe: mocks.subscribe }),
+  useLiveOptional: () => ({ notifications, live: true, subscribe: mocks.subscribe }),
 }));
 
 const request = (patch: Partial<ShopKnock> = {}): ShopKnock => ({
@@ -48,11 +51,13 @@ const request = (patch: Partial<ShopKnock> = {}): ShopKnock => ({
 const panel = <KnockPanel id="knk_1" />;
 const yes = () => screen.findByRole("button", { name: /Yes, I'll take it/ });
 beforeEach(() => {
+  mocks.subscribe.mockReturnValue(() => {});
   mocks.getShopKnock.mockResolvedValue({ knock: request() });
   mocks.listShopKnocks.mockResolvedValue({ count: 1, knocks: [request()] });
 });
 afterEach(() => {
   cleanup();
+  notifications.length = 0;
   vi.useRealTimers();
   vi.resetAllMocks();
 });
@@ -74,7 +79,10 @@ describe("Closed shop knocks", () => {
           fileName: "Private",
         },
       });
-      mocks.acceptShopKnock.mockResolvedValue({ orderId: "ord/a" });
+      mocks.acceptShopKnock.mockResolvedValue({
+        orderId: "ord/a",
+        order: { id: "ord/a", orderType: "express" },
+      });
       render(
         <ShopAccessProvider shop={shop} accountId="account">
           {panel}
@@ -100,6 +108,69 @@ describe("Closed shop knocks", () => {
       expect(mocks.declineShopKnock).not.toHaveBeenCalled();
     },
   );
+  it("quotes the original wait in the note and only the remaining minutes on the ring", async () => {
+    mocks.getShopKnock.mockResolvedValue({
+      knock: request({ createdAt: new Date(Date.now() - 300000).toISOString() }),
+    });
+    render(panel);
+    expect(
+      await screen.findByText(
+        "Client name and file show once you say yes. Answer in 15 min or the client is told you're unavailable.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("timer")).toHaveAccessibleName("10 minutes left to answer");
+    expect(screen.getByText("to answer")).toBeVisible();
+    expect(screen.queryByText("Express knock")).toBeNull();
+  });
+  it("opens the returned offer once without a GET, then reloads normally", async () => {
+    const order = {
+      id: "ord_1",
+      orderType: "express",
+      state: "supplier_assigned",
+      expressOrder: { acceptBy: new Date(Date.now() + 60000).toISOString() },
+    };
+    mocks.acceptShopKnock.mockResolvedValue({ orderId: order.id, order });
+    mocks.getOrder.mockResolvedValue(order);
+    function Job() {
+      const { job, load } = useSupplierJob(order.id);
+      return (
+        <button onClick={() => void load()}>
+          {job?.expressOrder?.acceptBy as string}
+        </button>
+      );
+    }
+    const { rerender, unmount } = render(panel);
+    fireEvent.click(await yes());
+    await waitFor(() =>
+      expect(mocks.replace).toHaveBeenCalledWith("/supplier/jobs/ord_1"),
+    );
+    rerender(
+      <React.StrictMode>
+        <Job />
+      </React.StrictMode>,
+    );
+    expect(screen.getByText(order.expressOrder.acceptBy)).toBeVisible();
+    expect(mocks.getOrder).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button"));
+    });
+    expect(mocks.getOrder).toHaveBeenCalledExactlyOnceWith(order.id);
+    unmount();
+    render(<Job />);
+    await waitFor(() => expect(mocks.getOrder).toHaveBeenCalledTimes(2));
+  });
+  it("explains a shop approval refusal without hiding the job", async () => {
+    mocks.acceptShopKnock.mockRejectedValue(
+      new ApiError(403, { error: "supplier_not_approved" }),
+    );
+    render(panel);
+    fireEvent.click(await yes());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your shop can’t take this Express job right now.",
+    );
+    expect(screen.getByText("Reload")).toBeVisible();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
   it.each([true, false])(
     "hides muted workers' requests (shared PC %s)",
     async (shared) => {
@@ -214,6 +285,37 @@ describe("Closed shop knocks", () => {
     }
     expect(screen.getByText(/Time to answer ran out/)).toBeVisible();
     expect(mocks.getShopKnock).toHaveBeenCalledTimes(1);
+  });
+  it("ignores unrelated notifications on an empty or expired list but hears a new knock", async () => {
+    vi.useFakeTimers();
+    mocks.listShopKnocks.mockResolvedValueOnce({ count: 0, knocks: [] });
+    let ping: (value: InvalidatePing) => void;
+    mocks.subscribe.mockImplementation((fn) => {
+      ping = fn;
+      return () => {};
+    });
+    const { rerender } = render(<JobKnocks />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    notifications.unshift({ id: "chat", type: "chat_message" });
+    rerender(<JobKnocks />);
+    await act(async () => {
+      ping({ resource: "notifications" });
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(mocks.listShopKnocks).toHaveBeenCalledTimes(1);
+    notifications.unshift({ id: "new", type: "express_knock" });
+    rerender(<JobKnocks />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByText("See the job")).toBeVisible();
+    for (let minute = 0; minute < 10; minute++) {
+      await act(() => vi.advanceTimersByTimeAsync(60000));
+    }
+    expect(screen.queryByText("See the job")).toBeNull();
+    await act(async () => {
+      ping({ resource: "notifications" });
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(mocks.listShopKnocks).toHaveBeenCalledTimes(2);
   });
   it("hides older servers and refreshes after the settings and notifications events", async () => {
     vi.useFakeTimers();
