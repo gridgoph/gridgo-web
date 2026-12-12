@@ -3,12 +3,14 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 
 import { JobKnocks } from "@/app/supplier/_components/knocks/KnockCards";
 import { JobsTable } from "@/app/supplier/_components/JobsTable";
 import { ShopBoard } from "@/components/shop/ShopBoard";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -93,9 +95,11 @@ function SupplierBoard() {
   const now = useAcceptDeadlines(rows);
   // A ticket opens in the drawer (plain left click); the drawer links to the
   // full page, and new-tab clicks still follow the ticket's own link.
-  const drawer = useTicketDrawer();
-  const openTicket = (orderId: string) =>
-    drawer.openTicket(orderId, { onChange: () => void load() });
+  const { openTicket: openDrawer } = useTicketDrawer();
+  const openTicket = useCallback(
+    (orderId: string) => openDrawer(orderId, { onChange: () => void load() }),
+    [openDrawer, load],
+  );
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) {
@@ -234,7 +238,7 @@ function SupplierBoard() {
           ) : null}
         </>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <ScrollArea className="min-h-0 flex-1">
           <JobsTable
             rows={tableRows}
             now={now}
@@ -242,12 +246,17 @@ function SupplierBoard() {
             onOpen={openTicket}
             searchable={false}
             toolbar={
-              <Button variant="secondary" disabled={loading} onClick={() => void load()}>
-                Refresh
-              </Button>
+              <IconButton
+                label="Refresh jobs"
+                variant="outline"
+                disabled={loading}
+                onClick={() => void load()}
+              >
+                <RefreshCw aria-hidden />
+              </IconButton>
             }
           />
-        </div>
+        </ScrollArea>
       )}
     </div>
   );

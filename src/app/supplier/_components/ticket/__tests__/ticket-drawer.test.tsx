@@ -186,7 +186,8 @@ async function openDrawer(
   );
   await user.click(screen.getByRole("button", { name: `Open ${order.id}` }));
   const drawer = await screen.findByRole("dialog");
-  await within(drawer).findByRole("heading", { name: order.title });
+  // The first open also loads the ticket action module.
+  await within(drawer).findByRole("heading", { name: order.title }, { timeout: 4500 });
   return { user, drawer };
 }
 
@@ -205,6 +206,29 @@ afterEach(() => {
 });
 
 describe("ticket drawer", () => {
+  it("starts the read immediately and lets the shop close before it finishes", async () => {
+    const order = regularStaged();
+    let finish!: (order: Order) => void;
+    m.getOrder.mockReturnValueOnce(
+      new Promise<Order>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <TicketDrawerProvider>
+        <Opener id={order.id} />
+      </TicketDrawerProvider>,
+    );
+    expect(m.getOrder).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: `Open ${order.id}` }));
+    expect(m.getOrder).toHaveBeenCalledExactlyOnceWith(order.id);
+    expect(screen.getByRole("heading", { name: "Loading the ticket" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    finish(order);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("opens an Express offer with its labels, clock and pay box, and accepts once", async () => {
     let finish: (value: unknown) => void = () => undefined;
     m.accept.mockReturnValue(new Promise((resolve) => (finish = resolve)));

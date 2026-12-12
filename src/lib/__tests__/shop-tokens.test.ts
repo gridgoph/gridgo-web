@@ -365,6 +365,21 @@ describe("shop label and surface tokens", () => {
       }
     });
 
+    it(`keeps muted text at WCAG AA on every page surface in ${mode}`, () => {
+      const muted = resolveColor(tokenMap["--color-text-muted"]!, tokenMap);
+      expect(resolveColor(tokenMap["--muted-foreground"]!, tokenMap)).toBe(muted);
+      for (const surface of [
+        "--color-canvas",
+        "--color-surface",
+        "--color-surface-variant",
+        "--color-surface-high",
+      ]) {
+        const bg = resolveColor(tokenMap[surface]!, tokenMap);
+        const ratio = contrastRatio(muted, bg);
+        expect(ratio, `${mode} muted ${muted} on ${surface} ${bg}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
     it(`keeps lane counts and text readable on ticket and lane surfaces in ${mode}`, () => {
       const countFg = resolveColor(tokenMap["--shop-lane-count-fg"]!, tokenMap);
       const countBg = resolveColor(tokenMap["--shop-lane-count-bg"]!, tokenMap);

@@ -155,6 +155,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { WithTooltip } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { InboxBell } from "@/components/shell/InboxBell";
 import {
@@ -721,10 +722,21 @@ function RailNavSubItem({
   const active = isActiveHref(pathname, item.href);
   const counts = useNavCounts();
   const phrase = itemCountPhrase(item, counts);
+  // Avoid downloading the chart library on every visit to a To do page.
+  // Only warm that route when the person points at it or reaches it by keyboard.
+  const [intent, setIntent] = useState(false);
+  const deferCharts = item.id === "supplier-performance" && !intent;
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton
-        render={<Link href={item.href} />}
+        render={
+          <Link
+            href={item.href}
+            prefetch={deferCharts ? false : undefined}
+            onMouseEnter={deferCharts ? () => setIntent(true) : undefined}
+            onFocus={deferCharts ? () => setIntent(true) : undefined}
+          />
+        }
         isActive={active}
         aria-label={phrase ? countedName(item.label, phrase) : undefined}
         onClick={onNavigate}
@@ -1190,6 +1202,28 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
   );
 }
 
+/** The supplier header's round icon tile, shared by the theme switch and the bell. */
+const SHOP_HEADER_ICON =
+  "bg-surface-variant hover:bg-overlay-hover aria-expanded:bg-surface-high size-11 rounded-pill";
+
+/**
+ * The one navigation toggle, with the shared tooltip. Its accessible name
+ * stays fixed; the tooltip says what a press does now.
+ */
+function RailToggle() {
+  const { isMobile, open } = useSidebar();
+  const hint = isMobile
+    ? "Open the menu"
+    : open
+      ? "Fold the menu (Ctrl+B)"
+      : "Unfold the menu (Ctrl+B)";
+  return (
+    <WithTooltip label={hint}>
+      <SidebarTrigger aria-label="Toggle primary navigation" />
+    </WithTooltip>
+  );
+}
+
 export function AppShell({ role, testOperations = false, children }: Props) {
   const pathname = usePathname();
   // A shop's Staff opens only the work pages. Any other supplier address
@@ -1269,7 +1303,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
             {isSupplier ? (
               <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center gap-2 border-b border-outline-subtle bg-canvas py-2 pl-2 pr-3 md:px-4">
                 <div className="flex items-center">
-                  <SidebarTrigger aria-label="Toggle primary navigation" />
+                  <RailToggle />
                 </div>
 
                 <HeaderTitle
@@ -1281,7 +1315,8 @@ export function AppShell({ role, testOperations = false, children }: Props) {
                 <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
                   {worker ? <WorkerBar worker={worker} /> : null}
                   <HeaderJobSearch />
-                  <ThemeToggle />
+                  {/* The bell's round tile, so the bar reads as search plus two quiet icons. */}
+                  <ThemeToggle className={SHOP_HEADER_ICON} />
                   {sharedDevice ? null : <InboxBell role={role} />}
                 </div>
               </header>
@@ -1290,7 +1325,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
                 {/* The only navigation toggle in the shell. Tight left padding keeps
                   it next to the rail; the header has no second account control. */}
                 <div className="flex items-center">
-                  <SidebarTrigger aria-label="Toggle primary navigation" />
+                  <RailToggle />
                 </div>
                 <Separator orientation="vertical" className="hidden sm:block" />
 
