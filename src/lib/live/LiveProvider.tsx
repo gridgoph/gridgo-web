@@ -19,6 +19,7 @@ import {
   openNotificationStream,
   type NotificationStreamHandle,
 } from "@/lib/api/notifications";
+import { clearSharedReads } from "@/lib/api/sharedReads";
 import type { InvalidatePing, Notification, Role } from "@/lib/api/types";
 import {
   isFreshArrival,
@@ -45,6 +46,8 @@ export type LiveContextValue = {
   unreadCount: number;
   snapshot: string | null;
   live: boolean;
+  /** Staff only. Give the first connection a head start over secondary rail reads. */
+  starting?: boolean;
   subscribe: (listener: (ping: InvalidatePing) => void) => () => void;
   markRead: (notificationId: string) => Promise<void>;
   markAllRead: () => Promise<void>;
@@ -136,6 +139,15 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [snapshot, setSnapshot] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const staffDesk = role === "ops_admin" || role === "super_admin";
+  // The provider is keyed by account and role. Never put mounted badges back
+  // behind this gate on a disconnect. A stalled stream must not block them.
+  const [starting, setStarting] = useState(Boolean(userId) && staffDesk);
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => setStarting(false), 2_000);
+    return () => clearTimeout(timer);
+  }, [starting]);
   const listeners = useRef(new Set<(ping: InvalidatePing) => void>());
   const snapshotRef = useRef<string | null>(null);
   const liveRef = useRef(false);
@@ -248,6 +260,13 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
         },
         onStatus: (next) => {
           if (cancelled) return;
+          // Deferred staff badges must not join reads from before the
+          // subscription. The shop starts its badge immediately and shares
+          // the jobs read with the page as it mounts.
+          if (next && staffDesk) {
+            clearSharedReads();
+            setStarting(false);
+          }
           setLive(next);
           if (next) {
             void refreshInbox().catch(() => undefined);
@@ -273,7 +292,7 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
       handle?.close();
       handleRef.current = null;
     };
-  }, [refreshInbox, userId, role]);
+  }, [refreshInbox, userId, role, staffDesk]);
 
   useEffect(
     () => () => {
@@ -390,6 +409,7 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
       unreadCount: notifications.filter((row) => !row.read).length,
       snapshot,
       live,
+      starting,
       subscribe,
       markRead,
       markAllRead,
@@ -404,6 +424,7 @@ function AccountLiveProvider({ children, role, onOpenNotification, disabled }: L
       refreshInbox,
       remove,
       snapshot,
+      starting,
       subscribe,
     ],
   );

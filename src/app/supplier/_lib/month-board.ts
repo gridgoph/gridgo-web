@@ -44,15 +44,3 @@ export function monthCellLabel(face: DayFace): string {
       return "Jobs due · hours unavailable";
   }
 }
-
-export function selectedDayEmpty(face: DayFace, jobCount: number): string | null {
-  if (jobCount > 0) return null;
-  if (face === "unknown") return "No jobs due. Opening hours unavailable.";
-  if (face === "closure") return "Closed, and nothing promised.";
-  if (face === "not-working") return "Closed, and nothing promised.";
-  return "Nothing promised.";
-}
-
-export function closureBanner(face: DayFace): string | null {
-  return face === "closure" ? "Shop closed — one of your closure dates" : null;
-}

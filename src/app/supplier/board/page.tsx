@@ -94,9 +94,11 @@ function SupplierBoard() {
   const now = useAcceptDeadlines(rows);
   // A ticket opens in the drawer (plain left click); the drawer links to the
   // full page, and new-tab clicks still follow the ticket's own link.
-  const drawer = useTicketDrawer();
-  const openTicket = (orderId: string) =>
-    drawer.openTicket(orderId, { onChange: () => void load() });
+  const { openTicket: openDrawer } = useTicketDrawer();
+  const openTicket = useCallback(
+    (orderId: string) => openDrawer(orderId, { onChange: () => void load() }),
+    [openDrawer, load],
+  );
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) {

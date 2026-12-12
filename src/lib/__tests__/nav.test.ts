@@ -872,13 +872,15 @@ describe("supplier rail by shop role", () => {
   it("shows Manager work pages, Listings, Hours and closed days, and Shop details and team — never Money or Capacity", () => {
     expect(visibleLabels({ shopStaff: true, shopManager: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs", "Schedule"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Listings", "Hours and closed days", "Shop details and team"]],
     ]);
   });
 
-  it("shows Staff Today, Board, All jobs, and Shop details and team — never Money, Messages, Listings, Capacity, or Hours", () => {
+  it("shows Staff Today, Board, All jobs, Messages, and Shop details and team — never Money, Listings, Capacity, or Hours", () => {
     expect(visibleLabels({ shopStaff: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Shop details and team"]],
     ]);
   });
@@ -945,13 +947,15 @@ describe("supplier rail by shop role", () => {
   it("shows Manager work pages, Listings, Hours and closed days, and Shop details and team — never Money or Capacity", () => {
     expect(visibleLabels({ shopStaff: true, shopManager: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs", "Schedule"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Listings", "Hours and closed days", "Shop details and team"]],
     ]);
   });
 
-  it("shows Staff Today, Board, All jobs, and Shop details and team — never Money, Messages, Listings, Capacity, or Hours", () => {
+  it("shows Staff Today, Board, All jobs, Messages, and Shop details and team — never Money, Listings, Capacity, or Hours", () => {
     expect(visibleLabels({ shopStaff: true })).toEqual([
       ["To do", ["Today", "Board", "All jobs"]],
+      ["Messages", ["Messages"]],
       ["My shop", ["Shop details and team"]],
     ]);
   });

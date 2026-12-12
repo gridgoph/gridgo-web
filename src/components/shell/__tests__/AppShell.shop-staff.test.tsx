@@ -294,14 +294,13 @@ const OWNER_ONLY_PATHS = [
   "/supplier/payout-account",
   "/supplier/documents",
   "/supplier/report",
-  "/supplier/chat",
   "/supplier/legal",
   "/supplier/privacy",
   "/supplier/performance",
 ];
 
 describe("AppShell shop Staff mode", () => {
-  it("shows Staff To do's Today, Board and All jobs, My shop and the team, with no Money or Messages", () => {
+  it("shows Staff To do's Today, Board and All jobs, Messages, My shop and the team, with no Money", () => {
     renderSupplier("/supplier/jobs", STAFF_SHOP);
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     expect(within(nav).getByRole("link", { name: /Today/ })).toHaveAttribute("href", "/supplier/dashboard");
@@ -309,7 +308,7 @@ describe("AppShell shop Staff mode", () => {
     expect(within(nav).getByRole("link", { name: /All jobs/ })).toHaveAttribute("href", "/supplier/jobs");
     expect(within(nav).getByText("My shop")).toBeInTheDocument();
     expect(within(nav).queryByText("Money")).not.toBeInTheDocument();
-    expect(within(nav).queryByText("Messages")).not.toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Messages/ })).toHaveAttribute("href", "/supplier/chat");
     expect(within(nav).queryByText("Payouts")).not.toBeInTheDocument();
     expect(within(nav).queryByText("Hours and closed days")).not.toBeInTheDocument();
     expect(within(nav).queryByText("Listings")).not.toBeInTheDocument();
@@ -324,8 +323,8 @@ describe("AppShell shop Staff mode", () => {
     expect(box).toHaveAttribute("tabindex", "0");
   });
 
-  it("lets Staff open Board, My shop and the team", () => {
-    for (const path of ["/supplier/board", "/supplier/my-shop", "/supplier/team"]) {
+  it("lets Staff open Board, Messages, My shop and the team", () => {
+    for (const path of ["/supplier/board", "/supplier/my-shop", "/supplier/team", "/supplier/chat"]) {
       renderSupplier(path, STAFF_SHOP);
       expect(screen.getByText("Workspace body")).toBeVisible();
       cleanup();

@@ -228,6 +228,8 @@ const TEAM_ERROR_COPY: Record<string, string> = {
   invalid_shop_member_name: "Enter a name of up to 100 letters.",
   invalid_shop_member_update: "Check the name and try again.",
   invalid_shop_team_settings: "That setting did not save. Try again.",
+  invalid_invite_role: "GRIDGO did not take that role for a join code. Try again.",
+  shop_invite_issuer_unavailable: "Only an Owner or Manager of an open shop can show a join code.",
 };
 
 /** Plain words for a team API refusal; the API's `message` is never shown. */

@@ -697,6 +697,13 @@ textarea:focus-visible,
   --tw-ring-offset-shadow: 0 0 #0000;
 }
 
+/* A ScrollArea viewport sits flush in a parent that clips it (the rail, board
+   lanes, the ticket drawer), so its ring is drawn inside. Unlayered and after
+   the rules above, so it beats both them and the viewport's own utility. */
+[data-slot="scroll-area-viewport"]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Registry controls inherit GRIDGO's 44px touch-target floor globally. */
 [data-slot="toggle"],
 [data-sidebar="menu-button"],

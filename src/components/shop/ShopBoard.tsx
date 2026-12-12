@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import Link from "next/link";
 
 import { BoardTicketCard } from "@/components/shop/BoardTicketCard";
@@ -153,7 +153,7 @@ function Lane({
  * sorts the jobs into `columns` (`boardColumns`) and filters them for a
  * search; the counts in `summary` are over every ticket.
  */
-export function ShopBoard({
+export const ShopBoard = memo(function ShopBoard({
   columns,
   summary,
   showMoney,
@@ -234,4 +234,4 @@ export function ShopBoard({
       </ScrollArea>
     </div>
   );
-}
+});

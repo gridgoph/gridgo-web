@@ -490,6 +490,19 @@ function todayWindow(hours: ShopHours, clock: ManilaClock): WeeklyWindow | null 
   return dayWindow(hours, clock.weekday);
 }
 
+/**
+ * When today ends for a shop that is open now: the extension's close when
+ * there is one, else today's usual close. The heading and the "Open now" tag
+ * both read this, so they never disagree.
+ */
+export function todayCloseMinute(hours: ShopHours, now: Date | number): number | null {
+  return (
+    extensionToday(hours, now)?.closesMinute ??
+    todayWindow(hours, manilaClock(now))?.closesMinute ??
+    null
+  );
+}
+
 /** Today's extension, only when it is for today's Manila date. */
 export function extensionToday(hours: ShopHours, now: Date | number): ShopHoursExtension | null {
   const today = manilaClock(now).dayKey;
@@ -539,7 +552,7 @@ export function shopStatus(
   const clock = manilaClock(now);
   if (hours.isOpenNow) {
     const extension = extensionToday(hours, now);
-    const close = extension?.closesMinute ?? todayWindow(hours, clock)?.closesMinute;
+    const close = todayCloseMinute(hours, now);
     return {
       state: "open",
       title: "Open now",
