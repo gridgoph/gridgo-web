@@ -50,6 +50,7 @@ import { shopChatsUnread } from "@/lib/api/shop-chats";
 import { listSupportChatThreads } from "@/lib/api/support-chat";
 import type { InvalidateResource, Order } from "@/lib/api/types";
 import { useLegalInboxReload } from "@/lib/live/useLegalInboxReload";
+import { useLiveOptional } from "@/lib/live/LiveProvider";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useSerializedLoad } from "@/lib/live/useSerializedLoad";
 import type { NavCountKey } from "@/lib/nav";
@@ -446,6 +447,9 @@ export function NavCountsProvider({
 }) {
   const [counts, setCounts] = useState<NavCounts>({});
   const orderSources = sources.filter(isOrderCount);
+  // The page and order counts load immediately. Secondary badges would
+  // otherwise queue ahead of the stream and all repeat when it connects.
+  const starting = useLiveOptional()?.starting;
   const onCount = useCallback((source: NavCountKey, count: number) => {
     setCounts((prev) => (prev[source] === count ? prev : { ...prev, [source]: count }));
   }, []);
@@ -458,9 +462,9 @@ export function NavCountsProvider({
       {sources.map((source) =>
         isOrderCount(source) ? null : source === "jobs-need-action" ? (
           <JobsActionCount key={source} onCount={onCount} />
-        ) : (
+        ) : !starting ? (
           <NavCountSource key={source} source={source} pathname={pathname} onCount={onCount} />
-        ),
+        ) : null,
       )}
       {children}
     </NavCountsContext.Provider>

@@ -17,13 +17,15 @@ vi.stubGlobal("React", React);
 vi.mock("next/link", () => ({
   default: ({
     href,
+    prefetch,
     children,
     ...rest
   }: {
     href: string;
+    prefetch?: boolean;
     children: React.ReactNode;
   } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>
+    <a href={href} data-prefetch={prefetch} {...rest}>
       {children}
     </a>
   ),
@@ -214,6 +216,7 @@ describe("ShopBoard", () => {
     const onOpenTicket = vi.fn();
     renderBoard(boardFixtures(NOW), { onOpenTicket });
     const ticket = within(lane("checks")).getByTestId("board-ticket");
+    expect(ticket).toHaveAttribute("data-prefetch", "false");
     // Record whether the ticket kept the link's navigation, then stop jsdom
     // from trying to navigate.
     const kept: boolean[] = [];
