@@ -2238,7 +2238,7 @@ export async function getUser(userId: string): Promise<User> {
   return result.user;
 }
 
-/** The same `GET /users/:id`, read for a client: its Founding Tester progress. */
+/** The same `GET /users/:id`, read for a client: its Founding User progress. */
 export async function getClientAccount(userId: string): Promise<ClientAccount> {
   const result = await request<{ user: ClientAccount }>(
     `/users/${encodeURIComponent(userId)}`,

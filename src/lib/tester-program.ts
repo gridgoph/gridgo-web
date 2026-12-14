@@ -1,8 +1,8 @@
 /**
- * Founding Tester invites, rewards and the monthly voucher budget
+ * Founding User invites, rewards and the monthly voucher budget
  * (gridgo-client#323; contract `gridgo-api/docs/FOUNDING_TESTER_API.md`).
  *
- * A client shares a personal invite link to the tester sign-up form. Operations
+ * A client shares a personal invite link to the Founding User sign-up form. Operations
  * records each form response (code + email); the API matches it to a client
  * account by email. When the invited friend finishes all five steps, the
  * friend and the inviter each get a voucher, unless a phone number, app
@@ -158,7 +158,7 @@ export function presentRewardState(reward: TesterReward): RewardStatePresentatio
         tone: "warning",
         icon: "clock",
         detail:
-          "The monthly tester budget had no room when it was earned. No voucher yet; it waits for Super Admin to resume it, even after the month changes.",
+          "The monthly Founding User budget had no room when it was earned. No voucher yet; it waits for Super Admin to resume it, even after the month changes.",
       };
     case "voided":
       return {
@@ -323,7 +323,7 @@ export function budgetInputFrom(minor: number | null | undefined): string {
 
 export function budgetSettingText(minor: number | null | undefined): string {
   if (minor == null) return "No limit.";
-  if (minor === 0) return `${formatPhp(0)}: every new tester reward pauses.`;
+  if (minor === 0) return `${formatPhp(0)}: every new Founding User reward pauses.`;
   return `${formatPhp(minor)} a month (Manila time).`;
 }
 

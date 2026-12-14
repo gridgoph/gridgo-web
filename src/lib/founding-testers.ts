@@ -1,13 +1,13 @@
 /**
- * Founding Tester missions (gridgo-api#293 and gridgo-client#323; contract
+ * Founding User missions (gridgo-api#293 and gridgo-client#323; contract
  * `gridgo-api/docs/FOUNDING_TESTER_API.md` over "Founding Tester missions" in
  * `VOUCHERS_API.md`).
  *
- * A client account earns the Founding Tester label by finishing five steps,
+ * A client account earns the Founding User label by finishing five steps,
  * one path: add an item to the cart, place the order (payment confirmed),
  * track it in the app, receive it, and complete the survey. Finishing all
  * five adds a ₱15 GRIDGO voucher valid 30 days, once per account, unless the
- * monthly tester budget holds it. The API counts, awards and issues; this
+ * monthly Founding User budget holds it. The API counts, awards and issues; this
  * portal reads, explains, and lets Super Admin void or resume a reward.
  *
  * Only client accounts created before the Super Admin's launch date can earn
@@ -26,7 +26,7 @@ import type { StatusIconName, StatusTone } from "@/lib/order-state";
 import { formatPhp } from "@/lib/format";
 import { formatManila, presentVoucherStatus } from "@/lib/vouchers";
 
-export const FOUNDING_TESTER_LABEL = "Founding Tester";
+export const FOUNDING_TESTER_LABEL = "Founding User";
 
 /** The dashboard reads 100 clients a page (the API allows up to 500). */
 export const FOUNDING_TESTERS_PAGE_SIZE = 100;
@@ -67,7 +67,7 @@ export type TesterFilter = "all" | "earned" | "not_yet";
 
 export const TESTER_FILTERS: readonly { value: TesterFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "earned", label: "Founding Testers" },
+  { value: "earned", label: "Founding Users" },
   { value: "not_yet", label: "Not yet" },
 ];
 
@@ -147,13 +147,13 @@ export function testerLabelNote(
   if (!progress.eligible) {
     return reviewData
       ? "A test account cannot earn the label."
-      : "This account was created on or after the Founding Tester launch date, so it cannot earn the label.";
+      : "This account was created on or after the Founding User launch date, so it cannot earn the label.";
   }
   if (voidedBeforeAward(progress)) {
     return "Super Admin voided this reward before it was issued, so this account does not get the label or the voucher. It cannot be earned again.";
   }
   if (heldByBudget(progress)) {
-    return "All five steps are done. The label and voucher wait for room in the monthly tester budget and for Super Admin to resume the reward.";
+    return "All five steps are done. The label and voucher wait for room in the monthly Founding User budget and for Super Admin to resume the reward.";
   }
   if (awaitingAward(progress)) {
     return "All five steps are done. The label and voucher are added the next time they open the app.";
@@ -174,7 +174,7 @@ export function presentTesterReward(
       label: "No reward",
       tone: "neutral",
       icon: "ban",
-      detail: "Not eligible for the Founding Tester voucher.",
+      detail: "Not eligible for the Founding User voucher.",
     };
   }
   if (progress.rewardStatus === "pending") {
@@ -191,7 +191,7 @@ export function presentTesterReward(
       tone: "warning",
       icon: "clock",
       detail:
-        "All five steps are done, but the monthly tester budget had no room. No voucher yet: it waits for Super Admin to resume it.",
+        "All five steps are done, but the monthly Founding User budget had no room. No voucher yet: it waits for Super Admin to resume it.",
     };
   }
   if (progress.rewardStatus === "voided" && !progress.reward) {

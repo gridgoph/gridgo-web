@@ -18,7 +18,7 @@ function deskTab(value: string | null): DeskTab {
 }
 
 /**
- * The Founding Testers page for Operations and Super Admin: every client's
+ * The Founding Users page for Operations and Super Admin: every client's
  * five steps and invite counts, the rewards with their state and invite
  * checks, and the recorded sign-up form responses. The tab lives in the URL
  * (`?tab=rewards`) so an inbox notice can open it.
@@ -43,7 +43,7 @@ export function FoundingTestersDesk({ tree }: { tree: "ops" | "admin" }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-body text-text-secondary m-0 max-w-prose">
-        Client accounts work towards the Founding Tester label in five steps:{" "}
+        Client accounts work towards the Founding User label in five steps:{" "}
         {MISSIONS.map((m) => m.label.toLowerCase()).join(", ")}. Finishing all five adds
         the label and a {formatPhp(1500)} GRIDGO voucher valid 30 days, once per account.
         With &ldquo;{INVITE_A_FRIEND}&rdquo;, when a friend they invited finishes all

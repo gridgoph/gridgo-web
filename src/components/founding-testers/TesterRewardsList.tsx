@@ -53,7 +53,7 @@ import {
 } from "@/lib/tester-program";
 import { formatManila } from "@/lib/vouchers";
 
-/** This month's tester budget as a stat card. */
+/** This month's Founding User budget as a stat card. */
 export function TesterBudgetCard({
   budget,
   loading,
@@ -64,7 +64,7 @@ export function TesterBudgetCard({
   const shown = budget ? presentBudget(budget) : null;
   return (
     <StatCard
-      label="Tester vouchers this month"
+      label="Founding User vouchers this month"
       value={shown ? shown.value : "—"}
       hint={shown ? shown.hint : "Not available yet."}
       icon={Wallet}
@@ -74,7 +74,7 @@ export function TesterBudgetCard({
 }
 
 /**
- * Founding Tester rewards (`GET /ops/tester-rewards`): each mission and invite
+ * Founding User rewards (`GET /ops/tester-rewards`): each mission and invite
  * reward with its state, what it pays, and for an invite reward which checks
  * ran and whose evidence was missing. Super Admin (`tree="admin"`) can void an
  * issued or paused reward and resume a paused one, each confirmed with a
@@ -126,10 +126,10 @@ export function TesterRewardsList({
         setError(
           isApiError(err)
             ? err.status === 403
-              ? "Only Operations and Super Admin can read tester rewards."
+              ? "Only Operations and Super Admin can read Founding User rewards."
               : err.status === 404
-                ? "Tester rewards are not available yet. They appear here once the service is updated."
-                : opsErrorMessage(err, "Could not load tester rewards. Retry.")
+                ? "Founding User rewards are not available yet. They appear here once the service is updated."
+                : opsErrorMessage(err, "Could not load Founding User rewards. Retry.")
             : "Could not reach the API. Check the connection, then retry.",
         );
       } finally {
@@ -369,7 +369,7 @@ export function TesterRewardsList({
 
       {!pending && rewards && !rewards.length ? (
         <EmptyState
-          title={filter === "all" ? "No tester rewards yet" : "No rewards in this state"}
+          title={filter === "all" ? "No Founding User rewards yet" : "No rewards in this state"}
           body={
             filter === "all"
               ? "A reward appears here when a client finishes all five steps, or a friend they invited does."
@@ -389,7 +389,7 @@ export function TesterRewardsList({
           data={rewards ?? []}
           loading={pending}
           getRowId={(row) => row.id}
-          caption="Founding Tester rewards"
+          caption="Founding User rewards"
           filterPlaceholder="Filter by name…"
           itemLabel="rewards"
           pageSize={TESTER_LIST_PAGE_SIZE}

@@ -425,7 +425,7 @@ export function ReferralsDesk({ tree }: { tree: "ops" | "admin" }) {
             />
             {row.vouchers.legacyRewardId ? (
               <span className="text-caption text-text-muted">
-                Earlier Founding Tester reward
+                Earlier Founding User reward
               </span>
             ) : null}
           </div>

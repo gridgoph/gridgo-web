@@ -34,6 +34,7 @@ import {
   recipientsToSend,
   summarizeIssue,
   validityText,
+  voucherDisplayName,
   voucherErrorIsStale,
   voucherErrorMessage,
 } from "@/lib/vouchers";
@@ -289,7 +290,7 @@ export function BulkIssue({
               {count === 1 ? "address" : "addresses"}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              From &ldquo;{campaign.name}&rdquo;. Each matching client gets the voucher at once
+              From &ldquo;{voucherDisplayName(campaign.name)}&rdquo;. Each matching client gets the voucher at once
               with an in-app notice
               {adults
                 ? `; ${adults === count ? "all of them" : `${adults} of them`} also get a push notification and an email`

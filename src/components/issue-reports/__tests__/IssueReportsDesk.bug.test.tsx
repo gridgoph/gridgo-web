@@ -108,7 +108,7 @@ describe("Confirm real bug", () => {
     });
     render(<IssueReportsDesk viewerId="usr_ops" />);
     const panel = await realBug();
-    expect(within(panel).getByText("Ana · Founding Tester")).toBeInTheDocument();
+    expect(within(panel).getByText("Ana · Founding User")).toBeInTheDocument();
     expect(within(panel).getByText("Ana gets a one-time ₱15.00 voucher.")).toBeInTheDocument();
 
     // Valid and Bug move it out of Needs review; it stays open to show the result.
@@ -193,7 +193,7 @@ describe("Confirm real bug", () => {
     render(<IssueReportsDesk viewerId="usr_ops" />);
     const panel = await realBug();
     expect(within(panel).getByText("Voucher on hold")).toBeInTheDocument();
-    expect(within(panel).getByText(/tester budget is used up/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Founding User budget is used up/)).toBeInTheDocument();
     expect(screen.getByText("Confirmed bug")).toBeInTheDocument();
   });
 

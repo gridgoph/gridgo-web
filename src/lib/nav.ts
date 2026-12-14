@@ -787,8 +787,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "ops-founding-testers",
           href: "/ops/founding-testers",
-          label: "Founding Testers",
-          title: "Founding Testers",
+          label: "Founding Users",
+          title: "Founding Users",
           icon: "founding-testers",
           ready: true,
           placeholderBody: "",
@@ -1274,8 +1274,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "admin-founding-testers",
           href: "/admin/founding-testers",
-          label: "Founding Testers",
-          title: "Founding Testers",
+          label: "Founding Users",
+          title: "Founding Users",
           icon: "founding-testers",
           ready: true,
           placeholderBody: "",

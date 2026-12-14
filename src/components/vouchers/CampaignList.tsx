@@ -25,6 +25,7 @@ import {
   formatMinorString,
   presentCampaignStatus,
   validityText,
+  voucherDisplayName,
   voucherErrorMessage,
 } from "@/lib/vouchers";
 
@@ -77,15 +78,15 @@ export function CampaignList() {
         id: "campaign",
         header: "Campaign",
         primary: true,
-        sortValue: (row) => row.name,
-        filterValue: (row) => `${row.name} ${row.mode === "shared" ? row.code : ""}`,
+        sortValue: (row) => voucherDisplayName(row.name),
+        filterValue: (row) => `${voucherDisplayName(row.name)} ${row.mode === "shared" ? row.code : ""}`,
         cell: (row) => (
           <div className="min-w-0">
             <p
               className="text-body text-text-primary m-0 truncate"
               style={{ fontFamily: "var(--font-medium)" }}
             >
-              {row.name}
+              {voucherDisplayName(row.name)}
             </p>
             <p className="text-caption text-text-muted m-0 mt-0.5 truncate">
               {row.mode === "shared" ? `Code ${row.code}` : MODE_COPY[row.mode].label}

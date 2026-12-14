@@ -1,3 +1,4 @@
+import { foundingUserCopy } from "@/lib/founding-user-copy";
 import { withRequestDeadline } from "@/lib/api/requestDeadline";
 import { ApiError, getApiBase, getAuthToken, getWorkspaceRole } from "@/lib/api/client";
 import type {
@@ -72,12 +73,33 @@ async function notificationRequest<T>(
   });
 }
 
+/** Stored staff notices can predate the programme rename. Keep routing keys intact. */
+function displayNotification(notice: Notification): Notification {
+  const type = notice.type ?? "";
+  const update = type.startsWith("tester_reward_") || type.startsWith("tester_invite_");
+  if (!update && !type.startsWith("founding_tester_") && !type.startsWith("voucher_")) {
+    return notice;
+  }
+
+  function displayText(text: string): string {
+    const copy = foundingUserCopy(text);
+    // Reward and invite notices also used the short form, e.g. "Tester reward update".
+    return update ? copy.replace(/^Tester (?=reward\b|invitation\b)/i, "Founding User ") : copy;
+  }
+
+  return {
+    ...notice,
+    title: displayText(notice.title),
+    body: notice.body && displayText(notice.body),
+  };
+}
+
 export async function listNotificationInbox(role?: Role): Promise<NotificationInbox> {
   const result = await notificationRequest<NotificationInbox>(
     `/notifications${role ? `?role=${role}` : ""}`,
   );
   return {
-    notifications: result.notifications ?? [],
+    notifications: (result.notifications ?? []).map(displayNotification),
     snapshot: result.snapshot ?? null,
   };
 }
@@ -90,7 +112,7 @@ export async function markNotificationRead(
     `/notifications/${encodeURIComponent(notificationId)}`,
     { method: "PATCH", body: JSON.stringify({ read }) },
   );
-  return result.notification;
+  return displayNotification(result.notification);
 }
 
 export async function markAllNotificationsRead(
@@ -119,7 +141,7 @@ export function readNotificationEvent(event: SseEvent): Notification | null {
     const candidate = (body.notification ?? parsed) as Partial<Notification>;
     if (typeof candidate.id !== "string" || typeof candidate.title !== "string")
       return null;
-    return candidate as Notification;
+    return displayNotification(candidate as Notification);
   } catch {
     return null;
   }

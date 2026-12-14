@@ -39,7 +39,7 @@ const settings: PlatformSettings = {
   foundingTesterLaunchAt: null,
 };
 const card = () =>
-  within(screen.getByRole("region", { name: "Founding Tester launch date" }));
+  within(screen.getByRole("region", { name: "Founding User launch date" }));
 const input = () => card().getByLabelText("Launch date and time (Manila time)");
 const save = () => card().getByRole("button", { name: "Save launch date" });
 const props = { settings, canEdit: true, onSaved: vi.fn(), onConflict: vi.fn() };
@@ -52,7 +52,7 @@ it("explains the date in plain words and shows an unset date as open to everyone
   render(<FoundingTesterLaunch {...props} />);
   expect(
     card().getByText(
-      /Only client accounts created before this date can earn the Founding Tester label/,
+      /Only client accounts created before this date can earn the Founding User label/,
     ),
   ).toBeInTheDocument();
   expect(
@@ -73,7 +73,7 @@ it("saves a Manila date as UTC on its own, with the version and a reason", async
     version: 5,
   }));
   render(<OperationalSettings />);
-  await screen.findByRole("region", { name: "Founding Tester launch date" });
+  await screen.findByRole("region", { name: "Founding User launch date" });
   fireEvent.change(input(), { target: { value: "2026-11-01T00:00" } });
   expect(card().getByRole("note")).toHaveTextContent(
     "only accounts created before Nov 1, 2026, 12:00 AM (Manila) can earn the label",
@@ -83,7 +83,7 @@ it("saves a Manila date as UTC on its own, with the version and a reason", async
     expect(updateSettings).toHaveBeenCalledWith({
       expectedVersion: 4,
       foundingTesterLaunchAt: "2026-10-31T16:00:00.000Z",
-      reason: "Founding Tester launch date (Manila): not set to Nov 1, 2026, 12:00 AM",
+      reason: "Founding User launch date (Manila): not set to Nov 1, 2026, 12:00 AM",
     }),
   );
   expect(await card().findByRole("status")).toHaveTextContent("Launch date saved.");
@@ -112,7 +112,7 @@ it("shows a stored date in Manila time and clears it to empty", async () => {
     expect(updateSettings).toHaveBeenCalledWith({
       expectedVersion: 4,
       foundingTesterLaunchAt: null,
-      reason: "Founding Tester launch date (Manila): Nov 1, 2026, 12:00 AM to not set",
+      reason: "Founding User launch date (Manila): Nov 1, 2026, 12:00 AM to not set",
     }),
   );
   expect(onSaved).toHaveBeenCalledWith(
@@ -141,7 +141,7 @@ it("reloads a stale version and keeps the typed date", async () => {
     new ApiError(409, { error: "settings_version_conflict" }),
   );
   render(<OperationalSettings />);
-  await screen.findByRole("region", { name: "Founding Tester launch date" });
+  await screen.findByRole("region", { name: "Founding User launch date" });
   fireEvent.change(input(), { target: { value: "2026-11-01T00:00" } });
   fireEvent.click(save());
   await card().findByText(/Someone else saved settings/);

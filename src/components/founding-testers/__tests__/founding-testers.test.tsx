@@ -140,7 +140,7 @@ function clients(from: number, count: number): FoundingTesterRow[] {
   }));
 }
 
-describe("Founding Testers view", () => {
+describe("Founding Users view", () => {
   it("shows each client's Share and Send to a friend taps, zero included", async () => {
     api.listFoundingTesters.mockResolvedValue({
       serverTime: "2026-10-20T08:00:00.000Z",
@@ -178,6 +178,7 @@ describe("Founding Testers view", () => {
         /Share taps count each time a client tried to open the share sheet, with Share or “Send to a friend”, whether or not it opened; a tap is not a post, and earns nothing\./,
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Founding User label in five steps/)).toBeVisible();
     expect(screen.queryByText(/client opened the share sheet/)).toBeNull();
   });
 
@@ -193,7 +194,7 @@ describe("Founding Testers view", () => {
     const table = await screen.findByRole("table");
     const first = within((await within(table).findByText("Client 1")).closest("tr")!);
     expect(first.getByLabelText("Share taps not available")).toHaveTextContent("—");
-    expect(first.getByText("Founding Tester")).toBeVisible();
+    expect(first.getByText("Founding User")).toBeVisible();
   });
 
   // A full page draws 100 rows, which is slow under a loaded full-suite run.
@@ -212,7 +213,7 @@ describe("Founding Testers view", () => {
       expect(await screen.findByText("Clients 1–100 of 245")).toBeVisible();
       expect(api.listFoundingTesters).toHaveBeenCalledWith({ offset: 0, limit: 100 });
       expect(api.listUsers).toHaveBeenCalledWith("client", { foundingTester: true });
-      const pages = screen.getByRole("navigation", { name: "Founding Tester pages" });
+      const pages = screen.getByRole("navigation", { name: "Founding User pages" });
       expect(within(pages).getByRole("button", { name: "Previous" })).toBeDisabled();
       fireEvent.click(within(pages).getByRole("button", { name: "Next" }));
       expect(nav.push).toHaveBeenCalledWith("/ops/founding-testers?page=2");
@@ -231,7 +232,7 @@ describe("Founding Testers view", () => {
 
     expect(await screen.findByText("Clients 201–245 of 245")).toBeVisible();
     expect(api.listFoundingTesters).toHaveBeenCalledWith({ offset: 200, limit: 100 });
-    const pages = screen.getByRole("navigation", { name: "Founding Tester pages" });
+    const pages = screen.getByRole("navigation", { name: "Founding User pages" });
     expect(within(pages).getByRole("button", { name: "Next" })).toBeDisabled();
     fireEvent.click(within(pages).getByRole("button", { name: "Previous" }));
     expect(nav.push).toHaveBeenCalledWith("/admin/founding-testers?page=2");
@@ -249,7 +250,7 @@ describe("Founding Testers view", () => {
     const table = await screen.findByRole("table");
     const first = within((await within(table).findByText("Client 1")).closest("tr")!);
     expect(first.getByRole("img", { name: /5 of 5 steps done/ })).toBeInTheDocument();
-    expect(first.getByText("Founding Tester")).toBeVisible();
+    expect(first.getByText("Founding User")).toBeVisible();
     expect(
       first.getByText("₱15.00 voucher, expires Nov 19, 2026, 4:00 PM."),
     ).toBeVisible();
@@ -267,7 +268,7 @@ describe("Founding Testers view", () => {
     await waitFor(() =>
       expect(
         within(
-          screen.getByRole("navigation", { name: "Founding Tester pages" }),
+          screen.getByRole("navigation", { name: "Founding User pages" }),
         ).getByRole("button", { name: "Next" }),
       ).toBeDisabled(),
     );
@@ -292,7 +293,7 @@ describe("Client account", () => {
     render(<ClientAccount userId="c1" tree="ops" />);
 
     const section = within(
-      await screen.findByRole("region", { name: "Founding Tester" }),
+      await screen.findByRole("region", { name: "Founding User" }),
     );
     expect(api.getClientAccount).toHaveBeenCalledWith("c1");
     expect(section.getByText(/Earned Oct 20, 2026, 4:00 PM/)).toBeVisible();
@@ -317,7 +318,7 @@ describe("Client account", () => {
     render(<ClientAccount userId="c1" tree="ops" />);
 
     const section = within(
-      await screen.findByRole("region", { name: "Founding Tester" }),
+      await screen.findByRole("region", { name: "Founding User" }),
     );
     expect(section.getByText("Not yet", { selector: ".gg-chip span" })).toBeVisible();
     expect(section.getAllByText("Done")).toHaveLength(1);
@@ -333,11 +334,11 @@ describe("Client account", () => {
     render(<ClientAccount userId="c1" tree="ops" />);
 
     const section = within(
-      await screen.findByRole("region", { name: "Founding Tester" }),
+      await screen.findByRole("region", { name: "Founding User" }),
     );
     expect(section.getByText("Not eligible")).toBeVisible();
     expect(
-      section.getByText(/created on or after the Founding Tester launch date/),
+      section.getByText(/created on or after the Founding User launch date/),
     ).toBeVisible();
   });
 
@@ -369,7 +370,7 @@ describe("Client account", () => {
     render(<ClientAccount userId="c1" tree="ops" />);
 
     const section = within(
-      await screen.findByRole("region", { name: "Founding Tester" }),
+      await screen.findByRole("region", { name: "Founding User" }),
     );
     expect(await section.findByText(/501 invited · 500\s+joined/)).toBeVisible();
     expect(api.listTesterInvites).toHaveBeenNthCalledWith(
@@ -388,7 +389,7 @@ describe("Client account", () => {
   it("warns when a refresh fails, keeps the last read, and retries", async () => {
     api.getClientAccount.mockResolvedValueOnce(account());
     render(<ClientAccount userId="c1" tree="ops" />);
-    await screen.findByRole("region", { name: "Founding Tester" });
+    await screen.findByRole("region", { name: "Founding User" });
 
     api.getClientAccount.mockRejectedValueOnce(
       new ApiError(503, { error: "unavailable" }),
@@ -417,7 +418,7 @@ describe("Client account", () => {
     });
     render(<ClientAccount userId="c1" tree="ops" />);
     const section = within(
-      await screen.findByRole("region", { name: "Founding Tester" }),
+      await screen.findByRole("region", { name: "Founding User" }),
     );
     await section.findByText(/1 invited/);
 
@@ -435,7 +436,7 @@ describe("Client account", () => {
       new ApiError(404, { error: "not_found" }),
     );
     render(<ClientAccount userId="c1" tree="ops" />);
-    let section = within(await screen.findByRole("region", { name: "Founding Tester" }));
+    let section = within(await screen.findByRole("region", { name: "Founding User" }));
     await waitFor(() => expect(api.listTesterInvites).toHaveBeenCalled());
     expect(section.queryByRole("heading", { name: "Invites" })).toBeNull();
     expect(section.queryByRole("alert")).toBeNull();
@@ -445,7 +446,7 @@ describe("Client account", () => {
       new ApiError(403, { error: "forbidden" }),
     );
     render(<ClientAccount userId="c1" tree="ops" />);
-    section = within(await screen.findByRole("region", { name: "Founding Tester" }));
+    section = within(await screen.findByRole("region", { name: "Founding User" }));
     expect(await section.findByRole("alert")).toHaveTextContent(
       "This action is restricted to Operations and Super Admin.",
     );

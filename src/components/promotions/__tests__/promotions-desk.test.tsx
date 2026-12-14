@@ -62,6 +62,8 @@ describe("Super Admin", () => {
     render(<PromotionsDesk tree="admin" />);
     expect(await screen.findByRole("img", { name: /30 slots: 1 used, 1 claimed/ })).toBeInTheDocument();
     expect(founding().getByText("Open to claim")).toBeInTheDocument();
+    expect(screen.getByLabelText("Founding User reward")).toHaveValue("15");
+    expect(screen.getByText(/The Founding User reward is one voucher for finishing all five steps/)).toBeVisible();
     expect(screen.getByRole("img", { name: /₱500\.00 committed of a ₱9,000\.00 cap/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Founding claims (2)" })).toBeInTheDocument();
     expect(screen.getAllByText("Ven Cruz").length).toBeGreaterThan(0);

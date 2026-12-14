@@ -143,7 +143,7 @@ function AdminRolesPage() {
   const [users, setUsers] = useState<User[] | null>(null);
   // Off by default: removed accounts are history, not part of the directory.
   const [showRemoved, setShowRemoved] = useState(false);
-  // Sign-ins ignores the Founding Tester filter. Both lists omit removed standing.
+  // Sign-ins ignores the Founding User filter. Both lists omit removed standing.
   const [signInUsers, setSignInUsers] = useState<User[] | null>(null);
   const [suspensions, setSuspensions] = useState<Map<string, UserSuspension>>(
     () => new Map(),
@@ -161,7 +161,7 @@ function AdminRolesPage() {
   const [accountAction, setAccountAction] = useState<AccountAction | null>(null);
   const [accountReason, setAccountReason] = useState("");
   const [accountTypedConfirm, setAccountTypedConfirm] = useState("");
-  // Founding Testers / Not yet ask the API for client rows only.
+  // Founding Users / Not yet ask the API for client rows only.
   const [testerFilter, setTesterFilter] = useState<TesterFilter>("all");
   // The filter the rows on screen answer; a newer choice shows skeleton rows.
   const [shownFilter, setShownFilter] = useState<TesterFilter>("all");
@@ -606,7 +606,7 @@ function AdminRolesPage() {
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="text-caption text-text-muted" id="tester-filter-label">
-          Founding Tester
+          Founding User
         </span>
         <ToggleGroup
           value={[testerFilter]}
@@ -653,12 +653,12 @@ function AdminRolesPage() {
       ) : !pending && directoryRows.length === 0 && shownFilter !== "all" ? (
         <EmptyState
           title={
-            shownFilter === "earned" ? "No Founding Testers yet" : "Every client has the label"
+            shownFilter === "earned" ? "No Founding Users yet" : "Every client has the label"
           }
           body={
             shownFilter === "earned"
               ? "A client earns the label by placing, receiving and rating an order."
-              : "No client account is still working towards the Founding Tester label."
+              : "No client account is still working towards the Founding User label."
           }
           action={
             <Button variant="secondary" onClick={() => setTesterFilter("all")}>

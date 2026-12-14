@@ -173,7 +173,7 @@ describe("referrals helpers", () => {
       ...base,
       vouchers: { ...base.vouchers, legacyRewardId: "trwd_1" },
     });
-    expect(legacy).toContain("earlier Founding Tester referral reward");
+    expect(legacy).toContain("earlier Founding User referral reward");
   });
 
   it("maps server error codes to plain guidance", () => {

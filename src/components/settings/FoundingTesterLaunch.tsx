@@ -25,7 +25,7 @@ type Props = {
 };
 
 /**
- * The Founding Tester launch date (gridgo-api#293; contract "Founding Tester
+ * The Founding User launch date (gridgo-api#293; contract "Founding Tester
  * missions" in gridgo-api docs/VOUCHERS_API.md). Only client accounts created
  * before it can earn the label and its voucher; empty opens it to every
  * client account. Typed and shown in Manila time, sent as a UTC instant or
@@ -73,7 +73,7 @@ export function FoundingTesterLaunch({
       const saved = await updateSettings({
         expectedVersion: settings.version,
         foundingTesterLaunchAt: next,
-        reason: `Founding Tester launch date (Manila): ${from} to ${to}`,
+        reason: `Founding User launch date (Manila): ${from} to ${to}`,
       });
       onSaved(saved);
       setDraft(null);
@@ -106,10 +106,10 @@ export function FoundingTesterLaunch({
   return (
     <section className="gg-card p-3" aria-labelledby="founding-tester-launch-heading">
       <h2 id="founding-tester-launch-heading" className="text-h3 text-text-primary m-0">
-        Founding Tester launch date
+        Founding User launch date
       </h2>
       <p className="text-body text-text-secondary m-0 mt-1 max-w-prose">
-        Only client accounts created before this date can earn the Founding Tester label
+        Only client accounts created before this date can earn the Founding User label
         and its voucher. Leave it empty and every client account can.
       </p>
       <p className="text-caption text-text-muted m-0 mt-2 max-w-prose">

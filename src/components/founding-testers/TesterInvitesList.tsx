@@ -37,7 +37,7 @@ import {
 import { formatManila } from "@/lib/vouchers";
 
 /**
- * Tester sign-up form responses (`GET /ops/tester-invites`). The API fetches
+ * Founding User sign-up form responses (`GET /ops/tester-invites`). The API fetches
  * no form: Operations records each response's invite code and email here
  * (`POST /ops/tester-invites`), and GRIDGO matches it to a client account by
  * email. Unmatched entries say why; "Match again" retries them all. Neither
@@ -75,8 +75,8 @@ export function TesterInvitesList() {
         setError(
           isApiError(err)
             ? err.status === 404
-              ? "Tester invites are not available yet. They appear here once the service is updated."
-              : opsErrorMessage(err, "Could not load tester invites. Retry.")
+              ? "Founding User invites are not available yet. They appear here once the service is updated."
+              : opsErrorMessage(err, "Could not load Founding User invites. Retry.")
             : "Could not reach the API. Check the connection, then retry.",
         );
       } finally {
@@ -200,7 +200,7 @@ export function TesterInvitesList() {
           Record a sign-up form response
         </h2>
         <p className="text-body text-text-secondary m-0 mt-1 max-w-prose">
-          Copy the invite code and email from each tester sign-up form response. GRIDGO
+          Copy the invite code and email from each Founding User sign-up form response. GRIDGO
           matches the email to a client account. Recording issues nothing: both get a
           voucher only when the friend finishes all five steps.
         </p>
@@ -292,7 +292,7 @@ export function TesterInvitesList() {
           }
           body={
             filter === "all"
-              ? "Record each tester sign-up form response above. Copying or sharing a link alone does not count as an invite."
+              ? "Record each Founding User sign-up form response above. Copying or sharing a link alone does not count as an invite."
               : "Pick another state to see the rest."
           }
         />
@@ -302,7 +302,7 @@ export function TesterInvitesList() {
           data={invites ?? []}
           loading={pending}
           getRowId={(row) => row.id}
-          caption="Tester sign-up form responses"
+          caption="Founding User sign-up form responses"
           filterPlaceholder="Filter by email or name…"
           itemLabel="responses"
           pageSize={TESTER_LIST_PAGE_SIZE}

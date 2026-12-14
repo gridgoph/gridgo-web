@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getApiBase, setTokenProvider } from "@/lib/api/client";
 import {
+  listNotificationInbox,
   openNotificationStream,
   markNotificationRead,
   readInvalidateEvent,
@@ -30,7 +31,43 @@ it("scopes a single inbox mutation to the active workspace", async () => {
   );
 });
 
+it("updates historical Founding User notices in the inbox, stream and read response only", async () => {
+  const award = { id: "1", type: "founding_tester_awarded", title: "You are a Founding Tester", body: "Done" };
+  const reminder = { id: "2", type: "founding_tester_reminder", title: "Try an order", body: "Founding Tester missions" };
+  const other = { ...award, id: "3", type: "announcement" };
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ notifications: [award, other] }))
+    .mockResolvedValueOnce(Response.json({ notification: { ...award, read: true } })),
+  );
+
+  const current = { ...award, title: "You are a Founding User" };
+  expect((await listNotificationInbox()).notifications).toEqual([current, other]);
+  expect(await markNotificationRead(award.id)).toEqual({ ...current, read: true });
+  expect(readNotificationEvent({
+    event: "notification",
+    data: JSON.stringify(reminder),
+    id: null,
+    retryMs: null,
+  })).toEqual({ ...reminder, body: "Founding User missions" });
+});
+
 describe("SSE event readers", () => {
+  it.each([
+    ["voucher_issued", "Thank you, Founding Tester: issued.", "Thank you, Founding User: issued."],
+    ["voucher_issued", "Tester reward: issued.", "Tester reward: issued."],
+    ["tester_reward_paused", "Tester reward paused.", "Founding User reward paused."],
+    ["tester_invite_matched", "Tester invitation matched.", "Founding User invitation matched."],
+    ["tester_invite_matched", "Founding User invitation matched.", "Founding User invitation matched."],
+  ])("displays the current programme name for %s without changing its type", (type, body, expected) => {
+    const notice = { id: "1", type, title: "Update", body };
+    expect(readNotificationEvent({
+      event: "notification",
+      data: JSON.stringify({ notification: notice }),
+      id: null,
+      retryMs: null,
+    })).toEqual({ ...notice, body: expected });
+  });
+
   it("accepts wrapped notification frames and typed invalidate pings", () => {
     const [notification] = parseSseChunk(
       'event: notification\ndata: {"notification":{"id":"ntf_1","title":"New job","userId":"u1","read":false,"at":"2026-09-01T00:00:00.000Z"}}\n\n',

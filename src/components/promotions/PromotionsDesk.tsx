@@ -565,7 +565,7 @@ export function PromotionsDesk({ tree }: { tree: "ops" | "admin" }) {
               })}
               {input({
                 field: "mission",
-                label: "Founding Tester reward",
+                label: "Founding User reward",
                 read: formatPhp(data.settings.rewards.missionMinor),
               })}
               {input({
@@ -575,7 +575,7 @@ export function PromotionsDesk({ tree }: { tree: "ops" | "admin" }) {
               })}
             </div>
             <FieldDescription>
-              The Founding Tester reward is one voucher for finishing all five steps; a client who
+              The Founding User reward is one voucher for finishing all five steps; a client who
               already earned a survey voucher keeps that one instead. An invite pays both people, so
               each one costs {formatPhp(data.settings.rewards.inviteMinor * 2)}.
             </FieldDescription>
