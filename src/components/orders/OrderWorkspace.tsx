@@ -172,7 +172,7 @@ import {
   type CancelRefusalAction,
 } from "@/lib/order-cancel";
 import { useTestOperations } from "@/lib/auth/test-operations";
-import { manilaWhen } from "@/lib/operating-hours";
+import { manilaWhenFrom } from "@/lib/operating-hours";
 import {
   confirmBasketPayment,
   confirmPayment,
@@ -1944,7 +1944,8 @@ function StepRow({
   const busy = acting !== null;
   // While GRIDGO is closed the API refuses a pass or a send-back on a new
   // order (OPERATING_HOURS_API.md); cancelling stays open.
-  const reviewSlot = step.id === "qa" ? fileCheckReviewSlot(order) : null;
+  const now = Date.now();
+  const reviewSlot = step.id === "qa" ? fileCheckReviewSlot(order, now) : null;
   const reviewClosed = Boolean(reviewSlot?.closed && reviewSlot.scheduledAt !== null);
   const reviewClosedId = reviewClosed ? "workspace-review-closed" : undefined;
   const cancelledPending =
@@ -1980,7 +1981,7 @@ function StepRow({
           ? basketPaymentSummary(basket)
           : cancelledReconcileOnly
             ? "Receipt received for a cancelled order — reconcile by hand."
-            : stepSummary(order, step)
+            : stepSummary(order, step, now)
       }
       marker={STEP_MARKER[step.status]}
       trailing={trailing}
@@ -2068,7 +2069,7 @@ function StepRow({
               checked={checked}
               onCheck={onCheck}
               disabled={busy}
-              sendBackClosed={reviewClosed}
+              reviewClosedId={reviewClosedId}
               note={note}
               onNote={onNote}
               onRequestFile={onRequestFile}
@@ -2111,8 +2112,8 @@ function StepRow({
                 data-testid="workspace-review-closed"
               >
                 GRIDGO is closed. This file can be approved or sent back from{" "}
-                {manilaWhen(reviewSlot.scheduledAt)}. You can open the artwork and tick the
-                checks now.
+                {manilaWhenFrom(reviewSlot.scheduledAt, now)}. You can still open the
+                artwork and tick the checks.
               </p>
             ) : null}
             <p className="text-caption text-text-muted m-0">
@@ -2181,12 +2182,12 @@ function basketPaymentSummary(basket: Basket): string {
   }
 }
 
-function stepSummary(order: Order, step: WorkspaceStep): string {
+function stepSummary(order: Order, step: WorkspaceStep, now: number): string {
   const stage = step.id as Exclude<typeof step.id, "done">;
   if (stage === "qa") {
     const check = fileCheckOf(order);
     if (step.status === "current") {
-      const waiting = fileCheckWaitLine(order);
+      const waiting = fileCheckWaitLine(order, now);
       if (waiting) return waiting;
     }
     if (prohibitedItemHold(order)) return "On hold for a prohibited item.";

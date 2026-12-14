@@ -83,7 +83,20 @@ beforeEach(() => {
       if (path.startsWith("/files/") && path.endsWith("/download-url")) {
         return json({ url: "https://files.test/artwork" });
       }
-      if (path.startsWith("/files/")) return json({ file: { fileId: path.split("/")[2], originalFilename: "flyer.pdf", detectedContentType: "application/pdf", state: "ready", detected: null } });
+      if (path.startsWith("/files/")) {
+        const fileId = path.split("/")[2];
+        return json({
+          file: {
+            fileId,
+            originalFilename: "flyer.pdf",
+            detectedContentType: "application/pdf",
+            state: "ready",
+            detected: fileId === "missing-font"
+              ? { pageCount: 1, fonts: [{ name: "Instrument Sans", embedded: false }] }
+              : null,
+          },
+        });
+      }
       if (init?.method === "POST") {
         const body = JSON.parse(String(init.body));
         posts.push(body);
@@ -256,17 +269,42 @@ it("uses the existing pickup and design-link check wording", async () => {
   capture("pickup-link");
 });
 
-it.each(["closed", "open"])(
-  "explains the file decision buttons only while closed (GRIDGO is %s)",
-  async (hours) => {
-    const open = hours === "open";
-    const now = open ? "2026-12-15T00:00:00Z" : "2026-12-14T12:50:00Z";
+it.each([
+  {
+    hours: "before opening",
+    now: "2026-12-15T07:30:00+08:00",
+    scheduledReviewAt: "2026-12-15T00:00:00Z",
+    when: "today, 8:00 AM",
+  },
+  {
+    hours: "overnight",
+    now: "2026-12-14T20:50:00+08:00",
+    scheduledReviewAt: "2026-12-15T00:00:00Z",
+    when: "tomorrow, 8:00 AM",
+  },
+  {
+    hours: "over Sunday",
+    now: "2026-12-12T20:50:00+08:00",
+    scheduledReviewAt: "2026-12-14T00:00:00Z",
+    when: manilaWhen("2026-12-14T00:00:00Z"),
+  },
+  {
+    hours: "open",
+    now: "2026-12-15T08:00:00+08:00",
+    scheduledReviewAt: "2026-12-15T00:00:00Z",
+    when: null,
+  },
+])(
+  "keeps the file decision explanation consistent with the step header ($hours)",
+  async ({ hours, now, scheduledReviewAt, when }) => {
+    const open = when === null;
     vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
+    order.artworkFileIds = ["missing-font"];
     order.state = "needs_qa";
     order.fileCheck = {
       ...order.fileCheck!,
       status: "pending",
-      requestedAt: "2026-12-14T12:45:00Z",
+      requestedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       reviewedAt: null,
       reviewedBy: null,
       checklist: null,
@@ -277,8 +315,8 @@ it.each(["closed", "open"])(
       timeZone: "Asia/Manila",
       isOpenNow: open,
       artworkReviewMinutes: 60,
-      scheduledReviewAt: "2026-12-15T00:00:00Z",
-      reviewCompletesAt: "2026-12-15T01:00:00Z",
+      scheduledReviewAt,
+      reviewCompletesAt: new Date(Date.parse(scheduledReviewAt) + 3_600_000).toISOString(),
       reviewDelayed: !open,
       originallyScheduledReviewAt: null,
       outsideHoursNotice: open ? null : "outside_operating_hours",
@@ -287,6 +325,7 @@ it.each(["closed", "open"])(
     const qa = await openQuality();
     const approve = qa.getByRole("button", { name: "Approve and send to the shop" });
     const sendBack = qa.getByRole("button", { name: "Send back for changes" });
+    const ask = await qa.findByRole("button", { name: "Ask for a new file" });
     expect(approve).toBeDisabled();
     for (const box of qa.getAllByRole("checkbox")) {
       fireEvent.click(box);
@@ -300,21 +339,24 @@ it.each(["closed", "open"])(
 
     if (open) {
       expect(qa.queryByText(/GRIDGO is closed/)).toBeNull();
-      for (const button of [approve, sendBack]) {
+      for (const button of [approve, sendBack, ask]) {
         expect(button).toBeEnabled();
         expect(button).not.toHaveAttribute("aria-describedby");
       }
       return;
     }
 
-    expect(qa.getByText(/Waiting for review: GRIDGO is closed.*Review delayed\./)).toBeInTheDocument();
+    expect(qa.getByText(/Waiting for review: GRIDGO is closed/)).toHaveTextContent(
+      `the file is checked ${when}. Review delayed.`,
+    );
     const reason = qa.getByTestId("workspace-review-closed");
     expect(reason).toHaveTextContent(
-      `GRIDGO is closed. This file can be approved or sent back from ${manilaWhen(order.review.scheduledReviewAt)}`,
+      `GRIDGO is closed. This file can be approved or sent back from ${when}. You can still open the artwork and tick the checks.`,
     );
-    for (const button of [approve, sendBack]) {
+    expect(approve.parentElement?.nextElementSibling).toBe(reason);
+    expect(sendBack.parentElement?.nextElementSibling).toBe(reason);
+    for (const button of [approve, sendBack, ask]) {
       expect(button).toBeDisabled();
-      expect(button.parentElement?.nextElementSibling).toBe(reason);
       expect(button).toHaveAttribute("aria-describedby", reason.id);
       expect(button).toHaveAccessibleDescription(reason.textContent);
     }
