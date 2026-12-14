@@ -6,11 +6,16 @@
  */
 
 import { apiRequest } from "@/lib/api/client";
+import type { ClientsWaiting } from "@/lib/api/types";
 import {
   normalizeMyShopStatus,
   type MyShopStatus,
   type MyShopStatusPatch,
 } from "@/lib/my-shop-status";
+
+export function getClientsWaiting() {
+  return apiRequest<ClientsWaiting>("/me/clients-waiting");
+}
 
 export async function getMyShopStatus(): Promise<MyShopStatus | null> {
   return normalizeMyShopStatus(await apiRequest<unknown>("/me/shop-status"));

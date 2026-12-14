@@ -18,6 +18,11 @@ export function notificationHref(role: Role, notification: Notification): string
   // These events carry no current shop ownership. The former shop loses order
   // access after replacement, while the new shop finds its offer in Jobs.
   if (role === "supplier") {
+    if (
+      type === "clients_waiting_recap" ||
+      (type === "printer_demand" && notification.demandVersion === 3)
+    )
+      return "/supplier/clients-waiting";
     if (type === "express_knock") {
       return notification.knockId
         ? `/supplier/jobs/knocks/${encodeURIComponent(notification.knockId)}`

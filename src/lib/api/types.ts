@@ -2511,7 +2511,21 @@ export type ShopKnock = {
   statusMessage?: string;
 };
 
+/** GET /me/clients-waiting returns anonymous job facts, nearest first. */
+export type ClientsWaiting = {
+  /** Includes matches beyond the first 50 rows. */
+  count: number;
+  closed: boolean;
+  clients: (ShopKnock["job"]["items"][number] & {
+    productType: ShopKnock["job"]["productType"];
+    distanceMeters: number;
+    needed: "now";
+  })[];
+};
+
 export type Notification = {
+  /** Numeric on inbox and stream rows. Only version 3 opens Clients waiting. */
+  demandVersion?: number;
   /** Only a single express_knock notice names a job. */
   knockId?: string;
   knockCount?: number;
