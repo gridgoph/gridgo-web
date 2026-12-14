@@ -45,6 +45,7 @@ import {
   formatManila,
   inWalletTab,
   presentVoucherStatus,
+  voucherDisplayName,
   voucherErrorIsStale,
   voucherErrorMessage,
   type WalletTab,
@@ -63,7 +64,7 @@ const MAX_MATCHES = 8;
 const REWARD_PAGE = 500;
 
 /**
- * The Founding Tester rewards behind this client's vouchers, keyed by voucher
+ * The Founding User rewards behind this client's vouchers, keyed by voucher
  * id. Only the API's own `voucherId`/`inviterVoucherId` decide it; a voucher's
  * name never does. Null when the rewards cannot be read, so the wallet cannot
  * tell a programme voucher from a campaign one.
@@ -395,22 +396,23 @@ function WalletItem({
   voucher: Voucher;
   now: number;
   canManage: boolean;
-  /** Set when the API ties this voucher to a Founding Tester reward. */
+  /** Set when the API ties this voucher to a Founding User reward. */
   programmeReward: TesterReward | null;
   rewardsHref: string;
   onAct: (action: "void" | "reissue") => void;
 }) {
+  const name = voucherDisplayName(voucher.name);
   const status = presentVoucherStatus(voucher);
   const clock = countdown(voucher.expiresAt, now);
   const live = voucher.status === "available";
   const urgencyClass =
     clock.urgency === "urgent" ? "text-error" : clock.urgency === "soon" ? "text-warning" : "text-text-secondary";
   return (
-    <article className="gg-card flex h-full flex-col gap-3" aria-label={`${voucher.name ?? "Voucher"}, ${status.label}`}>
+    <article className="gg-card flex h-full flex-col gap-3" aria-label={`${name}, ${status.label}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-h3 text-text-primary m-0 tabular-nums">{formatPhp(voucher.valueMinor)}</p>
-          <p className="text-body text-text-secondary m-0 break-words">{voucher.name ?? "Voucher"}</p>
+          <p className="text-body text-text-secondary m-0 break-words">{name}</p>
         </div>
         <StatusChip tone={status.tone} label={status.label} icon={status.icon} />
       </div>
@@ -433,10 +435,10 @@ function WalletItem({
         // A programme voucher is voided or resumed as a whole reward, never reissued here.
         <p className="text-caption text-text-muted m-0">
           {programmeReward.kind === "referral"
-            ? "Founding Tester invite reward, shared with the other client in the pair."
-            : "Founding Tester mission reward."}{" "}
+            ? "Founding User invite reward, shared with the other client in the pair."
+            : "Founding User mission reward."}{" "}
           <Link href={rewardsHref} className="text-text-primary underline underline-offset-2">
-            {canManage ? "Manage it in Founding Tester rewards" : "See it in Founding Tester rewards"}
+            {canManage ? "Manage it in Founding User rewards" : "See it in Founding User rewards"}
           </Link>
         </p>
       ) : canManage && (canVoid(voucher) || canReissue(voucher, now)) ? (
@@ -461,9 +463,9 @@ const ACTION_COPY = {
   void: {
     title: "Void this voucher",
     body: "The client can no longer use it; it moves to their Expired tab as Voided. You can reissue it until it expires. It still counts toward the campaign's limit.",
-    /** When the Founding Tester rewards could not be read, reissue is not promised. */
+    /** When the Founding User rewards could not be read, reissue is not promised. */
     uncertainBody:
-      "The client can no longer use it; it moves to their Expired tab as Voided. It still counts toward the campaign's limit. A campaign voucher can be reissued until it expires; a Founding Tester reward cannot, and voiding one voids the whole reward, both vouchers of an invite pair included.",
+      "The client can no longer use it; it moves to their Expired tab as Voided. It still counts toward the campaign's limit. A campaign voucher can be reissued until it expires; a Founding User reward cannot, and voiding one voids the whole reward, both vouchers of an invite pair included.",
     reasonHint: "Why it is being voided. Kept in the activity log; the client does not see it.",
     button: "Void voucher",
     done: "Voucher voided.",
@@ -488,7 +490,7 @@ function VoucherActionDialog({
   onStale,
 }: {
   acting: { voucher: Voucher; action: "void" | "reissue" } | null;
-  /** False when the Founding Tester rewards could not be read. */
+  /** False when the Founding User rewards could not be read. */
   programmeKnown: boolean;
   rewardsHref: string;
   onClose: () => void;
@@ -547,7 +549,7 @@ function VoucherActionDialog({
           <DialogHeader>
             <DialogTitle>{copy.title}</DialogTitle>
             <DialogDescription>
-              {formatPhp(acting.voucher.valueMinor)}, {acting.voucher.name ?? "voucher"}, expires{" "}
+              {formatPhp(acting.voucher.valueMinor)}, {voucherDisplayName(acting.voucher.name, "voucher")}, expires{" "}
               {formatManila(acting.voucher.expiresAt)}.{" "}
               {programmeKnown ? copy.body : copy.uncertainBody}
             </DialogDescription>
@@ -570,10 +572,10 @@ function VoucherActionDialog({
           </FieldGroup>
           {managed ? (
             <p className="text-body text-error m-0" role="alert">
-              This voucher is a Founding Tester reward, so it cannot be reissued here. Nothing was
+              This voucher is a Founding User reward, so it cannot be reissued here. Nothing was
               changed.{" "}
               <Link href={rewardsHref} className="text-text-primary underline underline-offset-2">
-                Open Founding Tester rewards
+                Open Founding User rewards
               </Link>
             </p>
           ) : error ? (

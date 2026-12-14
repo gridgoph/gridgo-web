@@ -42,9 +42,9 @@ const settings: PlatformSettings = {
   testerSignupFormUrlTemplate: null,
 };
 const card = () =>
-  within(screen.getByRole("region", { name: "Founding Tester invites and budget" }));
+  within(screen.getByRole("region", { name: "Founding User invites and budget" }));
 const budget = () => card().getByLabelText("Monthly voucher budget (pesos)");
-const form = () => card().getByLabelText("Tester sign-up form link");
+const form = () => card().getByLabelText("Founding User sign-up form link");
 const save = () => card().getByRole("button", { name: "Save invites and budget" });
 const props = { settings, canEdit: true, onSaved: vi.fn(), onConflict: vi.fn() };
 afterEach(() => {
@@ -70,7 +70,7 @@ it("saves pesos as centavos and the form link on their own, with the version and
     version: 5,
   }));
   render(<OperationalSettings />);
-  await screen.findByRole("region", { name: "Founding Tester invites and budget" });
+  await screen.findByRole("region", { name: "Founding User invites and budget" });
   fireEvent.change(budget(), { target: { value: "1,500" } });
   fireEvent.change(form(), { target: { value: FORM } });
   expect(card().getByText(/A client shares a link like:/)).toHaveTextContent(
@@ -83,7 +83,7 @@ it("saves pesos as centavos and the form link on their own, with the version and
       testerMonthlyBudgetMinor: 150000,
       testerSignupFormUrlTemplate: FORM,
       reason:
-        "Founding Tester invites: monthly budget no limit to ₱1,500.00; sign-up form link set",
+        "Founding User invites: monthly budget no limit to ₱1,500.00; sign-up form link set",
     }),
   );
   expect(await card().findByRole("status")).toHaveTextContent("Saved.");
@@ -110,7 +110,7 @@ it("sends only what changed, and No limit clears the budget to null", async () =
     expect(updateSettings).toHaveBeenCalledWith({
       expectedVersion: 4,
       testerMonthlyBudgetMinor: null,
-      reason: "Founding Tester invites: monthly budget ₱1,500.00 to no limit",
+      reason: "Founding User invites: monthly budget ₱1,500.00 to no limit",
     }),
   );
 });
@@ -159,7 +159,7 @@ it("reloads a stale version and keeps what was typed", async () => {
     new ApiError(409, { error: "settings_version_conflict", version: 6 }),
   );
   render(<OperationalSettings />);
-  await screen.findByRole("region", { name: "Founding Tester invites and budget" });
+  await screen.findByRole("region", { name: "Founding User invites and budget" });
   fireEvent.change(budget(), { target: { value: "500" } });
   fireEvent.click(save());
   await card().findByText(/Someone else saved settings/);
@@ -201,7 +201,7 @@ it("after a conflict, does not resend a field that was edited back to what it wa
     new ApiError(409, { error: "settings_version_conflict", version: 6 }),
   );
   render(<OperationalSettings />);
-  await screen.findByRole("region", { name: "Founding Tester invites and budget" });
+  await screen.findByRole("region", { name: "Founding User invites and budget" });
   // The budget is changed and changed back; only the form link is a real edit.
   fireEvent.change(budget(), { target: { value: "2000" } });
   fireEvent.change(budget(), { target: { value: "1,500" } });
@@ -211,7 +211,7 @@ it("after a conflict, does not resend a field that was edited back to what it wa
     expect(updateSettings).toHaveBeenCalledWith({
       expectedVersion: 4,
       testerSignupFormUrlTemplate: FORM,
-      reason: "Founding Tester invites: sign-up form link set",
+      reason: "Founding User invites: sign-up form link set",
     }),
   );
   await card().findByText(/Someone else saved settings/);
@@ -229,7 +229,7 @@ it("after a conflict, does not resend a field that was edited back to what it wa
   expect(updateSettings).toHaveBeenLastCalledWith({
     expectedVersion: 6,
     testerSignupFormUrlTemplate: FORM,
-    reason: "Founding Tester invites: sign-up form link set",
+    reason: "Founding User invites: sign-up form link set",
   });
 });
 
@@ -242,7 +242,7 @@ it("will not save over settings it could not re-read after a conflict, and retri
     new ApiError(409, { error: "settings_version_conflict", version: 6 }),
   );
   render(<OperationalSettings />);
-  await screen.findByRole("region", { name: "Founding Tester invites and budget" });
+  await screen.findByRole("region", { name: "Founding User invites and budget" });
   fireEvent.change(budget(), { target: { value: "500" } });
   fireEvent.click(save());
   expect(

@@ -17,7 +17,7 @@ import {
 const voucher = (overrides: Partial<Voucher> = {}): Voucher => ({
   id: "vch_1",
   campaignId: "vcamp_1",
-  name: "Thank you, Founding Tester",
+  name: "Thank you, Founding User",
   valueMinor: 1500,
   status: "available",
   issuedAt: "2026-10-20T08:00:00.000Z",
@@ -52,7 +52,7 @@ const progress = (
 
 const earned = (overrides: Partial<FoundingTesterProgress> = {}) =>
   progress({
-    label: "Founding Tester",
+    label: "Founding User",
     awardedAt: "2026-10-20T08:00:00.000Z",
     missions: { added: true, placed: true, tracked: true, received: true, rated: true },
     completedCount: 5,
@@ -94,8 +94,17 @@ describe("label", () => {
     expect(progressText(progress({ completedCount: 2 }))).toBe("2 of 5");
   });
 
-  it("names the four states in words", () => {
-    expect(presentTesterLabel(earned()).label).toBe("Founding Tester");
+  it.each(["Founding Tester", "Founding User"] as const)(
+    "shows Founding User for the API label %s",
+    (label) => {
+      expect(presentTesterLabel(earned({ label }))).toMatchObject({
+        label: "Founding User",
+        icon: "award",
+      });
+    },
+  );
+
+  it("names the unawarded states in words", () => {
     expect(
       presentTesterLabel(progress({ eligible: false, rewardStatus: "ineligible" })).label,
     ).toBe("Not eligible");
@@ -119,7 +128,7 @@ describe("label", () => {
       label: "Waiting on budget",
       tone: "warning",
     });
-    expect(testerLabelNote(held)).toContain("monthly tester budget");
+    expect(testerLabelNote(held)).toContain("monthly Founding User budget");
   });
 
   it("never says a reward voided before it was issued is on its way", () => {

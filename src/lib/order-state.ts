@@ -56,7 +56,7 @@ export type StatusIconName =
   | "zap"
   // A test account's order (docs/REVIEW_DATA_API.md in gridgo-api).
   | "flask-conical"
-  // The Founding Tester label (docs/VOUCHERS_API.md in gridgo-api).
+  // The Founding User label (docs/VOUCHERS_API.md in gridgo-api).
   | "award"
   // Issue report triage: a duplicate, and an AI suggestion (docs/ISSUE_REPORTS_API.md).
   | "copy"

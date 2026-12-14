@@ -127,7 +127,7 @@ export const FIELD_NAMES: Record<DraftField, string> = {
   friendEnabled: "Friend Pass on or off",
   budgetCap: "Budget cap",
   survey: "Order survey reward",
-  mission: "Founding Tester reward",
+  mission: "Founding User reward",
   invite: "Invite reward",
 };
 
@@ -251,7 +251,7 @@ export function checkDraft(
     ["friendAmount", stored.friendPass.amountMinor, "Friend Pass amount", (v) => set("friendPass", "amountMinor", v)],
     ["budgetCap", stored.budgetCapMinor, "Budget cap", (v) => (patch.budgetCapMinor = v)],
     ["survey", stored.rewards.surveyMinor, "Survey reward", (v) => set("rewards", "surveyMinor", v)],
-    ["mission", stored.rewards.missionMinor, "Founding Tester reward", (v) => set("rewards", "missionMinor", v)],
+    ["mission", stored.rewards.missionMinor, "Founding User reward", (v) => set("rewards", "missionMinor", v)],
     ["invite", stored.rewards.inviteMinor, "Invite reward", (v) => set("rewards", "inviteMinor", v)],
   ];
   for (const [field, was, label, apply] of moneyRows) {

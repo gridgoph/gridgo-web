@@ -156,11 +156,12 @@ const row = async (name: string) =>
     (await within(await screen.findByRole("table")).findByText(name)).closest("tr")!,
   );
 
-describe("Tester rewards", () => {
+describe("Founding User rewards", () => {
   it("shows each state in words with this month's budget and the invite checks", async () => {
     render(<TesterRewardsList tree="ops" />);
     const issued = await row("Faye Friend");
     expect(issued.getByText("Invited by Ana Inviter")).toBeVisible();
+    expect(screen.getByText("Founding User vouchers this month")).toBeVisible();
     expect(issued.getByText("Issued")).toBeVisible();
     expect(issued.getByText("₱15.00 each to the friend and the inviter")).toBeVisible();
     expect(issued.getByText("Phone number: No match")).toBeVisible();
@@ -232,6 +233,7 @@ describe("Tester rewards", () => {
     expect(
       confirm.getByText(/Both unused vouchers, the friend's and the inviter's/),
     ).toBeVisible();
+    expect(confirm.getByText(/an earned Founding User label stays/)).toBeVisible();
     expect(confirm.getByText(/frees no budget/)).toBeVisible();
     const go = confirm.getByRole("button", { name: "Void reward" });
     expect(go).toBeDisabled();
@@ -369,7 +371,7 @@ describe("Tester rewards", () => {
   });
 });
 
-describe("Tester invites", () => {
+describe("Founding User invites", () => {
   beforeEach(() => {
     api.listTesterInvites.mockResolvedValue({
       serverTime: "2026-10-20T08:00:00.000Z",
@@ -394,6 +396,7 @@ describe("Tester invites", () => {
   it("lists unmatched entries with the reason", async () => {
     render(<TesterInvitesList />);
     const entry = await row("nobody@example.test");
+    expect(screen.getByText(/each Founding User sign-up form response/)).toBeVisible();
     expect(entry.getByText("Unmatched")).toBeVisible();
     expect(entry.getByText("No client account uses this email yet.")).toBeVisible();
     expect(entry.getByText("Ana Inviter")).toBeVisible();

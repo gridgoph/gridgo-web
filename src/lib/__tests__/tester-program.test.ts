@@ -108,7 +108,7 @@ describe("budget setting", () => {
 
   it("says what is in force", () => {
     expect(budgetSettingText(null)).toBe("No limit.");
-    expect(budgetSettingText(0)).toContain("every new tester reward pauses");
+    expect(budgetSettingText(0)).toContain("every new Founding User reward pauses");
     expect(budgetSettingText(150000)).toBe("₱1,500.00 a month (Manila time).");
   });
 });

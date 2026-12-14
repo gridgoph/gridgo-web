@@ -85,7 +85,7 @@ export function presentReferralState(referral: StaffReferral): ReferralStatePres
         tone: "warning",
         icon: "clock",
         detail:
-          "The monthly tester budget had no room for both vouchers. Waits for Super Admin to resume it.",
+          "The monthly Founding User budget had no room for both vouchers. Waits for Super Admin to resume it.",
       };
     case "rewarded": {
       const each =
@@ -96,7 +96,7 @@ export function presentReferralState(referral: StaffReferral): ReferralStatePres
           label: "Rewarded",
           tone: "success",
           icon: "circle-check",
-          detail: `Earlier Founding Tester referral reward${when}${each}.`,
+          detail: `Earlier Founding User referral reward${when}${each}.`,
         };
       }
       return {
@@ -187,7 +187,7 @@ export function cancelImpactText(referral: StaffReferral): string {
   const inviter = personDisplayName(referral.inviter);
   const pair = `${friend}, invited by ${inviter}.`;
   const legacyNote = referral.vouchers.legacyRewardId
-    ? " This also voids the earlier Founding Tester referral reward it is linked to."
+    ? " This also voids the earlier Founding User referral reward it is linked to."
     : "";
 
   if (referral.status === "counted" || referral.status === "paused") {

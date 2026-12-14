@@ -15,6 +15,13 @@ import {
 } from "@/lib/nav";
 
 describe("ROLE_NAV", () => {
+  it("keeps both staff routes under the Founding Users rail and header", () => {
+    for (const [role, tree] of [["ops_admin", "ops"], ["super_admin", "admin"]] as const) {
+      const item = ROLE_NAV[role].find((entry) => entry.href === `/${tree}/founding-testers`);
+      expect(item).toMatchObject({ label: "Founding Users", title: "Founding Users" });
+    }
+  });
+
   it("calls the escalations page by one name on the rail and in the header", () => {
     for (const role of ["ops_admin", "super_admin"] as const) {
       const item = ROLE_NAV[role].find((entry) => entry.href.endsWith("/escalations"));

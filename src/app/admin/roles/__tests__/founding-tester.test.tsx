@@ -80,16 +80,16 @@ async function rowFor(name: string) {
   return within(row);
 }
 
-describe("Founding Tester on Roles", () => {
+describe("Founding User on Roles", () => {
   it("badges client rows with the label, never a shop or rider row", async () => {
     listUsers.mockResolvedValue([tester, newcomer, shop, rider]);
     listApprovalCases.mockResolvedValue({ approvalCases: [], nextCursor: null });
     render(<AdminRolesPage />);
 
-    expect((await rowFor("Ana Tester")).getByText("Founding Tester")).toBeVisible();
-    expect((await rowFor("Ben Newcomer")).queryByText("Founding Tester")).toBeNull();
-    expect((await rowFor("North Press")).queryByText("Founding Tester")).toBeNull();
-    expect((await rowFor("Rae Rider")).queryByText("Founding Tester")).toBeNull();
+    expect((await rowFor("Ana Tester")).getByText("Founding User")).toBeVisible();
+    expect((await rowFor("Ben Newcomer")).queryByText("Founding User")).toBeNull();
+    expect((await rowFor("North Press")).queryByText("Founding User")).toBeNull();
+    expect((await rowFor("Rae Rider")).queryByText("Founding User")).toBeNull();
   });
 
   it("links client rows to their account and not other rows", async () => {
@@ -106,7 +106,7 @@ describe("Founding Tester on Roles", () => {
     expect((await rowFor("North Press")).queryByText("Open client account")).toBeNull();
   });
 
-  it("filters to Founding Testers, Not yet, and back to everyone through the API", async () => {
+  it("filters to Founding Users, Not yet, and back to everyone through the API", async () => {
     listUsers.mockImplementation(
       async (role?: string, filter?: { foundingTester?: boolean }) => {
         if (role === "client" && filter?.foundingTester === true) return [tester];
@@ -119,8 +119,8 @@ describe("Founding Tester on Roles", () => {
     await rowFor("North Press");
     expect(listUsers).toHaveBeenLastCalledWith(undefined, { foundingTester: undefined });
 
-    const filter = screen.getByRole("group", { name: "Founding Tester" });
-    fireEvent.click(within(filter).getByRole("button", { name: "Founding Testers" }));
+    const filter = screen.getByRole("group", { name: "Founding User" });
+    fireEvent.click(within(filter).getByRole("button", { name: "Founding Users" }));
     await waitFor(() =>
       expect(listUsers).toHaveBeenLastCalledWith("client", { foundingTester: true }),
     );
@@ -153,11 +153,11 @@ describe("Founding Tester on Roles", () => {
     render(<AdminRolesPage />);
     await rowFor("Ben Newcomer");
     fireEvent.click(
-      within(screen.getByRole("group", { name: "Founding Tester" })).getByRole("button", {
-        name: "Founding Testers",
+      within(screen.getByRole("group", { name: "Founding User" })).getByRole("button", {
+        name: "Founding Users",
       }),
     );
-    expect(await screen.findByText("No Founding Testers yet")).toBeVisible();
+    expect(await screen.findByText("No Founding Users yet")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show everyone" }));
     expect(await rowFor("Ben Newcomer")).toBeTruthy();
   });

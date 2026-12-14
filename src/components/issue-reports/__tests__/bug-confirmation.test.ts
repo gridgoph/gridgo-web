@@ -85,8 +85,8 @@ describe("confirmBugState", () => {
 
 describe("before confirming", () => {
   it("names the reporter and whether they are a tester", () => {
-    expect(reporterLine(tester)).toBe("Ana · Founding Tester");
-    expect(reporterLine({ ...tester, tester: false, name: null })).toBe("The reporter · Not a Founding Tester");
+    expect(reporterLine(tester)).toBe("Ana · Founding User");
+    expect(reporterLine({ ...tester, tester: false, name: null })).toBe("The reporter · Not a Founding User");
     expect(reporterLine(null)).toBe("Sent without signing in");
   });
 
@@ -96,7 +96,7 @@ describe("before confirming", () => {
       "No voucher: Ana already got their bug-report voucher.",
     );
     expect(voucherPreview({ ...base, reporter: { ...tester, tester: false, bugRewardAvailable: false } }).text).toBe(
-      "No voucher: Ana is not a Founding Tester.",
+      "No voucher: Ana is not a Founding User.",
     );
     expect(voucherPreview({ ...base, reporter: null })).toEqual({
       rewarded: false,
@@ -110,13 +110,13 @@ describe("voucherResult", () => {
     expect(voucherResult(confirmation()).label).toBe("₱15.00 voucher sent");
     expect(
       voucherResult(confirmation({ voucherOutcome: "paused", voucherGranted: false, reward: { id: "t", status: "paused", amountMinor: 1500, voucherId: null } })),
-    ).toMatchObject({ label: "Voucher on hold", tone: "warning", detail: expect.stringMatching(/Founding testers/) });
+    ).toMatchObject({ label: "Voucher on hold", tone: "warning", detail: expect.stringMatching(/Founding Users/) });
     expect(voucherResult(confirmation({ voucherOutcome: "already_rewarded", voucherGranted: false, reward: null }))).toMatchObject({
       label: "No voucher",
       detail: "The reporter already got their bug-report voucher.",
     });
     expect(voucherResult(confirmation({ voucherOutcome: "not_tester", voucherGranted: false, reward: null })).detail).toBe(
-      "The reporter is not a Founding Tester.",
+      "The reporter is not a Founding User.",
     );
     expect(voucherResult(confirmation({ voucherOutcome: "no_reporter", voucherGranted: false, reward: null })).detail).toBe(
       "It was sent without signing in.",

@@ -37,6 +37,7 @@ import {
   campaignEditable,
   campaignMoves,
   issueBlocker,
+  voucherDisplayName,
   voucherErrorIsStale,
   voucherErrorMessage,
   type CampaignMove,
@@ -264,7 +265,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {move?.label} &ldquo;{campaign.name}&rdquo;?
+              {move?.label} &ldquo;{voucherDisplayName(campaign.name)}&rdquo;?
             </AlertDialogTitle>
             <AlertDialogDescription>{move?.effect}</AlertDialogDescription>
           </AlertDialogHeader>
@@ -291,7 +292,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this draft?</AlertDialogTitle>
             <AlertDialogDescription>
-              &ldquo;{campaign.name}&rdquo; was never launched and nobody holds one, so nothing else
+              &ldquo;{voucherDisplayName(campaign.name)}&rdquo; was never launched and nobody holds one, so nothing else
               changes.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -247,7 +247,7 @@ export function notificationHref(role: Role, notification: Notification): string
     return null;
   }
 
-  // Founding Tester reminders and awards (gridgo-api#293) name no client for
+  // Founding User reminders and awards (gridgo-api#293) name no client for
   // staff, so staff land on the progress view in their own tree.
   if (type.startsWith("founding_tester_")) {
     if (role === "super_admin") return "/admin/founding-testers";

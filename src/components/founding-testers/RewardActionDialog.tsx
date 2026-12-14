@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Super Admin voiding or resuming one tester reward
+ * Super Admin voiding or resuming one Founding User reward
  * (`POST /admin/tester-rewards/:id/void|resume`, contract "Staff rewards and
  * actions" in gridgo-api docs/FOUNDING_TESTER_API.md). Both need a written
  * reason the audit log keeps. Voiding a referral voids both vouchers together
@@ -56,14 +56,14 @@ function body(action: RewardAction, reward: TesterReward, who: string): string {
   const what = `${rewardKindText(reward)} reward for ${who}: ${rewardAmountText(reward)}.`;
   if (action === "resume") {
     if (reward.kind === "bug_report") {
-      return `${what} GRIDGO checks tester eligibility and the monthly budget again before issuing. With no room in the budget it stays paused. A voucher issued now is valid 30 days from today.`;
+      return `${what} GRIDGO checks Founding User eligibility and the monthly budget again before issuing. With no room in the budget it stays paused. A voucher issued now is valid 30 days from today.`;
     }
     return `${what} GRIDGO checks eligibility, the five steps, the monthly budget${reward.kind === "referral" ? " and the invite checks" : ""} again before issuing. With no room in the budget it stays paused${reward.kind === "referral" ? "; a new match blocks it for good" : ""}. A voucher issued now is valid 30 days from today.`;
   }
   if (reward.status === "paused") {
     return `${what} Nothing was issued yet; after voiding it can never be resumed. This cannot be undone.`;
   }
-  return `${what} ${reward.kind === "referral" ? "Both unused vouchers, the friend's and the inviter's, are voided together." : "The unused voucher is voided."} A voucher already used on an order stays used; nobody is charged. Voiding frees no budget, and an earned Founding Tester label stays. This cannot be undone.`;
+  return `${what} ${reward.kind === "referral" ? "Both unused vouchers, the friend's and the inviter's, are voided together." : "The unused voucher is voided."} A voucher already used on an order stays used; nobody is charged. Voiding frees no budget, and an earned Founding User label stays. This cannot be undone.`;
 }
 
 export function RewardActionDialog({

@@ -54,7 +54,7 @@ function sameForm(a: string, b: string): boolean {
 }
 
 /**
- * The Founding Tester monthly voucher budget and the tester sign-up form link
+ * The Founding User monthly voucher budget and the Founding User sign-up form link
  * (gridgo-client#323; contract "Operational Settings and monthly budget" in
  * gridgo-api docs/FOUNDING_TESTER_API.md). The budget is typed in pesos and
  * sent as whole centavos or null (no limit). The form link carries `{code}`
@@ -129,7 +129,7 @@ export function TesterInviteSettings({
     }
     if (formChanged)
       parts.push(nextForm ? "sign-up form link set" : "sign-up form link cleared");
-    return `Founding Tester invites: ${parts.join("; ")}`;
+    return `Founding User invites: ${parts.join("; ")}`;
   }
 
   async function save() {
@@ -184,11 +184,11 @@ export function TesterInviteSettings({
   return (
     <section className="gg-card p-3" aria-labelledby="tester-invites-heading">
       <h2 id="tester-invites-heading" className="text-h3 text-text-primary m-0">
-        Founding Tester invites and budget
+        Founding User invites and budget
       </h2>
       <p className="text-body text-text-secondary m-0 mt-1 max-w-prose">
-        Each client can share a personal link to the tester sign-up form. When the friend
-        they invited finishes all five steps, both get a voucher. Every Founding Tester
+        Each client can share a personal link to the Founding User sign-up form. When the friend
+        they invited finishes all five steps, both get a voucher. Every Founding User
         voucher counts against the monthly budget.
       </p>
 
@@ -243,7 +243,7 @@ export function TesterInviteSettings({
               data-disabled={locked || undefined}
             >
               <FieldLabel htmlFor="tester-signup-form">
-                Tester sign-up form link
+                Founding User sign-up form link
               </FieldLabel>
               {canEdit ? (
                 <Input
@@ -264,7 +264,7 @@ export function TesterInviteSettings({
                   : `${inForce} not set. Clients can see their invite code but cannot copy or share a link.`}{" "}
                 Use the form&rsquo;s prefilled link and put {"{code}"} where the invite
                 code goes. The form must ask for the friend&rsquo;s email: Operations
-                records each response on the Founding Testers page.
+                records each response on the Founding Users page.
               </FieldDescription>
               {shownFormError ? <FieldError>{shownFormError}</FieldError> : null}
               {!shownFormError && nextForm ? (

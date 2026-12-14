@@ -14,6 +14,7 @@
  * Pure functions, unit tested in `src/lib/__tests__/vouchers.test.ts`.
  */
 
+import { foundingUserCopy } from "@/lib/founding-user-copy";
 import { isApiError } from "@/lib/api/client";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 import type {
@@ -26,6 +27,11 @@ import type {
   VoucherIssueReport,
   VoucherLedgerKind,
 } from "@/lib/api/types";
+
+/** Keep the stored name intact for edits, codes and reward ownership checks. */
+export function voucherDisplayName(name: string | null | undefined, fallback = "Voucher"): string {
+  return foundingUserCopy(name?.trim() || fallback);
+}
 
 /** API bounds, so the form can say no before the server does. */
 export const VOUCHER_LIMITS = {
@@ -714,7 +720,7 @@ const ERROR_COPY: Record<string, string> = {
     "A submitted checkout is holding this voucher. Settle that payment, or cancel the checkout, before voiding it.",
   voucher_not_reissuable: "Only a voided voucher can be reissued.",
   tester_reward_managed:
-    "This voucher is a Founding Tester reward, so it cannot be reissued here. Manage it in Founding Tester rewards.",
+    "This voucher is a Founding User reward, so it cannot be reissued here. Manage it in Founding User rewards.",
   voucher_expired:
     "This voucher has expired, so it cannot be reissued. Issue a new campaign if the client should get another.",
   invalid_voucher_date: "Check the dates in the filter.",
