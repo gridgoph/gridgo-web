@@ -125,12 +125,7 @@ export function NeedsActionQueue({
               fresh={fresh.has(order.id)}
             />
             {action === "check_artwork" ? (
-              <>
-                {order.requestFulfillment?.fulfillmentMode === "pickup"
-                  ? "Pick-up"
-                  : null}
-                <ArtworkCell order={order} />
-              </>
+              <ArtworkCell order={order} />
             ) : null}
           </div>
         ),

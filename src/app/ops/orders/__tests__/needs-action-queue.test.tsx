@@ -10,13 +10,12 @@ import type { Order } from "@/lib/api/types";
 
 vi.stubGlobal("React", React);
 const listOrders = vi.hoisted(() => vi.fn());
+const listDispatchOffers = vi.hoisted(() => vi.fn());
 const getSettings = vi.hoisted(() => vi.fn());
 const search = vi.hoisted(() => ({ value: "" }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
-  // The queue context's reads stay unknown here: nothing is hidden, and
-  // nothing settles after the test is torn down.
-  listDispatchOffers: () => new Promise(() => {}),
+  listDispatchOffers,
   listOrders,
   getSettings,
 }));
@@ -25,9 +24,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 let reload: () => Promise<void>;
+let reloadOffers: () => Promise<void>;
 vi.mock("@/lib/live/useLiveReload", () => ({
-  useLiveReload: (resource: string, load: () => Promise<void>) => {
+  useLiveReload: (resource: string | string[], load: () => Promise<void>) => {
     if (resource === "orders") reload = load;
+    if (Array.isArray(resource) && resource.includes("orders")) reloadOffers = load;
   },
 }));
 const { default: OpsOrdersPage } = await import("@/app/ops/orders/page");
@@ -83,6 +84,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-31T06:00:00Z") });
   search.value = "";
   getSettings.mockResolvedValue({});
+  listDispatchOffers.mockImplementation(() => new Promise(() => {}));
   listOrders.mockResolvedValue([
     order("ord_rider", "Banner", "ready_for_dispatch", {
       updatedAt: "2026-10-30T01:00:00Z",
@@ -302,4 +304,101 @@ it("restores unopened arrivals for this account on return and forgets work that 
   await act(() => reload());
   expect(screen.queryByText("New")).toBeNull();
   expect(sessionStorage.length).toBe(0);
+});
+
+it("remembers Open when navigation immediately unmounts the queue", async () => {
+  const page = (
+    <ShopAccessProvider accountId="staff-a" shop={null}>
+      <OpsOrdersPage />
+    </ShopAccessProvider>
+  );
+  listOrders.mockResolvedValue([]);
+  const first = render(
+    <div
+      onClick={(event) => {
+        event.preventDefault();
+        first.unmount();
+      }}
+    >
+      {page}
+    </div>,
+  );
+  await screen.findByText("Nothing needs you right now.");
+  listOrders.mockResolvedValue([order("ord_art", "Fresh art", "needs_qa")]);
+  await act(() => reload());
+  const work = within(screen.getByRole("table", { name: "Needs action" }));
+  expect(work.getByText("New")).toBeVisible();
+  fireEvent.click(work.getByRole("button", { name: "Open" }));
+  expect(screen.queryByRole("table")).toBeNull();
+  render(page);
+  expect(within(await screen.findByRole("table")).queryByText("New")).toBeNull();
+});
+
+it("keeps an after-hours dispatch out of arrivals even when offers reopen", async () => {
+  const previous = order("ord_older", "Older batch", "production");
+  const night = order("ord_night", "Night banner", "ready_for_dispatch", {
+    updatedAt: "2026-10-31T05:59:00Z",
+  });
+  listOrders.mockResolvedValue([previous]);
+  listDispatchOffers.mockResolvedValue([]);
+  render(<OpsOrdersPage />);
+  await screen.findByText("Nothing needs you right now.");
+  listOrders.mockResolvedValue([previous, night]);
+  await act(() => reload());
+  expect(screen.queryByText("New order: Night banner.")).toBeNull();
+  expect(screen.queryByText("New")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /With the shop/ }));
+  expect(titlesIn(screen.getByRole("table"))).toEqual(["Older batch", "Night banner"]);
+  listDispatchOffers.mockResolvedValue([night]);
+  await act(() => reloadOffers());
+  fireEvent.click(screen.getByRole("button", { name: /Needs action/ }));
+  const work = within(screen.getByRole("table", { name: "Needs action" }));
+  expect(work.getByText("Night banner")).toBeVisible();
+  expect(work.queryByText("New")).toBeNull();
+});
+
+it("stops promoting a fresh dispatch when the shop closes", async () => {
+  const previous = order("ord_older", "Older batch", "production");
+  const ready = order("ord_ready", "Ready banner", "ready_for_dispatch", {
+    updatedAt: "2026-10-31T05:59:00Z",
+  });
+  listOrders.mockResolvedValue([previous]);
+  listDispatchOffers.mockResolvedValue([ready]);
+  render(<OpsOrdersPage />);
+  await screen.findByText("Nothing needs you right now.");
+  listOrders.mockResolvedValue([previous, ready]);
+  await act(() => reload());
+  expect(
+    within(screen.getByRole("table", { name: "Needs action" })).getByText("New"),
+  ).toBeVisible();
+  listDispatchOffers.mockResolvedValue([]);
+  await act(() => reloadOffers());
+  expect(screen.queryByText("New")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /With the shop/ }));
+  expect(titlesIn(screen.getByRole("table"))).toEqual(["Older batch", "Ready banner"]);
+});
+
+it("shows Pick-up as a muted caption on the mobile card and desktop artwork row", async () => {
+  listOrders.mockResolvedValue([
+    order("ord_pickup", "Pickup files", "needs_qa", {
+      requestFulfillment: { fulfillmentMode: "pickup", dropoff: null },
+    }),
+  ]);
+  render(<OpsOrdersPage />);
+  const section = await screen.findByRole("region", { name: "Needs action" });
+  const captions = within(section).getAllByText(/Pick-up/);
+  expect(captions).toHaveLength(2);
+  for (const caption of captions)
+    expect(caption).toHaveClass("text-caption", "text-text-muted");
+});
+
+it("names the Payment first region after its heading and keeps the table caption", async () => {
+  listOrders.mockResolvedValue([
+    order("ord_wait", "Waiting", "awaiting_initial_payment"),
+  ]);
+  render(<OpsOrdersPage />);
+  const heading = await screen.findByRole("heading", { name: "Payment first (1)" });
+  const section = heading.closest("section")!;
+  expect(section).toHaveAccessibleName("Payment first");
+  expect(within(section).getByRole("table", { name: "Orders at Payment" })).toBeVisible();
 });

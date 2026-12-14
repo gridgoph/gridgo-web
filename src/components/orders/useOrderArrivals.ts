@@ -1,8 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { operationsAction, type OperationsAction } from "@/app/ops/_lib/pipeline";
+import {
+  operationsAction,
+  type OperationsAction,
+  type QueueContext,
+} from "@/app/ops/_lib/pipeline";
 import type { Order } from "@/lib/api/types";
 
 type Arrivals = Map<string, OperationsAction>;
@@ -26,12 +30,51 @@ export function useOrderArrivals(
   {
     accountId,
     includeReviewData = false,
-  }: { accountId?: string; includeReviewData?: boolean } = {},
+    dispatchable,
+  }: {
+    accountId?: string;
+    includeReviewData?: boolean;
+    dispatchable?: QueueContext["dispatchable"];
+  } = {},
 ) {
   const key = accountId && `gridgo:order-arrivals:${accountId}`;
   const previous = useRef<{ actions: Arrivals; includeReviewData: boolean } | null>(null);
-  const [fresh, setFresh] = useState(() => restore(key));
+  const [unopened, setUnopened] = useState(() => restore(key));
+  const unopenedRef = useRef(unopened);
   const [announcement, setAnnouncement] = useState("");
+
+  // Open and Review may navigate away before a passive effect runs.
+  const save = useCallback(
+    (next: Arrivals) => {
+      unopenedRef.current = next;
+      setUnopened(next);
+      if (!key) return;
+      try {
+        if (next.size) sessionStorage.setItem(key, JSON.stringify([...next]));
+        else sessionStorage.removeItem(key);
+      } catch {
+        // Private browsing can disable storage. The open queue still works.
+      }
+    },
+    [key],
+  );
+
+  // Use the queue's own offer rules, including its exception for test orders.
+  // Keep held ids in the comparison baseline so reopening isn't an arrival.
+  const held = useMemo(() => {
+    const ids = new Set<string>();
+    if (dispatchable) {
+      for (const order of orders ?? []) {
+        if (
+          order.state === "ready_for_dispatch" &&
+          !operationsAction(order, { dispatchable })
+        ) {
+          ids.add(order.id);
+        }
+      }
+    }
+    return ids;
+  }, [orders, dispatchable]);
 
   useEffect(() => {
     if (!orders) return;
@@ -42,7 +85,8 @@ export function useOrderArrivals(
       const action = operationsAction(order);
       if (!action) continue;
       actions.set(order.id, action);
-      if (!before || before.actions.get(order.id) === action) continue;
+      if (!before || before.actions.get(order.id) === action || held.has(order.id))
+        continue;
       // Enabling Show test orders reveals an existing backlog.
       if (order.reviewData && !before.includeReviewData) continue;
       arrived.push(order);
@@ -51,14 +95,12 @@ export function useOrderArrivals(
 
     // Map iteration preserves arrival order across unrelated refreshes.
     arrived.sort((a, b) => (a.updatedAt || "").localeCompare(b.updatedAt || ""));
-    setFresh((current) => {
-      const next = new Map(current);
-      for (const [id, action] of current) {
-        if (actions.get(id) !== action) next.delete(id);
-      }
-      for (const order of arrived) next.set(order.id, actions.get(order.id)!);
-      return !arrived.length && current.size === next.size ? current : next;
-    });
+    const next = new Map(unopenedRef.current);
+    for (const [id, action] of next) {
+      if (actions.get(id) !== action || held.has(id)) next.delete(id);
+    }
+    for (const order of arrived) next.set(order.id, actions.get(order.id)!);
+    if (arrived.length || next.size !== unopenedRef.current.size) save(next);
     if (arrived.length) {
       const first = arrived[0];
       const label = first.state === "needs_qa" ? "New file to check" : "New order";
@@ -67,27 +109,26 @@ export function useOrderArrivals(
           ? `${label}: ${first.title || "An order"}.`
           : `${arrived.length} new orders need action.`,
       );
+    } else {
+      setAnnouncement("");
     }
-  }, [orders, includeReviewData]);
+  }, [orders, includeReviewData, held, save]);
 
-  useEffect(() => {
-    if (!key) return;
-    try {
-      if (fresh.size) sessionStorage.setItem(key, JSON.stringify([...fresh]));
-      else sessionStorage.removeItem(key);
-    } catch {
-      // Private browsing can disable storage. The open queue still works.
-    }
-  }, [key, fresh]);
-
-  const opened = useCallback((id: string) => {
-    setFresh((current) => {
-      if (!current.has(id)) return current;
-      const next = new Map(current);
+  const opened = useCallback(
+    (id: string) => {
+      if (!unopenedRef.current.has(id)) return;
+      const next = new Map(unopenedRef.current);
       next.delete(id);
-      return next;
-    });
-  }, []);
+      save(next);
+    },
+    [save],
+  );
+
+  // Filter before paint as well, including on restoration from session storage.
+  const fresh = useMemo(() => {
+    if (!held.size || !unopened.size) return unopened;
+    return new Map([...unopened].filter(([id]) => !held.has(id)));
+  }, [unopened, held]);
 
   return { fresh, opened, announcement };
 }

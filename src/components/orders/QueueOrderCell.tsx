@@ -44,6 +44,7 @@ export function QueueOrderCell({
       <p className="text-caption text-text-muted m-0 mt-0.5 truncate">
         {describeQuantity(order.quantity, order.unit)}
         {order.material ? ` · ${order.material}` : ""}
+        {order.requestFulfillment?.fulfillmentMode === "pickup" ? " · Pick-up" : ""}
       </p>
     </div>
   );

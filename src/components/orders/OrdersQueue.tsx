@@ -86,9 +86,16 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
   const { accountId } = useShopAccess();
   const [snapshot, setSnapshot] = useState<{ orders: Order[]; includesTests: boolean } | null>(null);
   const orders = snapshot?.orders ?? null;
+  // GRIDGO's hours (the file check's strip, and when dispatch opens), the
+  // API's dispatch offers, and the minute clock the rail shares. A failed
+  // read only drops what it would have added.
+  const context = useQueueContext();
+  const hours = context.hours ?? null;
+
   const arrivals = useOrderArrivals(orders, {
     accountId,
     includeReviewData: snapshot?.includesTests,
+    dispatchable: context.dispatchable,
   });
   const { fresh, opened } = arrivals;
   const [error, setError] = useState<string | null>(null);
@@ -123,12 +130,6 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // GRIDGO's hours (the file check's strip, and when dispatch opens), the
-  // API's dispatch offers, and the minute clock the rail shares. A failed
-  // read only drops what it would have added.
-  const context = useQueueContext();
-  const hours = context.hours ?? null;
 
   const counts = useMemo(() => stageCounts(orders ?? []), [orders]);
   const waiting = useMemo(
@@ -380,10 +381,11 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
               )
               .sort((a, b) => (a.updatedAt || "").localeCompare(b.updatedAt || ""));
             if (resting.length === 0) return null;
+            const label = entry.id === "payment" ? "Payment first" : entry.label;
             return (
-              <section key={entry.id} className="flex flex-col gap-3" aria-label={entry.label}>
+              <section key={entry.id} className="flex flex-col gap-3" aria-label={label}>
                 <h2 className="text-h3 text-text-primary m-0">
-                  {entry.id === "payment" ? "Payment first" : entry.label} ({resting.length})
+                  {label} ({resting.length})
                 </h2>
                 <p className="text-body text-text-secondary m-0">
                   {entry.id === "payment" ? "No payment to confirm yet." : entry.hint}
