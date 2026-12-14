@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { OrderWorkspace } from "@/components/orders/OrderWorkspace";
 import { setTokenProvider } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
+import { manilaWhen } from "@/lib/operating-hours";
 
 vi.stubGlobal("React", React);
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "qa-order" }) }));
@@ -118,6 +119,7 @@ afterEach(() => {
   cleanup();
   setTokenProvider(() => null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function openQuality(tree = "ops") {
@@ -254,43 +256,70 @@ it("uses the existing pickup and design-link check wording", async () => {
   capture("pickup-link");
 });
 
-it("holds approve and send back while GRIDGO is closed, and keeps cancel", async () => {
-  // The API projects a review at the next opening, well after now.
-  const opens = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
-  order.state = "needs_qa";
-  order.fileCheck = {
-    ...order.fileCheck!,
-    status: "pending",
-    reviewedAt: null,
-    reviewedBy: null,
-    checklist: null,
-  };
-  order.review = {
-    status: "waiting_for_review",
-    label: "Waiting for review",
-    timeZone: "Asia/Manila",
-    isOpenNow: false,
-    artworkReviewMinutes: 60,
-    scheduledReviewAt: opens,
-    reviewCompletesAt: opens,
-    reviewDelayed: true,
-    originallyScheduledReviewAt: null,
-    outsideHoursNotice: "outside_operating_hours",
-    readyBy: null,
-  };
-  const qa = await openQuality();
-  expect(qa.getByTestId("workspace-review-closed")).toHaveTextContent(
-    /GRIDGO is closed\. This file can be approved or sent back from/,
-  );
-  expect(qa.getByText(/Waiting for review: GRIDGO is closed.*Review delayed\./)).toBeInTheDocument();
-  for (const box of qa.getAllByRole("checkbox")) fireEvent.click(box);
-  fireEvent.change(qa.getByRole("textbox", { name: "Note to the client" }), {
-    target: { value: "Upload a sharper artwork file." },
-  });
-  expect(qa.getByRole("button", { name: "Approve and send to the shop" })).toBeDisabled();
-  expect(qa.getByRole("button", { name: "Send back for changes" })).toBeDisabled();
-  expect(qa.getByRole("button", { name: "Cancel this order" })).toBeEnabled();
-});
+it.each(["closed", "open"])(
+  "explains the file decision buttons only while closed (GRIDGO is %s)",
+  async (hours) => {
+    const open = hours === "open";
+    const now = open ? "2026-12-15T00:00:00Z" : "2026-12-14T12:50:00Z";
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
+    order.state = "needs_qa";
+    order.fileCheck = {
+      ...order.fileCheck!,
+      status: "pending",
+      requestedAt: "2026-12-14T12:45:00Z",
+      reviewedAt: null,
+      reviewedBy: null,
+      checklist: null,
+    };
+    order.review = {
+      status: "waiting_for_review",
+      label: "Waiting for review",
+      timeZone: "Asia/Manila",
+      isOpenNow: open,
+      artworkReviewMinutes: 60,
+      scheduledReviewAt: "2026-12-15T00:00:00Z",
+      reviewCompletesAt: "2026-12-15T01:00:00Z",
+      reviewDelayed: !open,
+      originallyScheduledReviewAt: null,
+      outsideHoursNotice: open ? null : "outside_operating_hours",
+      readyBy: null,
+    };
+    const qa = await openQuality();
+    const approve = qa.getByRole("button", { name: "Approve and send to the shop" });
+    const sendBack = qa.getByRole("button", { name: "Send back for changes" });
+    expect(approve).toBeDisabled();
+    for (const box of qa.getAllByRole("checkbox")) {
+      fireEvent.click(box);
+      await waitFor(() => expect(box).toBeChecked());
+    }
+    fireEvent.change(qa.getByRole("textbox", { name: "Note to the client" }), {
+      target: { value: "Upload a sharper artwork file." },
+    });
+    expect(qa.getByRole("button", { name: "Cancel this order" })).toBeEnabled();
+    capture(`review-${hours}`);
+
+    if (open) {
+      expect(qa.queryByText(/GRIDGO is closed/)).toBeNull();
+      for (const button of [approve, sendBack]) {
+        expect(button).toBeEnabled();
+        expect(button).not.toHaveAttribute("aria-describedby");
+      }
+      return;
+    }
+
+    expect(qa.getByText(/Waiting for review: GRIDGO is closed.*Review delayed\./)).toBeInTheDocument();
+    const reason = qa.getByTestId("workspace-review-closed");
+    expect(reason).toHaveTextContent(
+      `GRIDGO is closed. This file can be approved or sent back from ${manilaWhen(order.review.scheduledReviewAt)}`,
+    );
+    for (const button of [approve, sendBack]) {
+      expect(button).toBeDisabled();
+      expect(button.parentElement?.nextElementSibling).toBe(reason);
+      expect(button).toHaveAttribute("aria-describedby", reason.id);
+      expect(button).toHaveAccessibleDescription(reason.textContent);
+    }
+  },
+);
 
 it("holds the order for a prohibited item from the Quality check row", async () => {
   order.state = "needs_qa";

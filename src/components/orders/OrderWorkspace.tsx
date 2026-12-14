@@ -1946,6 +1946,7 @@ function StepRow({
   // order (OPERATING_HOURS_API.md); cancelling stays open.
   const reviewSlot = step.id === "qa" ? fileCheckReviewSlot(order) : null;
   const reviewClosed = Boolean(reviewSlot?.closed && reviewSlot.scheduledAt !== null);
+  const reviewClosedId = reviewClosed ? "workspace-review-closed" : undefined;
   const cancelledPending =
     step.id === "payment" && !order.basketId && order.state === "cancelled"
       ? installmentsAwaitingConfirmation(order)
@@ -2055,17 +2056,6 @@ function StepRow({
                 <DesignLinkList links={designLinks} />
               </div>
             ) : null}
-            {reviewClosed && reviewSlot?.scheduledAt != null ? (
-              <p
-                className="text-body text-text-primary m-0 rounded-card border border-outline bg-surface-variant p-3"
-                role="note"
-                data-testid="workspace-review-closed"
-              >
-                GRIDGO is closed. This file can be approved or sent back from{" "}
-                {manilaWhen(reviewSlot.scheduledAt)}. You can open the artwork and tick the
-                checks now.
-              </p>
-            ) : null}
             {/*
               What each file measured against its product type, and which
               warnings the client accepted, before the file is passed.
@@ -2087,6 +2077,7 @@ function StepRow({
               <Button
                 variant="primary"
                 onClick={onApprove}
+                aria-describedby={reviewClosedId}
                 disabled={
                   busy || reviewClosed || qaChecks.some((check) => !checked[check.id])
                 }
@@ -2096,6 +2087,7 @@ function StepRow({
               <Button
                 variant="secondary"
                 onClick={onCorrection}
+                aria-describedby={reviewClosedId}
                 disabled={busy || reviewClosed || !note.trim()}
               >
                 Send back for changes
@@ -2111,6 +2103,18 @@ function StepRow({
                 Prohibited item
               </Button>
             </div>
+            {reviewClosed && reviewSlot?.scheduledAt != null ? (
+              <p
+                className="text-body text-text-primary m-0 rounded-card border border-outline bg-surface-variant p-3"
+                id={reviewClosedId}
+                role="note"
+                data-testid="workspace-review-closed"
+              >
+                GRIDGO is closed. This file can be approved or sent back from{" "}
+                {manilaWhen(reviewSlot.scheduledAt)}. You can open the artwork and tick the
+                checks now.
+              </p>
+            ) : null}
             <p className="text-caption text-text-muted m-0">
               Sending back keeps the client&rsquo;s payment. Both a change request and a
               cancellation need a reason — the client is told what you write. For artwork
