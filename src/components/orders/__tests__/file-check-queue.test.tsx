@@ -202,6 +202,14 @@ it("marks and announces a file that arrives while the queue is open", () => {
   rerender(<FileCheckQueue orders={[overdue, fresh]} onChanged={() => {}} />);
   expect(screen.getAllByText("New").length).toBeGreaterThan(0);
   expect(screen.getByText("New file to check: Fresh flyers.")).toBeInTheDocument();
+  expect(rowNames()[0]).toContain("Fresh flyers");
+  expect(screen.getByTestId("file-check-oldest")).toHaveTextContent("Oldest waiting 9 h");
+  const firstPass = within(screen.getByRole("table")).getAllByRole("button", { name: "Pass" })[0];
+  fireEvent.click(firstPass);
+  const dialog = screen.getByRole("dialog", { name: "Pass the file for Fresh flyers" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Not yet" }));
+  expect(screen.queryByText("New")).toBeNull();
+  expect(rowNames()[0]).toContain("Overnight banner");
 });
 
 it("says so when nothing is waiting", () => {
