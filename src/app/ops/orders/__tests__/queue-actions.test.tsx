@@ -157,7 +157,7 @@ afterEach(() => {
 });
 
 async function rowFor(title: string) {
-  await screen.findByRole("heading", { name: /^Confirm payment / });
+  await screen.findByRole("table", { name: "Needs action" });
   const table = screen
     .getAllByRole("table")
     .find((entry) => within(entry).queryByText(title));
@@ -186,7 +186,7 @@ describe("Confirm payment from the queue", { timeout: 20_000 }, () => {
     ]);
     // The queue is re-read: the payment no longer waits on you.
     expect(await screen.findByTestId("needs-action-empty")).toHaveTextContent(/confirm/);
-    expect(screen.queryByRole("heading", { name: /^Confirm payment/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm payment" })).toBeNull();
   });
 
   it("asks for a reason and confirmation before rejecting from the sheet", async () => {
@@ -347,7 +347,7 @@ describe("Assign rider from the queue", { timeout: 20_000 }, () => {
       },
     ]);
     expect(await screen.findByTestId("needs-action-empty")).toHaveTextContent(/dispatch/);
-    expect(screen.queryByRole("heading", { name: /^Assign rider/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Assign rider" })).toBeNull();
   });
 
   it("says why when the API refuses the rider", async () => {

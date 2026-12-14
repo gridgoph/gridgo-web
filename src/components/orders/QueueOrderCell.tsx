@@ -1,3 +1,4 @@
+import { StatusChip } from "@/components/ui/StatusChip";
 import { ShopModeChip } from "@/components/orders/ShopModeChip";
 import { SampleTagChip } from "@/components/orders/SampleFirst";
 import { TestOrderChip } from "@/components/orders/TestOrders";
@@ -12,7 +13,9 @@ import { sampleTagFilterText } from "@/lib/sample-first";
 export function QueueOrderCell({
   order,
   shopCounts,
+  fresh,
 }: {
+  fresh?: boolean;
   order: Order;
   shopCounts: ReadonlyMap<string, number>;
 }) {
@@ -20,6 +23,7 @@ export function QueueOrderCell({
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {fresh ? <StatusChip tone="info" icon="circle-dot" label="New" /> : null}
         <p
           className="text-body text-text-primary m-0 min-w-0 truncate"
           style={{ fontFamily: "var(--font-medium)" }}
@@ -40,6 +44,7 @@ export function QueueOrderCell({
       <p className="text-caption text-text-muted m-0 mt-0.5 truncate">
         {describeQuantity(order.quantity, order.unit)}
         {order.material ? ` · ${order.material}` : ""}
+        {order.requestFulfillment?.fulfillmentMode === "pickup" ? " · Pick-up" : ""}
       </p>
     </div>
   );

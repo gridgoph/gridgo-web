@@ -1,18 +1,5 @@
 "use client";
 
-/**
- * The order queue's first view: the orders Operations can act on, each group
- * labelled and counted, oldest wait first inside the group.
- *
- * Membership is `operationsAction`. A job that is only late is not here.
- * Lateness stays on the late-production desk. The artwork group is the file
- * check, not a second list of the same orders. Finished work opens the
- * existing review.
- *
- * Confirm payment and Assign rider still send the requests the order
- * workspace and the dispatch board send.
- */
-
 import { useMemo, useState } from "react";
 import { Bike, Eye, Wallet } from "lucide-react";
 
@@ -20,14 +7,18 @@ import {
   OPERATIONS_ACTION_LABEL,
   OPERATIONS_ACTIONS,
   operationsAction,
-  ordersForAction,
+  confirmPaymentWaitAt,
   pendingInstallment,
   type OperationsAction,
   type QueueContext,
 } from "@/app/ops/_lib/pipeline";
 import { AssignRiderDialog } from "@/components/orders/AssignRiderDialog";
 import { ConfirmPaymentSheet } from "@/components/orders/ConfirmPaymentSheet";
-import { FileCheckQueue } from "@/components/orders/FileCheckQueue";
+import { ArtworkCell, ReviewWait, useFileCheckDecisions } from "./FileCheckQueue";
+import { OperatingHoursStrip } from "./OperatingHoursStrip";
+import { arrivalsFirst, type OrderArrivals } from "./useOrderArrivals";
+import { fileCheckReviewSlot, fileCheckWaitSeconds, formatWait } from "@/lib/file-check";
+import { submissionWaitSeconds } from "@/lib/shop-handover";
 import {
   QueueOrderCell,
   queueOrderFilterValue,
@@ -43,28 +34,42 @@ import { isExpressOrder } from "@/lib/express";
 import { formatPhp } from "@/lib/format";
 import type { OperatingHours, Order } from "@/lib/api/types";
 import { basketShopCounts } from "@/lib/baskets";
-import { pinDispatchBlocker } from "@/lib/delivery-pin";
 
 type Props = {
   orders: Order[];
+  arrivals: OrderArrivals;
   hours: OperatingHours | null;
   /** The same context the stage counts and the rail use. */
-  context?: QueueContext;
+  context: QueueContext;
   onRefresh: () => void;
   /** Which tree the row links stay in (Super Admin mounts this queue too). */
   tree?: "ops" | "admin";
 };
 
-/**
- * The order's own installment, downpayment or balance, at any stage: the sheet
- * decides either. A pin or change payment is decided on the order.
- */
-function ownInstallmentPending(order: Order): boolean {
-  return pendingInstallment(order) !== null;
+type ActionRow = {
+  order: Order;
+  action: OperationsAction;
+  seconds: number | null;
+};
+
+/** Compare the time waiting for this action, not the age of the order. */
+function waitSeconds(
+  order: Order,
+  action: OperationsAction,
+  now: number,
+  hours: Props["hours"],
+) {
+  if (action === "check_artwork") return fileCheckWaitSeconds(order, now, hours);
+  if (action === "review_finished") return submissionWaitSeconds(order, now);
+  const since = Date.parse(
+    action === "confirm_payment" ? confirmPaymentWaitAt(order) : order.updatedAt,
+  );
+  return Number.isFinite(since) ? Math.max(0, Math.floor((now - since) / 1000)) : null;
 }
 
 export function NeedsActionQueue({
   orders,
+  arrivals: { fresh, opened, announcement },
   hours,
   context,
   onRefresh,
@@ -74,58 +79,89 @@ export function NeedsActionQueue({
   const [paying, setPaying] = useState<Order | null>(null);
   const [dispatching, setDispatching] = useState<Order | null>(null);
   const shopCounts = useMemo(() => basketShopCounts(orders), [orders]);
-  const queueContext = useMemo<QueueContext>(
-    () => context ?? { hours },
-    [context, hours],
-  );
-  const groups = useMemo(
-    () =>
-      Object.fromEntries(
-        OPERATIONS_ACTIONS.map((action) => [
-          action,
-          ordersForAction(orders, action, queueContext),
-        ]),
-      ) as Record<OperationsAction, Order[]>,
-    [orders, queueContext],
-  );
+  const now = context.nowMs ?? Date.now();
+  const fileCheck = useFileCheckDecisions(now, hours, onRefresh, opened, orderHref);
+  const { rows, present } = useMemo(() => {
+    const work: ActionRow[] = [];
+    const present = new Set<OperationsAction>();
+    for (const order of orders) {
+      const action = operationsAction(order, context);
+      if (!action) continue;
+      present.add(action);
+      work.push({ order, action, seconds: waitSeconds(order, action, now, hours) });
+    }
+    // Older servers may omit the file wait. Show those after known waits.
+    work.sort(
+      (a, b) =>
+        (b.seconds ?? -1) - (a.seconds ?? -1) ||
+        (a.order.updatedAt || "").localeCompare(b.order.updatedAt || "") ||
+        a.order.id.localeCompare(b.order.id),
+    );
+    return { rows: arrivalsFirst(work, fresh, (row) => row.order.id), present };
+  }, [orders, context, now, hours, fresh]);
 
   const emptyLine = nothingWaitingLine(
-    OPERATIONS_ACTIONS.filter((action) => groups[action].length === 0),
+    OPERATIONS_ACTIONS.filter((action) => !present.has(action)),
   );
 
-  const columns = useMemo<DataTableColumn<Order>[]>(
+  const columns = useMemo<DataTableColumn<ActionRow>[]>(
     () => [
       {
         id: "order",
         header: "Order",
         primary: true,
-        filterValue: (order) => queueOrderFilterValue(order, shopCounts),
-        cell: (order) => <QueueOrderCell order={order} shopCounts={shopCounts} />,
+        alwaysVisible: true,
+        filterValue: ({ order }) => queueOrderFilterValue(order, shopCounts),
+        cell: ({ order, action }) => (
+          <div className="flex min-w-0 flex-col items-start gap-1">
+            {isExpressOrder(order) ? (
+              <span className="md:hidden">
+                <ExpressChip />
+              </span>
+            ) : null}
+            <QueueOrderCell
+              order={order}
+              shopCounts={shopCounts}
+              fresh={fresh.has(order.id)}
+            />
+            {action === "check_artwork" ? (
+              <ArtworkCell order={order} />
+            ) : null}
+          </div>
+        ),
       },
       {
         id: "waiting",
         header: "Waiting on",
-        filterValue: (order) => {
-          const action = operationsAction(order, queueContext);
-          return action ? OPERATIONS_ACTION_LABEL[action] : "";
-        },
-        cell: (order) => {
-          const action = operationsAction(order, queueContext);
-          return (
+        filterValue: ({ action }) => OPERATIONS_ACTION_LABEL[action],
+        cell: ({ order, action, seconds }) => (
+          <div className="flex flex-col items-start gap-1">
             <span
-              className="text-body text-text-primary whitespace-nowrap"
+              className="text-body text-text-primary"
               style={{ fontFamily: "var(--font-medium)" }}
             >
-              {action ? OPERATIONS_ACTION_LABEL[action] : "—"}
+              {OPERATIONS_ACTION_LABEL[action]}
             </span>
-          );
-        },
+            {action === "check_artwork" ? (
+              <ReviewWait
+                seconds={seconds}
+                slot={fileCheckReviewSlot(order, now, hours)}
+                requestedAt={order.fileCheck?.requestedAt ?? null}
+                now={now}
+              />
+            ) : seconds !== null ? (
+              <span className="text-caption text-text-secondary tabular-nums">
+                {formatWait(seconds)}
+              </span>
+            ) : null}
+          </div>
+        ),
       },
       {
         id: "speed",
         header: "Speed",
         hideOnMobile: true,
-        cell: (order) =>
+        cell: ({ order }) =>
           isExpressOrder(order) ? (
             <ExpressChip />
           ) : (
@@ -136,90 +172,89 @@ export function NeedsActionQueue({
         id: "value",
         header: "Value",
         hideOnMobile: true,
-        cell: (order) => (
+        cell: ({ order }) => (
           <span className="text-body text-text-secondary tabular-nums whitespace-nowrap">
             {order.totalMinor != null ? formatPhp(order.totalMinor) : "—"}
           </span>
         ),
       },
     ],
-    [shopCounts, queueContext],
+    [shopCounts, fresh, now, hours],
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-body text-text-secondary m-0">
-          Oldest first in each group.
+    <section aria-label="Needs action" className="flex flex-col gap-3">
+      <span className="sr-only" role="status">
+        {announcement}
+      </span>
+      {fileCheck.done ? (
+        <p className="text-body text-success m-0" role="status">
+          {fileCheck.done}
         </p>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-h3 text-text-primary m-0">Needs action ({rows.length})</h2>
+        {rows.length ? (
+          <p className="text-body text-text-secondary m-0 hidden sm:block sm:ml-auto">
+            New arrivals first, then oldest waiting.
+          </p>
+        ) : null}
         <Button variant="secondary" onClick={onRefresh}>
           Refresh
         </Button>
       </div>
-
-      {OPERATIONS_ACTIONS.map((action) => {
-        const label = OPERATIONS_ACTION_LABEL[action];
-        const rows = groups[action];
-        // An empty group is said once, in the line below, so it never pushes
-        // the work down the page.
-        if (rows.length === 0) return null;
-        return (
-          <section key={action} aria-label={label} className="flex flex-col gap-3">
-            <h2 className="text-h3 text-text-primary m-0">
-              {label}{" "}
-              <span className="tabular-nums">{rows.length}</span>
-            </h2>
-            {action === "check_artwork" ? (
-              rows.length > 0 ? (
-                <FileCheckQueue
-                  orders={rows}
-                  onChanged={onRefresh}
-                  hours={hours}
-                  orderHref={orderHref}
+      {rows.length ? (
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={({ order }) => order.id}
+          caption="Needs action"
+          filterPlaceholder="Filter orders…"
+          itemLabel="orders"
+          rowActionsDensity="labeled"
+          rowActions={({ order, action }) =>
+            action === "check_artwork" ? (
+              fileCheck.actions(order)
+            ) : (
+              <>
+                {action === "confirm_payment" && pendingInstallment(order) ? (
+                  <DataTableRowAction
+                    label="Confirm payment"
+                    icon={Wallet}
+                    onClick={() => {
+                      opened(order.id);
+                      setPaying(order);
+                    }}
+                  />
+                ) : null}
+                {action === "assign_rider" ? (
+                  <DataTableRowAction
+                    label="Assign rider"
+                    icon={Bike}
+                    onClick={() => {
+                      opened(order.id);
+                      setDispatching(order);
+                    }}
+                  />
+                ) : null}
+                <DataTableRowAction
+                  label={action === "review_finished" ? "Review" : "Open"}
+                  icon={Eye}
+                  onClick={() => opened(order.id)}
+                  href={
+                    action === "review_finished"
+                      ? `/${tree}/finished-work?order=${encodeURIComponent(order.id)}`
+                      : orderHref(order.id)
+                  }
                 />
-              ) : null
-            ) : rows.length > 0 ? (
-              <DataTable
-                columns={columns}
-                data={rows}
-                getRowId={(order) => order.id}
-                caption={label}
-                filterPlaceholder="Filter orders…"
-                itemLabel="orders"
-                rowActionsDensity="labeled"
-                rowActions={(order) => (
-                  <>
-                    {action === "confirm_payment" && ownInstallmentPending(order) ? (
-                      <DataTableRowAction
-                        label="Confirm payment"
-                        icon={Wallet}
-                        onClick={() => setPaying(order)}
-                      />
-                    ) : null}
-                    {action === "assign_rider" ? (
-                      <DataTableRowAction
-                        label="Assign rider"
-                        icon={Bike}
-                        disabled={pinDispatchBlocker(order) !== null}
-                        onClick={() => setDispatching(order)}
-                      />
-                    ) : null}
-                    <DataTableRowAction
-                      label={action === "review_finished" ? "Review" : "Open"}
-                      icon={Eye}
-                      href={
-                        action === "review_finished"
-                          ? `/${tree}/finished-work?order=${order.id}`
-                          : `/${tree}/orders/${order.id}`
-                      }
-                    />
-                  </>
-                )}
-              />
-            ) : null}
-          </section>
-        );
-      })}
+              </>
+            )
+          }
+        />
+      ) : null}
+      {hours && present.has("check_artwork") ? (
+        <OperatingHoursStrip hours={hours} now={now} />
+      ) : null}
 
       {emptyLine ? (
         <p className="text-body text-text-muted m-0" data-testid="needs-action-empty">
@@ -227,6 +262,7 @@ export function NeedsActionQueue({
         </p>
       ) : null}
 
+      {fileCheck.dialogs}
       <ConfirmPaymentSheet
         order={paying}
         onClose={() => setPaying(null)}
@@ -238,7 +274,7 @@ export function NeedsActionQueue({
         onClose={() => setDispatching(null)}
         onAssigned={onRefresh}
       />
-    </div>
+    </section>
   );
 }
 

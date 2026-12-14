@@ -76,6 +76,7 @@ it("leaves test orders out until Show test orders is switched on, and remembers 
   const rows = await table();
   const row = (await rows.findByText("Sample flyers")).closest("tr")!;
   expect(within(row).getByText("Test")).toBeInTheDocument();
+  expect(within(row).queryByText("New")).toBeNull();
   expect(
     within(rows.getByText("Stickers").closest("tr")!).queryByText("Test"),
   ).toBeNull();

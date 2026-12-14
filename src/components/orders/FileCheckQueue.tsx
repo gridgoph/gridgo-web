@@ -5,9 +5,9 @@
  * (gridgo-api#122).
  *
  * No shop hears of an order until Operations has opened its artwork and
- * passed it, so this list is the one place an order can sit unseen. It reads
- * oldest first, the wait keeps counting while the page is open, and a long
- * wait is marked in words and colour together. Pass and Send back work from
+ * passed it. New arrivals lead, then files with the longest wait. The wait
+ * keeps counting while the page is open, and a long wait is marked in
+ * words and colour together. Pass and Send back work from
  * the row: Pass shows the artwork and the four checks before it sends the job
  * to the shop; Send back asks for the reason the client will read; Prohibited
  * item holds the order or cancels it with a full refund (ProhibitedItem.tsx).
@@ -25,7 +25,7 @@
  * API refuses a pass or send-back while closed, so the dialogs say so first.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Ban, CircleCheck, Eye, Undo2 } from "lucide-react";
 
@@ -94,6 +94,7 @@ import { ExpressChip } from "@/components/ui/ExpressChip";
 import { isExpressOrder } from "@/lib/express";
 import { describeQuantity } from "@/lib/quantity";
 import { OrderReference, orderSearchText } from "@/components/orders/QueueOrderCell";
+import { arrivalsFirst, useOrderArrivals, type OrderArrivals } from "./useOrderArrivals";
 
 const medium = { fontFamily: "var(--font-medium)" } as const;
 
@@ -111,6 +112,7 @@ function useNow(intervalMs: number): number {
 
 type Props = {
   orders: Order[];
+  arrivals?: OrderArrivals;
   /** Re-read the orders after a decision. */
   onChanged: () => Promise<void> | void;
   /** The workspace link for an order in this tree. */
@@ -125,47 +127,110 @@ type Props = {
 
 type Decision = { kind: "pass" | "send-back" | "prohibited"; order: Order };
 
+/** Both lists open the same dialogs, with the same hours and decision gates. */
+export function useFileCheckDecisions(
+  now: number,
+  hours: OperatingHours | null,
+  onChanged: Props["onChanged"],
+  opened: OrderArrivals["opened"],
+  orderHref: NonNullable<Props["orderHref"]>,
+) {
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function decided(message: string) {
+    setDecision(null);
+    setDone(message);
+    await onChanged();
+  }
+
+  function actions(order: Order) {
+    function start(kind: Decision["kind"]) {
+      opened(order.id);
+      setDone(null);
+      setDecision({ kind, order });
+    }
+    return (
+      <>
+        <DataTableRowAction
+          label="Pass"
+          icon={CircleCheck}
+          variant="default"
+          onClick={() => start("pass")}
+        />
+        <DataTableRowAction label="Send back" icon={Undo2} onClick={() => start("send-back")} />
+        <DataTableRowAction
+          label="Prohibited item…"
+          icon={Ban}
+          variant="danger"
+          onClick={() => start("prohibited")}
+        />
+        <DataTableRowAction
+          label="Open"
+          icon={Eye}
+          variant="ghost"
+          href={orderHref(order.id)}
+          onClick={() => opened(order.id)}
+        />
+      </>
+    );
+  }
+
+  const slot = decision ? fileCheckReviewSlot(decision.order, now, hours) : null;
+  const dialogs = (
+    <>
+      <ProhibitedItemDialog
+        order={decision?.kind === "prohibited" ? decision.order : null}
+        mode="decide"
+        holdClosed={Boolean(slot?.closed)}
+        onCancel={() => setDecision(null)}
+        onDone={(message) => decided(message)}
+      />
+      <PassDialog
+        order={decision?.kind === "pass" ? decision.order : null}
+        slot={slot}
+        onCancel={() => setDecision(null)}
+        onPassed={(order) =>
+          decided(
+            `Passed. The shop can now see "${order.title || "the order"}" and has been told.`,
+          )
+        }
+      />
+      <SendBackDialog
+        order={decision?.kind === "send-back" ? decision.order : null}
+        slot={slot}
+        onCancel={() => setDecision(null)}
+        onSent={(order) =>
+          decided(
+            `Sent back. The client has your note on "${order.title || "the order"}".`,
+          )
+        }
+      />
+    </>
+  );
+
+  return { actions, dialogs, done };
+}
+
 export function FileCheckQueue({
+  arrivals,
   orders,
   onChanged,
   orderHref = (id) => `/ops/orders/${encodeURIComponent(id)}`,
   hours = null,
 }: Props) {
+  const standalone = useOrderArrivals(arrivals ? null : orders);
   const now = useNow(TICK_MS);
   const queue = useMemo(
     () => buildFileCheckQueue(orders, now, hours),
     [orders, now, hours],
   );
-  const [decision, setDecision] = useState<Decision | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-
-  // Orders that arrived while the page was open are marked New and announced
-  // once; the ones already here when it opened are not news.
-  const seen = useRef<Set<string> | null>(null);
-  const [fresh, setFresh] = useState<string[]>([]);
-  const [announcement, setAnnouncement] = useState("");
-  const readyIds = queue.ready.map((row) => row.order.id).join(",");
-  useEffect(() => {
-    const ids = readyIds ? readyIds.split(",") : [];
-    if (!seen.current) {
-      seen.current = new Set(ids);
-      return;
-    }
-    const arrived = ids.filter((id) => !seen.current?.has(id));
-    for (const id of ids) seen.current.add(id);
-    if (!arrived.length) return;
-    setFresh((current) => [...current, ...arrived]);
-    const titles = arrived.map(
-      (id) => queue.ready.find((row) => row.order.id === id)?.order.title || "An order",
-    );
-    setAnnouncement(
-      arrived.length === 1
-        ? `New file to check: ${titles[0]}.`
-        : `${arrived.length} new files to check.`,
-    );
-    // `queue` is read for titles only; the ids are what changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readyIds]);
+  const { fresh, opened, announcement } = arrivals ?? standalone;
+  const ready = useMemo(
+    () => arrivalsFirst(queue.ready, fresh, (row) => row.order.id),
+    [queue.ready, fresh],
+  );
+  const { actions, dialogs, done } = useFileCheckDecisions(now, hours, onChanged, opened, orderHref);
 
   const oldest = queue.ready.find((row) => row.waitSeconds !== null)?.waitSeconds ?? null;
 
@@ -188,7 +253,7 @@ export function FileCheckQueue({
               style={medium}
             >
               <span className="truncate">{row.order.title || "Untitled order"}</span>
-              {fresh.includes(row.order.id) ? (
+              {fresh.has(row.order.id) ? (
                 <StatusChip tone="info" icon="circle-dot" label="New" />
               ) : null}
             </p>
@@ -239,12 +304,6 @@ export function FileCheckQueue({
     [fresh, shopCounts, now, hours],
   );
 
-  async function decided(message: string) {
-    setDecision(null);
-    setDone(message);
-    await onChanged();
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <span className="sr-only" role="status" aria-live="polite">
@@ -254,7 +313,7 @@ export function FileCheckQueue({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-body text-text-secondary m-0 max-w-prose">
           Open each file before the shop sees it. A shop hears of an order only when you
-          pass it, and its hour to accept starts then. Oldest first.
+          pass it, and its hour to accept starts then. New arrivals first, then oldest waiting.
         </p>
         {oldest !== null ? (
           <p
@@ -285,51 +344,16 @@ export function FileCheckQueue({
       ) : (
         <DataTable
           columns={columns}
-          data={queue.ready}
+          data={ready}
           getRowId={(row) => row.order.id}
-          caption="Files waiting on your check, oldest first"
+          caption="Files waiting on your check, new arrivals first"
           filterPlaceholder="Filter by order…"
           itemLabel="files"
           // Pass, Send back and Prohibited item sit side by side and one of
           // them ends an order, so each says its verb on screen, not only
           // in a tooltip.
           rowActionsDensity="labeled"
-          rowActions={(row) => (
-            <>
-              <DataTableRowAction
-                label="Pass"
-                icon={CircleCheck}
-                variant="default"
-                onClick={() => {
-                  setDone(null);
-                  setDecision({ kind: "pass", order: row.order });
-                }}
-              />
-              <DataTableRowAction
-                label="Send back"
-                icon={Undo2}
-                onClick={() => {
-                  setDone(null);
-                  setDecision({ kind: "send-back", order: row.order });
-                }}
-              />
-              <DataTableRowAction
-                label="Prohibited item…"
-                icon={Ban}
-                variant="danger"
-                onClick={() => {
-                  setDone(null);
-                  setDecision({ kind: "prohibited", order: row.order });
-                }}
-              />
-              <DataTableRowAction
-                label="Open"
-                icon={Eye}
-                variant="ghost"
-                href={orderHref(row.order.id)}
-              />
-            </>
-          )}
+          rowActions={(row) => actions(row.order)}
         />
       )}
 
@@ -350,6 +374,7 @@ export function FileCheckQueue({
                 <div className="min-w-0">
                   <Link
                     href={orderHref(row.order.id)}
+                    onClick={() => opened(row.order.id)}
                     className="text-body text-text-primary block truncate underline-offset-2 hover:underline"
                   >
                     {row.order.title || "Untitled order"}
@@ -467,33 +492,7 @@ export function FileCheckQueue({
         </section>
       ) : null}
 
-      <ProhibitedItemDialog
-        order={decision?.kind === "prohibited" ? decision.order : null}
-        mode="decide"
-        holdClosed={Boolean(decision && fileCheckReviewSlot(decision.order, now, hours)?.closed)}
-        onCancel={() => setDecision(null)}
-        onDone={(message) => decided(message)}
-      />
-      <PassDialog
-        order={decision?.kind === "pass" ? decision.order : null}
-        slot={decision ? fileCheckReviewSlot(decision.order, now, hours) : null}
-        onCancel={() => setDecision(null)}
-        onPassed={(order) =>
-          decided(
-            `Passed. The shop can now see "${order.title || "the order"}" and has been told.`,
-          )
-        }
-      />
-      <SendBackDialog
-        order={decision?.kind === "send-back" ? decision.order : null}
-        slot={decision ? fileCheckReviewSlot(decision.order, now, hours) : null}
-        onCancel={() => setDecision(null)}
-        onSent={(order) =>
-          decided(
-            `Sent back. The client has your note on "${order.title || "the order"}".`,
-          )
-        }
-      />
+      {dialogs}
     </div>
   );
 }
@@ -531,7 +530,7 @@ export function WaitMark({ seconds }: { seconds: number | null }) {
  * open, the wait is open time, with the arrival shown when nights or
  * closures make it differ from the clock. A delayed review is tagged.
  */
-function ReviewWait({
+export function ReviewWait({
   seconds,
   slot,
   requestedAt,
@@ -587,7 +586,7 @@ function ClosedNotice({ slot }: { slot: ReviewSlot | null }) {
   );
 }
 
-function ArtworkCell({ order }: { order: Order }) {
+export function ArtworkCell({ order }: { order: Order }) {
   // Several or labelled attachments: count every file and link on every item.
   const several = showsAttachmentList(order);
   const files = several
