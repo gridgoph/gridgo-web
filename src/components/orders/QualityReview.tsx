@@ -110,7 +110,7 @@ export function QualityReview({
   checked,
   onCheck,
   disabled,
-  sendBackClosed = false,
+  reviewClosedId,
   note,
   onNote,
   onRequestFile,
@@ -120,7 +120,7 @@ export function QualityReview({
   onCheck: (next: Record<string, boolean>) => void;
   disabled: boolean;
   /** Outside opening hours a file cannot be sent back, so a new one cannot be asked for. */
-  sendBackClosed?: boolean;
+  reviewClosedId?: string;
   note: string;
   onNote: (value: string) => void;
   onRequestFile: () => void;
@@ -451,7 +451,8 @@ export function QualityReview({
             <Button
               type="button"
               variant="secondary"
-              disabled={disabled || sendBackClosed || !note.trim()}
+              aria-describedby={reviewClosedId}
+              disabled={disabled || !!reviewClosedId || !note.trim()}
               onClick={onRequestFile}
             >
               Ask for a new file
