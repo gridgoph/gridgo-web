@@ -210,6 +210,60 @@ it("shows a pushed slip under the Desk's tag and opens it through the notice pag
   });
 });
 
+it("replaces grouped pushes by tag but keeps each click tied to the latest slip", async () => {
+  const worker = loadWorker([]);
+  for (const notificationId of ["n1", "n2"]) {
+    await worker.dispatch("push", {
+      data: pushData({
+        title: "Clients waiting",
+        tag: "gridgo-desk:topic",
+        data: { notificationId, type: "printer_demand", demandVersion: "3" },
+      }),
+    });
+    expect(worker.showNotification).toHaveBeenLastCalledWith(
+      "Clients waiting",
+      expect.objectContaining({
+        tag: "gridgo-desk:topic",
+        data: {
+          notificationId,
+          href: `/supplier/notice?id=${notificationId}&type=printer_demand&demandVersion=3`,
+          tree: "/supplier/",
+        },
+      }),
+    );
+  }
+});
+
+it("uses a Knock group tag and keeps legacy demand on its own notification ID", async () => {
+  const worker = loadWorker([]);
+  await worker.dispatch("push", {
+    data: pushData({
+      tag: "gridgo-desk:knocks",
+      data: { notificationId: "k", type: "express_knock" },
+    }),
+  });
+  expect(worker.showNotification).toHaveBeenLastCalledWith(
+    "GRIDGO",
+    expect.objectContaining({
+      tag: "gridgo-desk:knocks",
+      data: expect.objectContaining({ href: "/supplier/notice?id=k&type=express_knock" }),
+    }),
+  );
+  await worker.dispatch("push", {
+    data: pushData({
+      tag: "",
+      data: { notificationId: "old", type: "printer_demand", demandVersion: "2" },
+    }),
+  });
+  expect(worker.showNotification).toHaveBeenLastCalledWith(
+    "GRIDGO",
+    expect.objectContaining({
+      tag: "gridgo-desk:old",
+      data: expect.objectContaining({ href: "/supplier/notice?id=old&type=printer_demand" }),
+    }),
+  );
+});
+
 it("shows every push, even with a focused window, because the browser requires it", async () => {
   const worker = loadWorker([
     client("/supplier/jobs", { focused: true, visibilityState: "visible" }),

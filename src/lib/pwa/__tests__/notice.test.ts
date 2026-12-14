@@ -5,6 +5,15 @@ import type { Notification } from "@/lib/api/types";
 import { NOTICE_FALLBACK_HREF, pushedNoticeHref, readPushedNotice } from "../notice";
 
 describe("a tapped phone notification", () => {
+  it("routes counted demand and recaps even when outside the inbox window", () => {
+    const href = (query: string) =>
+      pushedNoticeHref(readPushedNotice(new URLSearchParams(`id=x&type=${query}`)));
+    expect(href("printer_demand&demandVersion=3")).toBe("/supplier/clients-waiting");
+    expect(href("clients_waiting_recap")).toBe("/supplier/clients-waiting");
+    expect(href("printer_demand")).toBe("/supplier/jobs");
+    expect(href("printer_demand&demandVersion=2")).toBe("/supplier/jobs");
+  });
+
   it("opens the job it is about, from the push's own fields", () => {
     const notice = readPushedNotice(
       new URLSearchParams("id=n1&type=shop_job_offered&orderId=ord_1"),

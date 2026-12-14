@@ -120,8 +120,9 @@ iPhone or Android phone like an app and get new jobs on the lock screen.
   sign-out releases it (`POST /web-push/unsubscribe`) so a shared phone stops getting the
   shop's notices.
 - **Worker.** The same `public/desk-alerts-sw.js` shows every push (browsers expect a visible
-  notification for each one) under the Desk alert's tag, so a slip an open tab already
-  raised is replaced, not repeated. A tap opens `/supplier/notice?id=…`, which marks the row
+  notification for each one). Knock and counted demand can supply a top-level `tag` to
+  replace an earlier alert for the same shop and type. Other pushes and older servers
+  use the Desk alert's notification-ID tag. A tap opens `/supplier/notice?id=…`, which marks the row
   read and moves on through `notificationHref`. The worker still has no fetch handler and
   caches nothing.
 - **Screens.** `/supplier/phone-app` (account menu → Phone app) shows both steps; the
@@ -129,6 +130,11 @@ iPhone or Android phone like an app and get new jobs on the lock screen.
   remembered in `gridgo-web.phone-app-invite`). Screenshots: `docs/screenshots/phone-app/`.
 
 ## Inbox destinations
+
+Supplier `printer_demand` version 3 and `clients_waiting_recap` open
+`/supplier/clients-waiting`. The count and jobs come from `GET /me/clients-waiting`,
+including after a recap. A disabled route returns the reader to Jobs. Only the owner
+can open a closed shop using the durations offered by `/me/shop-status`.
 
 `src/lib/live/notificationHref.ts` owns event-to-destination selection. Order rows open
 `/ops/orders/:id` for Operations and `/admin/orders/:id` for Super Admin. Both mount

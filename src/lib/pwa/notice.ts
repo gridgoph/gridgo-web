@@ -3,11 +3,16 @@ import { notificationHref } from "@/lib/live/notificationHref";
 
 /**
  * Where a tapped phone notification lands. The push carries only the slip's
- * id, type and order (the API's lock-screen allowlist), so the inbox row is
+ * id, type, order and counted demand version, so the inbox row is
  * preferred when it is still there: it also names a listing, which the push
  * never does. Same rules as an inbox row (`notificationHref`).
  */
-export type PushedNotice = { id: string; type: string | null; orderId: string | null };
+export type PushedNotice = {
+  id: string;
+  type: string | null;
+  orderId: string | null;
+  demandVersion?: number;
+};
 
 export const NOTICE_FALLBACK_HREF = "/supplier/dashboard";
 
@@ -18,6 +23,7 @@ export function readPushedNotice(params: URLSearchParams): PushedNotice | null {
     id,
     type: params.get("type")?.trim() || null,
     orderId: params.get("orderId")?.trim() || null,
+    ...(params.get("demandVersion") === "3" ? { demandVersion: 3 } : {}),
   };
 }
 
@@ -31,6 +37,7 @@ export function pushedNoticeHref(
     userId: "",
     type: notice.type ?? undefined,
     orderId: notice.orderId,
+    demandVersion: notice.demandVersion,
     title: "",
     body: "",
     read: false,
