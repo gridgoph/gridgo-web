@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   getBigOrder,
+  getBigOrderRequest,
+  replyBigOrderRequest,
   listBigOrderLimits,
   listBigOrders,
   listHeldPayments,
@@ -118,5 +120,48 @@ it.each([
     expect(hidden.some((i) => ["big-orders", "held-payments"].includes(i.icon))).toBe(
       false,
     );
+  },
+);
+
+it.each(["ops", "admin"])(
+  "uses the %s role for versioned, idempotent request replies",
+  async (tree) => {
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () => new Response("{}"),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("window", { location: { pathname: "/" + tree + "/big-orders" } });
+    await getBigOrderRequest("r/a");
+    await replyBigOrderRequest("r/a", 5, { action: "message", text: "Ready?" }, "key");
+    const [[read], [post, init]] = fetch.mock.calls;
+    expect(read).toMatch(/\/ops\/order-flow\/requests\/r%2Fa$/);
+    expect(post).toBe(read + "/reply");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("Idempotency-Key")).toBe("key");
+    expect(new Headers(init.headers).get("X-GRIDGO-Role")).toBe(
+      tree === "ops" ? "ops_admin" : "super_admin",
+    );
+    expect(JSON.parse(String(init.body))).toEqual({
+      expectedVersion: 5,
+      action: "message",
+      text: "Ready?",
+    });
+  },
+);
+
+it.each([
+  ["admin", "super_admin"],
+  ["ops", "ops_admin"],
+] as const)(
+  "routes intake alerts to a request and shared updates to the %s queue",
+  (tree, role) => {
+    const href = (type: string, orderId?: string | null, orderFlowRequestId?: string) =>
+      notificationHref(role, { type, orderId, orderFlowRequestId } as Notification);
+    const queue = `/${tree}/big-orders`;
+    expect(href("ops_big_order_queued", null, "req/1")).toBe(queue + "/req%2F1");
+    expect(href("ops_big_order_queued", "order/2", "req/1")).toBe(queue + "/order%2F2");
+    expect(href("ops_big_order_queued")).toBe(queue);
+    expect(href("order_flow_update", null, "shop/1")).toBe(queue);
+    expect(href("order_flow_update")).toBe(queue);
   },
 );

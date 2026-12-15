@@ -25,8 +25,13 @@ export function notificationHref(role: Role, notification: Notification): string
       return `/${tree}/orders/${encodeURIComponent(notification.orderId)}`;
     if (type === "big_order_limit_updated")
       return tree === "admin" ? "/admin/catalogue/big-order-limits" : "/ops/big-orders/limits";
-    if (type.startsWith("ops_big_order_"))
-      return `/${tree}/big-orders` + (notification.orderId ? `/${encodeURIComponent(notification.orderId)}` : "");
+    if (type.startsWith("ops_big_order_")) {
+      const target = notification.orderId ?? notification.orderFlowRequestId;
+      return `/${tree}/big-orders` + (target ? `/${encodeURIComponent(target)}` : "");
+    }
+    // Staff also receive this event for requests sent directly to shops.
+    // Only an explicit big order notice identifies a staff queue entry.
+    if (type === "order_flow_update") return `/${tree}/big-orders`;
   }
 
   // These events carry no current shop ownership. The former shop loses order

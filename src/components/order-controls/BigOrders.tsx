@@ -11,6 +11,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { listBigOrders, listBigOrderLimits } from "@/lib/api/client";
 import type { BigOrderRow, BigOrderStatus } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
+import { requestLabels, requestReference, useRequestSettings } from "./requestSettings";
 import { Choice, linkStyle, useDesk, type Tree } from "./shared";
 
 export const stages: Record<BigOrderStatus, string> = {
@@ -52,6 +53,8 @@ export function BigOrders({ tree }: { tree: Tree }) {
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
   const [pages, setPages] = useState<string[]>([]);
+  const settings = useRequestSettings();
+  const { enabled } = settings;
   const after = pages.at(-1);
   const { data, reload, fallback, unavailable } = useDesk(
     useCallback(
@@ -66,15 +69,19 @@ export function BigOrders({ tree }: { tree: Tree }) {
         }),
       [status, q, after, assigned, service, include],
     ),
-    ["orders", "settings"],
+    enabled ? ["orders", "settings", "notifications"] : ["orders", "settings"],
   );
   const limits = useDesk(listBigOrderLimits, ["catalog"]);
   if (unavailable) return fallback;
+  if (!settings.loaded && data?.items.some((row) => row.orderId === null))
+    return settings.fallback;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-body text-text-secondary">
-          At or above the product limit at checkout. Review changes only the queue.
+          {enabled
+            ? "Review requests before checkout and track orders at or above the product limit."
+            : "At or above the product limit at checkout. Review changes only the queue."}
         </p>
         <Link
           className={linkStyle}
@@ -157,28 +164,38 @@ export function BigOrders({ tree }: { tree: Tree }) {
               Whole queue · {data.counts.open} open · {data.counts.pending_review} pending
               review · {data.counts.total} total
             </span>
-            <Button variant="outline" onClick={() => void reload()}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void settings.reload();
+                void reload();
+              }}
+            >
               Refresh
             </Button>
           </div>
           <DataTable<BigOrderRow>
             caption="Big orders"
-            data={data.items}
-            getRowId={(row) => row.orderId}
+            data={data.items.filter((row) => row.orderId || (enabled && row.requestId))}
+            getRowId={(row) => row.orderId ?? row.requestId}
             pageSize={25}
             columns={[
               {
                 id: "order",
-                header: "Order",
+                header: enabled ? "Request or order" : "Order",
                 primary: true,
                 cell: (row) => (
                   <div className="flex flex-col whitespace-normal">
                     <Link
                       className={linkStyle}
-                      href={`/${tree}/big-orders/${encodeURIComponent(row.orderId)}`}
+                      title={row.requestId}
+                      href={`/${tree}/big-orders/${encodeURIComponent(row.orderId ?? row.requestId)}`}
                     >
-                      {row.invoiceNumber || row.orderId}
+                      {row.orderId === null
+                        ? requestReference(row.requestId)
+                        : row.invoiceNumber || row.orderId}
                     </Link>
+                    {row.orderId === null && <span>{requestLabels[row.orderState]}</span>}
                     <span className="text-caption text-text-secondary">
                       {formatDateTime(row.bigOrder.flaggedAt)}
                     </span>
@@ -229,7 +246,9 @@ export function BigOrders({ tree }: { tree: Tree }) {
                 variant="secondary"
                 nativeButton={false}
                 render={
-                  <Link href={`/${tree}/big-orders/${encodeURIComponent(row.orderId)}`} />
+                  <Link
+                    href={`/${tree}/big-orders/${encodeURIComponent(row.orderId ?? row.requestId)}`}
+                  />
                 }
               >
                 Review
