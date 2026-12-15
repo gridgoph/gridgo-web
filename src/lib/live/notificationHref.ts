@@ -15,6 +15,20 @@ import { clientTransferNotice } from "@/lib/shop-notices";
 export function notificationHref(role: Role, notification: Notification): string | null {
   const type = notification.type ?? "";
 
+  if (role === "super_admin" || role === "ops_admin") {
+    const tree = role === "super_admin" ? "admin" : "ops";
+    // These shop failure notices have no refund request to open in the inbox.
+    if (
+      notification.orderId &&
+      (type === "refund_waiting" || type === "refund_simulated" || type === "refund_unpaid")
+    )
+      return `/${tree}/orders/${encodeURIComponent(notification.orderId)}`;
+    if (type === "big_order_limit_updated")
+      return tree === "admin" ? "/admin/catalogue/big-order-limits" : "/ops/big-orders/limits";
+    if (type.startsWith("ops_big_order_"))
+      return `/${tree}/big-orders` + (notification.orderId ? `/${encodeURIComponent(notification.orderId)}` : "");
+  }
+
   // These events carry no current shop ownership. The former shop loses order
   // access after replacement, while the new shop finds its offer in Jobs.
   if (role === "supplier") {
@@ -159,6 +173,14 @@ export function notificationHref(role: Role, notification: Notification): string
   if (isServiceReview(type)) {
     if (role === "super_admin") return "/admin/verification?tab=services";
     if (role === "ops_admin") return "/ops/service-lines";
+  }
+
+  if (type.startsWith("organization_logo.") || type === "member_perk.monthly_set") {
+    const tree = role === "super_admin" ? "admin" : role === "ops_admin" ? "ops" : null;
+    if (!tree) return null;
+    return notification.organizationUserId
+      ? `/${tree}/organizations/${encodeURIComponent(notification.organizationUserId)}`
+      : `/${tree}/partner-organizations`;
   }
 
   // Partner, member and perk notices say what happened, never to whom: staff

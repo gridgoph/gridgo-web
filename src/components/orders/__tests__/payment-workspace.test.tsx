@@ -123,3 +123,13 @@ it("shows a failed decision and keeps the payment available for recovery", async
   expect(screen.getByRole("button", { name: "Confirm balance payment" })).toBeEnabled();
   expect(moneyRow("Paid")).toHaveTextContent("₱412.65");
 });
+
+it("shows the API's payment hold without treating it as the balance or a payout", async () => {
+  order.heldPayment = { status: "held", releaseDueAt: null, releasedAt: null, releasedBy: null };
+  renderWorkspace();
+  expect(await screen.findByText("Held by GRIDGO")).toBeInTheDocument();
+  expect(screen.getByText("Waiting for client handover")).toBeInTheDocument();
+  expect(screen.getByText("Shop payouts are checked separately.")).toBeInTheDocument();
+  expect(moneyRow("Remaining")).toHaveTextContent("₱137.55");
+  expect(mutations).toEqual([]);
+});

@@ -51,6 +51,7 @@ import { SampleBatchHoldSettings } from "@/components/settings/SampleBatchHoldSe
 import { CoverSpineSettings } from "@/components/settings/CoverSpineSettings";
 import { FoundingTesterLaunch } from "@/components/settings/FoundingTesterLaunch";
 import { TesterInviteSettings } from "@/components/settings/TesterInviteSettings";
+import { OrderSwitches } from "@/components/order-controls/OrderSwitches";
 import { ShopEarlyAccessSettings } from "@/components/settings/ShopEarlyAccessSettings";
 import { ColourDetectionSettings } from "@/components/settings/ColourDetectionSettings";
 import { RiderTrackingSettings } from "@/components/settings/RiderTrackingSettings";
@@ -517,7 +518,7 @@ export function OperationalSettings() {
         ? `Saved. Orders placed from now on${riderPart ? ` ${riderPart.slice(2, -1)} and` : ""}`
         : `Saved. Orders placed from now on carry a ${formatRatePercent(next.serviceFeeRateBps)} service fee${riderPart} and`;
       setSaveOk(
-        `${feePart} price delivery from these zones, and issue windows opened from now use the new length.${discountPart}${checkoutPart} Orders already placed keep the figures they were given.`,
+        `${feePart} price delivery from these zones, and issue windows opened from now use the new length.${next.heldPayments ? " Held payment windows stay at 24 hours." : ""}${discountPart}${checkoutPart} Orders already placed keep the figures they were given.`,
       );
     } catch (err) {
       if (err instanceof ApiError && err.code === "settings_version_conflict") {
@@ -893,12 +894,23 @@ export function OperationalSettings() {
         onConflict={() => load(true)}
       />
 
+      <OrderSwitches
+        settings={settings}
+        disabled={busy || refreshError !== null}
+        onSaved={(next) => {
+          settingsRef.current = next;
+          setSettings(next);
+        }}
+        onConflict={() => load(true)}
+      />
+
       <section className="gg-card p-3" aria-labelledby="window-heading">
         <h2 id="window-heading" className="text-h3 text-text-primary m-0">
           Issue window
         </h2>
         <p className="text-body text-text-secondary m-0 mt-1 mb-3 max-w-prose">
           {ISSUE_WINDOW_COPY}
+          {settings.heldPayments && " Orders under the held payments rule always have 24 hours after handover."}
         </p>
         <FieldGroup>
           <Field>

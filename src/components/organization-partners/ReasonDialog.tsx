@@ -30,6 +30,8 @@ export function ReasonDialog({
   confirmLabel,
   busyLabel = "Saving…",
   destructive = false,
+  disabled = false,
+  sharedReason = false,
   onConfirm,
   onClose,
   onStale,
@@ -41,6 +43,8 @@ export function ReasonDialog({
   confirmLabel: string;
   busyLabel?: string;
   destructive?: boolean;
+  disabled?: boolean;
+  sharedReason?: boolean;
   /** Throws when the change was not saved. */
   onConfirm: (reason: string) => Promise<void>;
   onClose: () => void;
@@ -52,7 +56,7 @@ export function ReasonDialog({
   const [error, setError] = useState<string | null>(null);
 
   async function confirm() {
-    if (busy) return;
+    if (busy || disabled) return;
     if (!reason.trim()) {
       setError("Write why, for the audit log.");
       return;
@@ -100,7 +104,9 @@ export function ReasonDialog({
             }}
           />
           <FieldDescription id={`${id}-help`}>
-            Kept in the audit log with this change. The organization does not see it.
+            {sharedReason
+              ? "The officer sees this reason in Partnership. It also goes in the audit log."
+              : "Kept in the audit log with this change. The organization does not see it."}
           </FieldDescription>
         </Field>
         {error ? (
@@ -114,7 +120,7 @@ export function ReasonDialog({
           </AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "primary"}
-            disabled={busy}
+            disabled={busy || disabled}
             onClick={(event) => {
               event.preventDefault();
               void confirm();

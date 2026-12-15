@@ -43,6 +43,16 @@ export type PartnerResults = {
 };
 
 export type OrganizationPartner = {
+  logoFileId?: string | null;
+  logoReview?: {
+    status: "pending" | "approved" | "rejected";
+    fileId: string;
+    submittedAt: string;
+    decidedAt?: string;
+    reason?: string;
+  } | null;
+  monthlyPerk?: MonthlyPerk | null;
+  monthlyBudgetLeftMinor?: number | null;
   userId: string;
   organizationName: string | null;
   label: string;
@@ -148,4 +158,53 @@ export async function removePartnerPerk(
     json("DELETE", input),
   );
   return body.partner;
+}
+
+export type MonthlyTerms = { rateBps: number; maxOrdersPerMonth: number };
+export type MonthlyPerk = MonthlyTerms &
+  Pick<MemberPerk, "enabled" | "budgetCapMinor" | "endsAt" | "version">;
+
+export type OrganizationDiscount = {
+  version: number;
+  officialReceiptsReleased: boolean;
+  enabled: boolean;
+  status: "live" | "starting_soon";
+  tiers: { fromMinor: number; rateBps: number }[];
+};
+
+export function getOrganizationDiscount() {
+  return apiRequest<OrganizationDiscount>("/ops/organization-discount");
+}
+
+export function saveOrganizationDiscount(
+  input: Pick<OrganizationDiscount, "enabled" | "officialReceiptsReleased"> & Write,
+) {
+  return apiRequest<OrganizationDiscount>(
+    "/ops/organization-discount",
+    json("PUT", input),
+  );
+}
+
+export async function reviewOrganizationLogo(
+  userId: string,
+  input: Write & { fileId: string; decision: "approved" | "rejected" },
+) {
+  return (
+    await apiRequest<{ partner: OrganizationPartner }>(
+      partnerPath(userId) + "/logo",
+      json("PUT", input),
+    )
+  ).partner;
+}
+
+export async function saveMonthlyPerk(
+  userId: string,
+  input: Write & Omit<MonthlyPerk, "version">,
+) {
+  return (
+    await apiRequest<{ partner: OrganizationPartner }>(
+      partnerPath(userId) + "/monthly-perk",
+      json("PUT", input),
+    )
+  ).partner;
 }

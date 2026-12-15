@@ -250,6 +250,15 @@ describe("notificationHref", () => {
     ).toBe("/supplier/jobs/ord_9");
   });
 
+  it.each(["refund_waiting", "refund_simulated", "refund_unpaid"])(
+    "opens %s on the staff order workspace when there is no refund request",
+    (type) => {
+      const row = note({ type, orderId: "ord/9" });
+      expect(notificationHref("ops_admin", row)).toBe("/ops/orders/ord%2F9");
+      expect(notificationHref("super_admin", row)).toBe("/admin/orders/ord%2F9");
+    },
+  );
+
   it("opens a client refund notice on the refund inbox for that order", () => {
     for (const type of ["refund_requested", "refund_unknown", "refund_supplier_paid"]) {
       const row = note({ type, orderId: "ord_9", title: "Client refund" });
@@ -536,4 +545,13 @@ it("opens the shop list for a map visibility change, never the sign-up queue", (
   expect(notificationHref("ops_admin", notice)).toBe("/ops/shop-hours");
   expect(notificationHref("super_admin", notice)).toBe("/admin/shop-hours");
   expect(String(notificationHref("supplier", notice))).not.toMatch(/shop-hours/);
+});
+
+it("routes logo reviews and monthly changes to the correct organization tree", () => {
+  for (const type of ["organization_logo.submitted", "member_perk.monthly_set"]) {
+    const row = note({ type, organizationUserId: "test/id" });
+    expect(notificationHref("super_admin", row)).toBe("/admin/organizations/test%2Fid");
+    expect(notificationHref("ops_admin", row)).toBe("/ops/organizations/test%2Fid");
+    expect(notificationHref("supplier", row)).toBeNull();
+  }
 });

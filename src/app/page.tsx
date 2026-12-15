@@ -11,6 +11,7 @@ import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { preferredPortalRole } from "@/lib/auth/portal-access";
 import { homeForRole } from "@/lib/routes";
+import { hasBoothAccess } from "@/lib/api/member-cards";
 import { discoverShopInvites, listMyShopMemberships } from "@/lib/api/shop-team";
 import { ShopRemovedNotice } from "@/components/shop-team/ShopAccessNotices";
 import { JOIN_TOKEN_KEY } from "@/components/shop-team/JoinTeam";
@@ -33,6 +34,10 @@ export default function HomePage() {
   const destinationRole = preferredPortalRole(auth.memberships);
   const removedFromShop =
     auth.status === "unavailable" && auth.accessError === "shop_access_removed";
+  const staffMember =
+    auth.status === "mapped" &&
+    !destinationRole &&
+    auth.memberships.some(({ role }) => role === "staff");
   const noPortal =
     auth.status === "unmapped" ||
     removedFromShop ||
@@ -70,12 +75,17 @@ export default function HomePage() {
         router.replace(SIGNUP_PATH);
         return;
       }
+      if (staffMember && (await hasBoothAccess().catch(() => false))) {
+        router.replace("/staff/member-cards");
+        return;
+      }
       setInviteCheck("none");
     })();
-  }, [noPortal, removedFromShop, inviteCheck, router]);
+  }, [noPortal, removedFromShop, inviteCheck, router, staffMember]);
 
   // A locked shared shop PC opens its "Who's working?" picker, in the shop's tree.
-  const sharedPcLocked = auth.status === "unavailable" && isWorkerLockCode(auth.accessError);
+  const sharedPcLocked =
+    auth.status === "unavailable" && isWorkerLockCode(auth.accessError);
   useEffect(() => {
     if (sharedPcLocked) router.replace("/supplier/dashboard");
   }, [sharedPcLocked, router]);

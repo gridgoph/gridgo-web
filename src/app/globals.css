@@ -263,6 +263,7 @@
 
 /* shadcn utilities map to CSS variables defined on :root / .dark */
 @theme inline {
+  --color-organization-tile: #1c294a;
   --font-sans: "InstrumentSans-Regular", system-ui, Arial, sans-serif;
   --font-heading: "InstrumentSans-Bold", system-ui, Arial, sans-serif;
 

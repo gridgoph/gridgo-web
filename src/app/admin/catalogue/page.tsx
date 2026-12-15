@@ -17,10 +17,17 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { getTaxonomy, listSupplierServices } from "@/lib/api/client";
+import { getSettings, getTaxonomy, listSupplierServices } from "@/lib/api/client";
 import type { SupplierService, Taxonomy, TaxonomySubcategory } from "@/lib/api/types";
 
 export default function AdminCataloguePage() {
+  const [supportsLimits, setSupportsLimits] = useState(false);
+  useEffect(() => {
+    void getSettings().then(
+      (settings) => setSupportsLimits(typeof settings.bigOrders?.enabled === "boolean"),
+      () => setSupportsLimits(false),
+    );
+  }, []);
   const [taxonomy, setTaxonomy] = useState<Taxonomy | null>(null);
   const [services, setServices] = useState<SupplierService[]>([]);
   const [starterNames, setStarterNames] = useState<Record<string, string>>({});
@@ -100,6 +107,15 @@ export default function AdminCataloguePage() {
           changes what shops can file. It does not write their prices, paper, or photos.
         </p>
         <div className="flex flex-wrap gap-2">
+          {supportsLimits && (
+            <Button
+              variant="secondary"
+              nativeButton={false}
+              render={<Link href="/admin/catalogue/big-order-limits" />}
+            >
+              Big order limits
+            </Button>
+          )}
           <Button variant="secondary" disabled={loading} onClick={() => void load()}>
             Refresh
           </Button>

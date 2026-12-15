@@ -13,6 +13,7 @@ type SessionAuth = () => Promise<{ userId: string | null }>;
 export function requiresPortalSession(pathname: string): boolean {
   return (
     pathname === "/" ||
+    pathname === "/staff/member-cards" ||
     pathname === "/supplier" ||
     pathname.startsWith("/supplier/") ||
     pathname === "/ops" ||
@@ -77,6 +78,7 @@ export const config = {
   matcher: [
     "/",
     "/login",
+    "/staff/member-cards",
     "/signup",
     "/supplier/:path*",
     "/ops/:path*",

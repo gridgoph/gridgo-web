@@ -97,6 +97,12 @@ import type {
   PayoutMilestoneCode,
   OperatingTiming,
   PlatformSettings,
+  BigOrderAction,
+  BigOrderDetail,
+  BigOrderRow,
+  BigOrderStatus,
+  HeldPaymentRow,
+  ProductLimit,
   PortalRole,
   PortalRoleProjection,
   PostAnnouncementInput,
@@ -491,6 +497,7 @@ async function request<T>(
 // Lists read by both the shell and its desks. Query strings (including page
 // cursors) stay part of the key. Never replace complete lists with one page.
 const SHARED_LIST_PATHS = new Set([
+  "/settings",
   "/orders",
   "/jobs",
   "/users",
@@ -4987,4 +4994,58 @@ export async function updateShopMoneyPolicy(
     { method: "PATCH", body: JSON.stringify(input) },
   );
   return body.policy;
+}
+
+export function listBigOrderLimits() {
+  return request<{ enabled: boolean; limits: ProductLimit[] }>("/ops/big-order-limits");
+}
+
+export function updateBigOrderLimit(
+  service: ProductLimit,
+  bigOrderLimit: ProductLimit["bigOrderLimit"],
+  reason: string,
+) {
+  return request<{ limit: ProductLimit }>(`/ops/big-order-limits/${encodeURIComponent(service.serviceId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ expectedVersion: service.version, reason, bigOrderLimit }),
+  });
+}
+
+export function listBigOrders({ includeReviewData, ...query }: {
+  status: BigOrderStatus | "open" | "all";
+  assignedTo?: string;
+  q?: string;
+  serviceId?: string;
+  after?: string;
+  includeReviewData: boolean;
+}) {
+  const path = "/ops/big-orders" + buildQuery({ ...query, limit: 25 });
+  return request<{
+    items: BigOrderRow[];
+    counts: Record<BigOrderStatus | "open" | "total", number>;
+    nextCursor: string | null;
+  }>(includeReviewData ? withReviewData(path) : path);
+}
+
+export function getBigOrder(id: string) {
+  return request<{ bigOrder: BigOrderDetail }>(`/ops/big-orders/${encodeURIComponent(id)}`);
+}
+
+export function updateBigOrder(id: string, expectedVersion: number, { action, ...fields }: BigOrderAction) {
+  return request<{ bigOrder: BigOrderDetail }>(`/ops/big-orders/${encodeURIComponent(id)}/${action}`, {
+    method: "POST",
+    body: JSON.stringify({ expectedVersion, ...fields }),
+  });
+}
+
+export function listHeldPayments({ includeReviewData, ...query }: {
+  status?: HeldPaymentRow["status"];
+  limit: number;
+  offset: number;
+  includeReviewData: boolean;
+}) {
+  const path = "/ops/held-payments" + buildQuery(query);
+  return request<{ items: HeldPaymentRow[]; total: number }>(
+    includeReviewData ? withReviewData(path) : path,
+  );
 }

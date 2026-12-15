@@ -362,7 +362,7 @@ function Partnership({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 id="perk-heading" className="text-h3 text-text-primary m-0">
-              Member perk
+              {partner.monthlyPerk ? "Fixed member perk" : "Member perk"}
             </h3>
             <StatusChip
               {...(reaches || state !== "on" ? PERK_CHIP[state] : PERK_CHIP.off)}
@@ -373,7 +373,7 @@ function Partnership({
               ? "This organization has its own perk, used instead of the standard one."
               : source === "standard"
                 ? "Uses the standard perk, the same as other partners."
-                : "No perk has been set, so members get no money off."}
+                : "No fixed perk has been set."}
           </p>
           {setting ? <PerkPreview perk={setting} label={partner.label} /> : null}
           {!reaches && state === "on" ? (

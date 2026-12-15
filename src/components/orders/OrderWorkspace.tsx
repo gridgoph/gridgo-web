@@ -114,6 +114,7 @@ import {
 } from "@/components/orders/ReleaseMilestoneDialog";
 import { Timeline } from "@/components/orders/Timeline";
 import { OrderActions } from "@/components/orders/OrderActions";
+import { PaymentStatus } from "@/components/order-controls/PaymentStatus";
 import { ProblemReportPanel } from "@/components/problem-reports/ProblemReportPanel";
 import { FileRefundDialog, type FiledRequest } from "@/components/refunds/dialogs";
 import {
@@ -517,6 +518,15 @@ export function OrderWorkspace({
     if (!problemOpen) return;
     setOpen((current) => (current.includes("problem") ? current : [...current, "problem"]));
   }, [problemOpen]);
+
+  // The held payments desk also links to resolved reports. Their accordion
+  // stays closed on ordinary workspace visits.
+  const hasReports = !!issues?.length;
+  useEffect(() => {
+    if (!hasReports || window.location.hash !== "#problem") return;
+    setOpen((current) => (current.includes("problem") ? current : [...current, "problem"]));
+    document.getElementById("problem")?.scrollIntoView?.({ block: "center" });
+  }, [hasReports, orderId]);
 
   const steps = useMemo(() => (order ? stepsFor(order) : []), [order]);
 
@@ -952,6 +962,14 @@ export function OrderWorkspace({
           <p className="text-caption text-text-muted m-0 mt-2">
             Any refund is a manual transfer. This record does not move money.
           </p>
+        </div>
+      ) : null}
+
+      {order.heldPayment ? (
+        <div className="gg-card flex flex-wrap items-center gap-3 p-3">
+          <span className="text-body">Client payment</span>
+          <PaymentStatus payment={order.heldPayment} />
+          <span className="text-caption text-text-secondary">Shop payouts are checked separately.</span>
         </div>
       ) : null}
 
