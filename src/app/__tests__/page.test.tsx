@@ -77,7 +77,9 @@ describe("portal landing", () => {
     (authState as { accessError?: string | null }).accessError = "shop_access_removed";
     render(<HomePage />);
     expect(
-      await screen.findByRole("heading", { name: "You're no longer on this shop's team" }),
+      await screen.findByRole("heading", {
+        name: "You're no longer on this shop's team",
+      }),
     ).toBeVisible();
     expect(shopTeam.listMyShopMemberships).not.toHaveBeenCalled();
     (authState as { accessError?: string | null }).accessError = null;
@@ -107,4 +109,28 @@ describe("portal landing", () => {
 
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/admin/overview"));
   });
+});
+
+const booth = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("@/lib/api/member-cards", () => ({ hasBoothAccess: booth }));
+
+it("keeps the existing landing for non-booth staff", async () => {
+  authState.memberships = [{ role: "staff" }];
+  render(<HomePage />);
+  expect(
+    await screen.findByRole("heading", { name: "Portal access has not been assigned" }),
+  ).toBeVisible();
+  expect(replaceMock).not.toHaveBeenCalled();
+});
+
+it("opens the staff check without displacing an existing portal landing", async () => {
+  authState.memberships = [{ role: "staff" }];
+  booth.mockResolvedValueOnce(true);
+  const page = render(<HomePage />);
+  await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/staff/member-cards"));
+  authState.memberships.push({ role: "supplier" });
+  page.rerender(<HomePage />);
+  await waitFor(() =>
+    expect(replaceMock).toHaveBeenLastCalledWith("/supplier/dashboard"),
+  );
 });

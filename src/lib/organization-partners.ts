@@ -450,6 +450,12 @@ export function capAlreadyReached(
 const ERROR_COPY: Record<string, string> = {
   verified_organization_required:
     "This organization is not verified, or has no officer of record, so it cannot be a partner yet. Nothing was changed.",
+  logo_review_stale:
+    "The submitted logo changed. Check the latest submission before reviewing.",
+  settings_version_conflict:
+    "Settings changed. Check the latest receipt and discount settings before saving.",
+  official_receipts_required:
+    "Confirm that official receipts have been released before turning on tiers.",
   organization_partner_stale:
     "Someone else changed this partnership a moment ago. The latest version is shown. Check it, then save again.",
   member_perk_stale:
@@ -468,7 +474,10 @@ const ERROR_COPY: Record<string, string> = {
 export function isStale(err: unknown): boolean {
   return (
     isApiError(err) &&
-    (err.code === "organization_partner_stale" || err.code === "member_perk_stale")
+    (err.code === "organization_partner_stale" ||
+      err.code === "member_perk_stale" ||
+      err.code === "logo_review_stale" ||
+      err.code === "settings_version_conflict")
   );
 }
 

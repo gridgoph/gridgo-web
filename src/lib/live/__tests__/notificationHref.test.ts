@@ -546,3 +546,12 @@ it("opens the shop list for a map visibility change, never the sign-up queue", (
   expect(notificationHref("super_admin", notice)).toBe("/admin/shop-hours");
   expect(String(notificationHref("supplier", notice))).not.toMatch(/shop-hours/);
 });
+
+it("routes logo reviews and monthly changes to the correct organization tree", () => {
+  for (const type of ["organization_logo.submitted", "member_perk.monthly_set"]) {
+    const row = note({ type, organizationUserId: "test/id" });
+    expect(notificationHref("super_admin", row)).toBe("/admin/organizations/test%2Fid");
+    expect(notificationHref("ops_admin", row)).toBe("/ops/organizations/test%2Fid");
+    expect(notificationHref("supplier", row)).toBeNull();
+  }
+});

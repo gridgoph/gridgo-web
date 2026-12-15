@@ -22,6 +22,7 @@ import { BellRing, CalendarClock, FileText, HeartHandshake, Send } from "lucide-
 
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
 import { Detail } from "@/components/approvals/applicant-identity";
+import { PartnershipPanel } from "@/components/organization-partners/PartnershipPanel";
 import { OfficerHistory } from "@/components/organizations/OfficerHistory";
 import {
   AlertDialog,
@@ -115,14 +116,14 @@ export function OrganizationDetail({ tree, userId }: { tree: Tree; userId: strin
   }
 
   const standing = organizationStanding(organization);
-  const name = organization.name || "Organization";
 
   return (
     <div className="flex w-full flex-col gap-3">
+      <PartnershipPanel key={userId} tree={tree} organization={organization} />
       <header className="gg-card flex flex-col gap-3 p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-h2 text-text-primary m-0 break-words">{name}</h2>
+
             <p className="text-body text-text-secondary m-0 mt-1">
               {[organization.school, organization.email].filter(Boolean).join(", ") ||
                 "No school or login email on record"}

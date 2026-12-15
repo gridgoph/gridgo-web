@@ -11,7 +11,7 @@ export type Role = "client" | "supplier" | "rider" | "ops_admin" | "super_admin"
 export type PortalRole = Extract<Role, "supplier" | "ops_admin" | "super_admin">;
 
 export type RoleMembership = {
-  role: Role;
+  role: Role | "staff";
 };
 
 export type ApprovalCaseSummary = {
