@@ -787,8 +787,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "ops-founding-testers",
           href: "/ops/founding-testers",
-          label: "Founding Testers",
-          title: "Founding Testers",
+          label: "Founding Users",
+          title: "Founding Users",
           icon: "founding-testers",
           ready: true,
           placeholderBody: "",
@@ -1274,8 +1274,8 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
         {
           id: "admin-founding-testers",
           href: "/admin/founding-testers",
-          label: "Founding Testers",
-          title: "Founding Testers",
+          label: "Founding Users",
+          title: "Founding Users",
           icon: "founding-testers",
           ready: true,
           placeholderBody: "",
@@ -1728,6 +1728,7 @@ export const SHOP_MANAGER_NAV_IDS: ReadonlySet<string> = new Set([
 const SHOP_STAFF_EXTRA_PATHS: readonly string[] = [
   "/supplier/phone-app",
   "/supplier/notice",
+  "/supplier/clients-waiting",
 ];
 
 /**
@@ -1885,6 +1886,7 @@ export function contextTitleForPath(
   // The rail says Capacity; the page says what it is for (shop redesign PR 12).
   if (pathname === "/supplier/capacity") return "How much you can make";
   if (pathname === "/supplier/notice") return "Opening update";
+  if (pathname === "/supplier/clients-waiting") return "Clients waiting";
   if (pathname.startsWith("/supplier/catalogue/")) return "Product";
   if (pathname === "/admin/catalogue/jobs/new") return "Add print job";
   if (pathname.startsWith("/admin/catalogue/jobs/")) return "Print job";

@@ -38,9 +38,9 @@ function offsetFromPage(page: string | null): number {
 }
 
 /**
- * Every client account's five Founding Tester steps, label, reward and invite
+ * Every client account's five Founding User steps, label, reward and invite
  * counts, for Operations and Super Admin (`GET /ops/founding-testers`, 100 a
- * page), with this month's tester budget. Read-only: the API counts and
+ * page), with this month's Founding User budget. Read-only: the API counts and
  * awards. Each row opens the client's account in the caller's tree.
  */
 export function FoundingTestersList({ tree }: { tree: "ops" | "admin" }) {
@@ -79,8 +79,8 @@ export function FoundingTestersList({ tree }: { tree: "ops" | "admin" }) {
         setError(
           isApiError(err)
             ? err.status === 403
-              ? "Only Operations and Super Admin can read Founding Tester progress."
-              : opsErrorMessage(err, "Could not load Founding Tester progress. Retry.")
+              ? "Only Operations and Super Admin can read Founding User progress."
+              : opsErrorMessage(err, "Could not load Founding User progress. Retry.")
             : "Could not reach the API. Check the connection, then retry.",
         );
       } finally {
@@ -232,7 +232,7 @@ export function FoundingTestersList({ tree }: { tree: "ops" | "admin" }) {
           loading={pending}
         />
         <StatCard
-          label="Founding Testers"
+          label="Founding Users"
           value={earned != null ? earned.toLocaleString("en-PH") : "—"}
           hint="Clients who earned the label"
           icon={Award}
@@ -267,7 +267,7 @@ export function FoundingTestersList({ tree }: { tree: "ops" | "admin" }) {
           data={rows ?? []}
           loading={pending || stale}
           getRowId={(row) => row.clientId}
-          caption="Founding Tester progress"
+          caption="Founding User progress"
           filterPlaceholder="Filter this page…"
           itemLabel="clients"
           pageSize={FOUNDING_TESTERS_PAGE_SIZE}
@@ -290,7 +290,7 @@ export function FoundingTestersList({ tree }: { tree: "ops" | "admin" }) {
 
       {range || pages.previous != null || pages.next != null ? (
         <nav
-          aria-label="Founding Tester pages"
+          aria-label="Founding User pages"
           className="flex flex-wrap items-center justify-between gap-3"
         >
           <span className="text-caption text-text-muted tabular-nums" role="status">

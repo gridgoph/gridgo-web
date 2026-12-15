@@ -9,7 +9,7 @@
  *
  * Message in:  { type: "gridgo-desk-alert-show", alert }
  * Message out: { type: "gridgo-desk-alert-click", notificationId, href }
- * Push in:     { title, body, data: { notificationId, type, orderId, at }, url }
+ * Push in:     { title, body, data: { notificationId, type, orderId, at, demandVersion }, url, tag? }
  */
 
 const SHOW = "gridgo-desk-alert-show";
@@ -126,14 +126,16 @@ function noticePath(data) {
   const query = new URLSearchParams({ id });
   if (text(data.type)) query.set("type", text(data.type));
   if (text(data.orderId)) query.set("orderId", text(data.orderId));
+  if (data.type === "printer_demand" && (data.demandVersion === "3" || data.demandVersion === 3))
+    query.set("demandVersion", "3");
   return `${PUSH_NOTICE}?${query.toString()}`;
 }
 
 /*
  * Every push is shown, even while the app is open: iOS and Chrome both expect a
  * visible notification for each push and may end the subscription otherwise.
- * The tag is the Desk alert's, so a slip already raised by an open tab is
- * replaced in place instead of announced twice.
+ * A grouped push replaces its predecessor. Older servers and ordinary slips
+ * use the Desk alert's tag. The newest slip id always owns the click.
  */
 async function showPush(payload) {
   const data = payload.data && typeof payload.data === "object" ? payload.data : payload;
@@ -142,7 +144,7 @@ async function showPush(payload) {
   const href = noticePath(data) || portalPath(payload.url) || PUSH_TREE;
   await self.registration.showNotification(title, {
     body: text(payload.body),
-    tag: notificationId ? `gridgo-desk:${notificationId}` : "gridgo-push",
+    tag: text(payload.tag) || (notificationId ? `gridgo-desk:${notificationId}` : "gridgo-push"),
     icon: PUSH_ICON,
     badge: PUSH_BADGE,
     data: { href, notificationId, tree: PUSH_TREE },

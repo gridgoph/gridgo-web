@@ -37,6 +37,7 @@ import {
   manilaDayEnd,
   manilaDayStart,
   minorStringIsNegative,
+  voucherDisplayName,
   voucherErrorMessage,
 } from "@/lib/vouchers";
 
@@ -165,7 +166,7 @@ export function VoucherLedger({
     (id: string) =>
       campaigns === null
         ? "…"
-        : (campaigns.find((campaign) => campaign.id === id)?.name ?? "Deleted campaign"),
+        : voucherDisplayName(campaigns.find((campaign) => campaign.id === id)?.name, "Deleted campaign"),
     [campaigns],
   );
 
@@ -310,7 +311,7 @@ export function VoucherLedger({
                 <SelectItem value={ANY}>Every campaign</SelectItem>
                 {(campaigns ?? []).map((campaign) => (
                   <SelectItem key={campaign.id} value={campaign.id}>
-                    {campaign.name}
+                    {voucherDisplayName(campaign.name)}
                   </SelectItem>
                 ))}
               </SelectContent>

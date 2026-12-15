@@ -324,7 +324,7 @@ describe("Admin roles sign-ins", () => {
     expect(namesIn(screen.getByRole("table"))).toEqual(["North Press"]);
   }, 20000);
 
-  it("lists every account on Sign-ins whatever the Directory's Founding Tester filter", async () => {
+  it("lists every account on Sign-ins whatever the Directory's Founding User filter", async () => {
     const user = userEvent.setup();
     const ana = person({
       id: "user_ana",
@@ -357,8 +357,8 @@ describe("Admin roles sign-ins", () => {
     expect(await within(await screen.findByRole("table")).findByText("North Press")).toBeVisible();
     expect(screen.queryByText("Rico Santos")).not.toBeInTheDocument();
 
-    const testerFilter = screen.getByRole("group", { name: "Founding Tester" });
-    await user.click(within(testerFilter).getByRole("button", { name: "Founding Testers" }));
+    const testerFilter = screen.getByRole("group", { name: "Founding User" });
+    await user.click(within(testerFilter).getByRole("button", { name: "Founding Users" }));
     await waitFor(() => expect(screen.queryByText("North Press")).toBeNull());
     expect(within(screen.getByRole("table")).getByText("Ana Client")).toBeVisible();
 

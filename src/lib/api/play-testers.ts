@@ -3,7 +3,7 @@
  * (contract `gridgo-api/docs/TESTER_PROGRAM_API.md`).
  *
  * Operations and Super Admin only. A test operations login is refused
- * (`403 test_operations_forbidden`). Separate from Founding Tester: nothing
+ * (`403 test_operations_forbidden`). Separate from Founding User: nothing
  * here earns a reward. This is the only file that knows these field names.
  */
 

@@ -56,8 +56,8 @@ async function readAllInvites(inviterId: string): Promise<TesterInvite[] | null>
 
 /**
  * One client account for Operations and Super Admin (`GET /users/:id`): who
- * it is, its Founding Tester label, five steps and reward, the friends it
- * invited (`GET /ops/tester-invites?inviterId=`), and every tester reward it
+ * it is, its Founding User label, five steps and reward, the friends it
+ * invited (`GET /ops/tester-invites?inviterId=`), and every Founding User reward it
  * is part of. The voucher's private code is the client's and is never shown.
  * Super Admin voids or resumes a reward from the rewards list here.
  */
@@ -220,7 +220,7 @@ export function ClientAccount({
       <section className="gg-card p-3" aria-labelledby="founding-tester-heading">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 id="founding-tester-heading" className="text-h3 text-text-primary m-0">
-            Founding Tester
+            Founding User
           </h2>
           {/* An earned label already sits beside the name. */}
           {label && !tester?.label ? (
@@ -230,8 +230,8 @@ export function ClientAccount({
         {!tester || !label || !reward ? (
           <p className="text-body text-text-secondary m-0 mt-2 max-w-prose">
             {account.role === "client"
-              ? "Founding Tester progress is not available yet. It appears here once the service is updated."
-              : "Founding Tester missions belong to client accounts. This account is not a client."}
+              ? "Founding User progress is not available yet. It appears here once the service is updated."
+              : "Founding User missions belong to client accounts. This account is not a client."}
           </p>
         ) : (
           <>
@@ -296,7 +296,7 @@ export function ClientAccount({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="tester-rewards-heading" className="text-h3 text-text-primary m-0">
-              Tester rewards
+              Founding User rewards
             </h2>
             <Link
               href={`/${tree}/referrals?inviterId=${encodeURIComponent(userId)}`}

@@ -70,10 +70,11 @@ afterEach(() => {
 it("shows Super Admin the Operations order queue with every link in /admin", async () => {
   const { container } = render(<AdminOrdersPage />);
 
-  expect(await screen.findByRole("heading", { name: "Check the artwork 1" })).toBeVisible();
-  const review = screen.getByRole("region", { name: "Review finished work" });
+  const work = within(await screen.findByRole("table", { name: "Needs action" }));
+  expect(work.getByText("Check the artwork")).toBeVisible();
+  expect(work.getByRole("button", { name: "Open" })).toHaveAttribute("href", "/admin/orders/ord_art");
   expect(
-    within(within(review).getByRole("table")).getByRole("button", { name: "Review" }),
+    work.getByRole("button", { name: "Review" }),
   ).toHaveAttribute("href", "/admin/finished-work?order=ord_review");
   const shop = screen.getByRole("table", { name: "Orders at With the shop" });
   expect(within(shop).getByRole("button", { name: "Open" })).toHaveAttribute(

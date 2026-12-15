@@ -377,12 +377,12 @@ export type User = {
   lastAuthenticatedAt?: string | null;
   /**
    * Client rows of `GET /users` only: whether the account has earned the
-   * Founding Tester label. Never present on a shop or rider row.
+   * Founding User label. Never present on a shop or rider row.
    */
   foundingTester?: boolean;
 };
 
-// ---- Founding Tester missions ----
+// ---- Founding User missions ----
 // Contracts: gridgo-api docs/FOUNDING_TESTER_API.md (the five-step path,
 // invites, rewards and monthly budget) over docs/VOUCHERS_API.md, "Founding
 // Tester missions".
@@ -406,7 +406,8 @@ export type FoundingTesterRewardStatus =
 /** One client's missions, label and reward, as staff read it. */
 export type FoundingTesterProgress = {
   eligible: boolean;
-  label: "Founding Tester" | null;
+  // Older servers still return the original label.
+  label: "Founding User" | "Founding Tester" | null;
   awardedAt: string | null;
   /** An older API sends only the three original keys. */
   missions: Partial<Record<FoundingTesterMission, boolean>>;
@@ -425,7 +426,7 @@ export type TesterInviteCounts = {
   completed: number;
 };
 
-/** `GET /users/:id` for a client: the full Founding Tester projection. */
+/** `GET /users/:id` for a client: the full Founding User projection. */
 export type ClientAccount = Omit<User, "foundingTester"> & {
   foundingTester?: FoundingTesterProgress;
   reviewData?: boolean;
@@ -2511,7 +2512,21 @@ export type ShopKnock = {
   statusMessage?: string;
 };
 
+/** GET /me/clients-waiting returns anonymous job facts, nearest first. */
+export type ClientsWaiting = {
+  /** Includes matches beyond the first 50 rows. */
+  count: number;
+  closed: boolean;
+  clients: (ShopKnock["job"]["items"][number] & {
+    productType: ShopKnock["job"]["productType"];
+    distanceMeters: number;
+    needed: "now";
+  })[];
+};
+
 export type Notification = {
+  /** Numeric on inbox and stream rows. Only version 3 opens Clients waiting. */
+  demandVersion?: number;
   /** Only a single express_knock notice names a job. */
   knockId?: string;
   knockCount?: number;
@@ -2892,13 +2907,13 @@ export type PlatformSettings = {
    */
   coverSpineRequired?: boolean;
   /**
-   * Founding Tester cutoff: only client accounts created strictly before this
+   * Founding User cutoff: only client accounts created strictly before this
    * UTC instant can earn the label. Null means every client account can.
    * Super Admin writes it; absent on an API from before the missions.
    */
   foundingTesterLaunchAt?: string | null;
   /**
-   * Founding Tester vouchers a Manila month may issue, in whole centavos;
+   * Founding User vouchers a Manila month may issue, in whole centavos;
    * null is no limit, 0 pauses every new reward. Absent on an older API.
    */
   testerMonthlyBudgetMinor?: number | null;
@@ -3039,7 +3054,7 @@ export type UpdateSettingsInput = {
   coverSpineRequired?: boolean;
   /**
    * Super Admin: only client accounts created strictly before this UTC
-   * instant can earn the Founding Tester label; null opens it to every client.
+   * instant can earn the Founding User label; null opens it to every client.
    */
   foundingTesterLaunchAt?: string | null;
   /** Super Admin: whole centavos a Manila month for tester vouchers; null is no limit. */
@@ -4437,7 +4452,7 @@ export type IssueReport = {
 export type IssueReportReporter = {
   id: string;
   name: string | null;
-  /** Founding Tester eligible. */
+  /** Founding User eligible. */
   tester: boolean;
   /** Confirming a report of theirs now would earn the one-time voucher. */
   bugRewardAvailable: boolean;

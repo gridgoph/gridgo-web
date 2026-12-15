@@ -33,6 +33,7 @@ import {
   isoToManilaLocal,
   testerDraft,
   validateCampaignDraft,
+  voucherDisplayName,
   voucherErrorIsStale,
   voucherErrorMessage,
   type CampaignDraft,
@@ -138,7 +139,7 @@ function EditorBody({
   return (
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>{isNew ? "New voucher campaign" : `Edit ${editing.name}`}</DialogTitle>
+        <DialogTitle>{isNew ? "New voucher campaign" : `Edit ${voucherDisplayName(editing.name)}`}</DialogTitle>
         <DialogDescription>
           A campaign starts as a draft. Nothing reaches a client until you launch it and,
           for a campaign GRIDGO issues, send it to a list.

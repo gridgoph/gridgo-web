@@ -12,7 +12,7 @@ export default function OpsFoundingTestersPage() {
         <SkeletonCards
           count={3}
           lines={2}
-          label="Loading Founding Testers"
+          label="Loading Founding Users"
           className="gap-3"
         />
       }

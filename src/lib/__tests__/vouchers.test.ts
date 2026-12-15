@@ -9,6 +9,7 @@ import {
   canReissue,
   canVoid,
   countdown,
+  draftFromCampaign,
   formatMinorString,
   inWalletTab,
   inputFromDraft,
@@ -27,6 +28,7 @@ import {
   testerDraft,
   validateCampaignDraft,
   validityText,
+  voucherDisplayName,
   voucherErrorMessage,
 } from "@/lib/vouchers";
 
@@ -63,7 +65,36 @@ const voucher: Voucher = {
   cashValue: false,
 };
 
+it.each([
+  ["Thank you, Founding Tester", "Thank you, Founding User"],
+  [" founding tester invite reward ", "Founding User invite reward"],
+  ["Founding Testers", "Founding Users"],
+  ["Founding User invite reward", "Founding User invite reward"],
+  ["Founding 30", "Founding 30"],
+  ["Soft-launch tester thanks", "Soft-launch tester thanks"],
+  ["Founding TestersClub", "Founding TestersClub"],
+  [null, "Voucher"],
+  [" ", "Voucher"],
+])("displays the campaign name %s with current wording", (name, expected) => {
+  expect(voucherDisplayName(name)).toBe(expected);
+});
+
 describe("campaign form", () => {
+  it("leaves the campaign name and code intact when editing other terms", () => {
+    const draft = draftFromCampaign({
+      ...campaign,
+      status: "draft",
+      mode: "shared",
+      name: "Founding Tester thanks",
+    });
+    expect(voucherDisplayName(draft.name)).toBe("Founding User thanks");
+    expect(inputFromDraft({ ...draft, days: "10" })).toMatchObject({
+      name: "Founding Tester thanks",
+      code: campaign.code,
+      validityDays: 10,
+    });
+  });
+
   it("starts the tester preset at ₱15, issued by GRIDGO, seven days", () => {
     const input = inputFromDraft(testerDraft());
     expect(input).toMatchObject({

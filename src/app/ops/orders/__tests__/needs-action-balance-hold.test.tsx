@@ -100,15 +100,11 @@ afterEach(() => {
 it("confirms a balance sent on the road from the queue, and leaves a held dispatch out", async () => {
   render(<OpsOrdersPage />);
 
-  expect(await screen.findByRole("heading", { name: "Confirm payment 1" })).toBeVisible();
-  const payments = within(screen.getByRole("region", { name: "Confirm payment" })).getByRole(
-    "table",
-  );
-  const row = within(payments).getByText("Balance pending").closest("tr")!;
-
-  const rider = screen.getByRole("region", { name: "Assign rider" });
-  expect(within(rider).getByRole("heading", { name: "Assign rider 1" })).toBeVisible();
-  expect(within(rider).queryByText("Held banner")).not.toBeInTheDocument();
+  const work = await screen.findByRole("table", { name: "Needs action" });
+  const row = within(work).getByText("Balance pending").closest("tr")!;
+  const rider = within(work).getByText("Free banner").closest("tr")!;
+  expect(within(rider).getByRole("button", { name: "Assign rider" })).toBeVisible();
+  expect(within(work).queryByText("Held banner")).not.toBeInTheDocument();
 
   // The held order rests with the shop, saying why, with no assignment offered.
   const shop = screen.getByRole("table", { name: "Orders at With the shop" });

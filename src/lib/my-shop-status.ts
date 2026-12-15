@@ -23,6 +23,7 @@ import type { ShopHours } from "@/lib/api/types";
 
 export type NightJobs = "off" | "until_21" | "until_23" | "all_night";
 export type PauseChoice = "one_hour" | "today";
+export type OpenFor = 60 | 180 | "midnight";
 export type NightWindow = { night: string; startsAt: string; endsAt: string };
 
 export type MyShopStatus = {
@@ -35,6 +36,7 @@ export type MyShopStatus = {
   isOpenNow: boolean;
   /** Optional ISO timestamp when today's current open window ends. */
   openUntil?: string | null;
+  openOptions?: OpenFor[];
   nextOpeningAt: string | null;
   temporarilyClosed: boolean;
   expressEnabled: boolean;
@@ -48,6 +50,7 @@ export type MyShopStatus = {
 };
 
 export type MyShopStatusPatch = {
+  openFor?: OpenFor;
   temporarilyClosed?: boolean;
   expressEnabled?: boolean;
   nightJobs?: NightJobs;
@@ -88,6 +91,12 @@ export function normalizeMyShopStatus(raw: unknown): MyShopStatus | null {
   const night = isRecord(raw.nightWindow) ? raw.nightWindow : null;
   const startsAt = isoOf(night?.startsAt);
   const endsAt = isoOf(night?.endsAt);
+  const options = isRecord(raw.openOptions) ? raw.openOptions : null;
+  const minutes = Array.isArray(options?.minutes) ? options.minutes : [];
+  const openOptions: OpenFor[] = [];
+  if (minutes.includes(60)) openOptions.push(60);
+  if (minutes.includes(180)) openOptions.push(180);
+  if (options?.midnight === true) openOptions.push("midnight");
   return {
     version: raw.version as number,
     shopName: typeof raw.shopName === "string" && raw.shopName.trim() ? raw.shopName : null,
@@ -95,6 +104,7 @@ export function normalizeMyShopStatus(raw: unknown): MyShopStatus | null {
     todayHours,
     isOpenNow: raw.isOpenNow === true,
     openUntil: isoOf(raw.openUntil),
+    openOptions,
     nextOpeningAt: isoOf(raw.nextOpeningAt),
     temporarilyClosed: hours?.temporarilyClosed === true,
     expressEnabled: raw.expressEnabled !== false,

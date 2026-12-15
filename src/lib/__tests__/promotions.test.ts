@@ -100,6 +100,13 @@ describe("checkDraft", () => {
     });
   });
 
+  it("uses the Founding User name for the existing mission amount", () => {
+    const result = checkDraft({ ...base, mission: "20" }, settings);
+    expect(result.patch).toEqual({ rewards: { missionMinor: 2000 } });
+    expect(result.changes).toEqual(["Founding User reward ₱15.00 to ₱20.00"]);
+    expect(fixFieldsText(["mission"])).toBe("Fix Founding User reward to save.");
+  });
+
   it("sends nothing when nothing changed, dates included", () => {
     expect(checkDraft(base, settings)).toEqual({ errors: {}, patch: {}, changes: [] });
   });

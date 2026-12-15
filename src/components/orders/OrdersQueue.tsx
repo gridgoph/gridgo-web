@@ -21,7 +21,9 @@ import {
   type Stage,
 } from "@/app/ops/_lib/pipeline";
 import { ordersAwaitingClientPayment } from "@/app/ops/_lib/payments";
-import { FileCheckQueue } from "@/components/orders/FileCheckQueue";
+import { fileCheckReviewSlot, fileCheckWaitSeconds, fileCheckWaitsOnPayment } from "@/lib/file-check";
+import { FileCheckQueue, ReviewWait } from "@/components/orders/FileCheckQueue";
+import { arrivalsFirst, useOrderArrivals } from "./useOrderArrivals";
 import { NeedsActionQueue } from "@/components/orders/NeedsActionQueue";
 import { ReceiptScanMark } from "@/components/orders/ReceiptScan";
 import {
@@ -43,6 +45,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { SkeletonLines } from "@/components/ui/loading";
 import { ApiError, listOrders } from "@/lib/api/client";
 import type { Order } from "@/lib/api/types";
+import { useShopAccess } from "@/lib/auth/shop-access";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { useQueueContext } from "@/lib/live/useQueueContext";
 import { useLegalInboxReload } from "@/lib/live/useLegalInboxReload";
@@ -69,8 +72,8 @@ import { finishedReviewWaitingCount } from "@/lib/shop-handover";
  * queue; every link stays in the caller's own tree.
  *
  * It opens on Needs action, ahead of the stages: the orders Operations can
- * act on, grouped by that action and oldest first. The stage tables under
- * those groups are the orders that need nothing from Operations.
+ * act on, new arrivals first and then longest wait. The stage tables below
+ * are the orders that need nothing from Operations.
  */
 export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
   const base = `/${tree}`;
@@ -80,7 +83,21 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
   const raw = params.get("stage");
   const requested = VIEWS.some((view) => view.id === raw) ? (raw as View) : null;
 
-  const [orders, setOrders] = useState<Order[] | null>(null);
+  const { accountId } = useShopAccess();
+  const [snapshot, setSnapshot] = useState<{ orders: Order[]; includesTests: boolean } | null>(null);
+  const orders = snapshot?.orders ?? null;
+  // GRIDGO's hours (the file check's strip, and when dispatch opens), the
+  // API's dispatch offers, and the minute clock the rail shares. A failed
+  // read only drops what it would have added.
+  const context = useQueueContext();
+  const hours = context.hours ?? null;
+
+  const arrivals = useOrderArrivals(orders, {
+    accountId,
+    includeReviewData: snapshot?.includesTests,
+    dispatchable: context.dispatchable,
+  });
+  const { fresh, opened } = arrivals;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [stage, setStage] = useState<View>(requested ?? NEEDS_ACTION);
@@ -92,9 +109,10 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
       setLoading(true);
       setError(null);
       try {
-        setOrders(await listOrders({ includeReviewData }));
+        const orders = await listOrders({ includeReviewData });
+        setSnapshot({ orders, includesTests: includeReviewData });
       } catch (err) {
-        setOrders(null);
+        setSnapshot(null);
         setError(
           err instanceof ApiError
             ? `Could not load orders (${err.code}).`
@@ -113,12 +131,6 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
     void load();
   }, [load]);
 
-  // GRIDGO's hours (the file check's strip, and when dispatch opens), the
-  // API's dispatch offers, and the minute clock the rail shares. A failed
-  // read only drops what it would have added.
-  const context = useQueueContext();
-  const hours = context.hours ?? null;
-
   const counts = useMemo(() => stageCounts(orders ?? []), [orders]);
   const waiting = useMemo(
     () =>
@@ -136,10 +148,9 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
     const inStage = ordersInStage(orders ?? [], stage);
     // Longest wait first: the order that has been sitting there most is the one
     // somebody is wondering about.
-    return [...inStage].sort((a, b) =>
-      (a.updatedAt || "").localeCompare(b.updatedAt || ""),
-    );
-  }, [orders, stage]);
+    inStage.sort((a, b) => (a.updatedAt || "").localeCompare(b.updatedAt || ""));
+    return arrivalsFirst(inStage, fresh, (order) => order.id);
+  }, [orders, stage, fresh]);
 
   // Not counted anywhere: nothing to confirm yet, but they must stay findable.
   const awaitingClient = useMemo(
@@ -164,7 +175,9 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
         primary: true,
         sortValue: (order) => order.title ?? "",
         filterValue: (order) => queueOrderFilterValue(order, shopCounts),
-        cell: (order) => <QueueOrderCell order={order} shopCounts={shopCounts} />,
+        cell: (order) => (
+          <QueueOrderCell order={order} shopCounts={shopCounts} fresh={fresh.has(order.id)} />
+        ),
       },
       {
         id: "status",
@@ -197,6 +210,20 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
         sortValue: (order) => (operationsAction(order, context) ? 0 : 1),
         cell: (order) => {
           const action = operationsAction(order, context);
+          if (!action && fileCheckWaitsOnPayment(order)) {
+            const now = context.nowMs ?? Date.now();
+            return (
+              <div className="flex flex-col items-start gap-1">
+                Client payment
+                <ReviewWait
+                  seconds={fileCheckWaitSeconds(order, now, context.hours)}
+                  slot={fileCheckReviewSlot(order, now, context.hours)}
+                  requestedAt={order.fileCheck?.requestedAt ?? null}
+                  now={now}
+                />
+              </div>
+            );
+          }
           const hold = action ? null : workHoldOf(order, context);
           return (
             <span
@@ -245,7 +272,7 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
         ),
       },
     ],
-    [shopCounts, context],
+    [shopCounts, context, fresh],
   );
 
   if (loading && !orders) return <SkeletonLines lines={6} />;
@@ -339,6 +366,7 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
       {stage === NEEDS_ACTION ? (
         <>
           <NeedsActionQueue
+            arrivals={arrivals}
             orders={orders ?? []}
             hours={hours}
             context={context}
@@ -353,9 +381,15 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
               )
               .sort((a, b) => (a.updatedAt || "").localeCompare(b.updatedAt || ""));
             if (resting.length === 0) return null;
+            const label = entry.id === "payment" ? "Payment first" : entry.label;
             return (
-              <section key={entry.id} className="flex flex-col gap-3" aria-label={entry.label}>
-                <p className="text-body text-text-secondary m-0">{entry.hint}</p>
+              <section key={entry.id} className="flex flex-col gap-3" aria-label={label}>
+                <h2 className="text-h3 text-text-primary m-0">
+                  {label} ({resting.length})
+                </h2>
+                <p className="text-body text-text-secondary m-0">
+                  {entry.id === "payment" ? "No payment to confirm yet." : entry.hint}
+                </p>
                 <DataTable
                   columns={columns}
                   data={resting}
@@ -376,10 +410,10 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
           })}
         </>
       ) : stage === "qa" ? (
-        // The file check is its own queue: oldest first, a live wait, and Pass
-        // or Send back from the row. Orders still in payment review show their
-        // wait beneath it.
+        // Pass or Send back from the row. Orders still in payment review
+        // show their wait beneath it.
         <FileCheckQueue
+          arrivals={arrivals}
           orders={orders ?? []}
           onChanged={load}
           hours={hours}
@@ -428,6 +462,7 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
                 <DataTableRowAction
                   label="Open"
                   icon={Eye}
+                  onClick={() => opened(order.id)}
                   href={`${base}/orders/${order.id}`}
                 />
               )}

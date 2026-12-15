@@ -4,7 +4,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import type { VoucherCampaign } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { MODE_COPY, presentCampaignStatus, validityText } from "@/lib/vouchers";
+import { MODE_COPY, presentCampaignStatus, validityText, voucherDisplayName } from "@/lib/vouchers";
 
 /**
  * A campaign drawn as the voucher it hands out: the face value large on the
@@ -28,10 +28,11 @@ export function VoucherTicket({
   className?: string;
 }) {
   const status = presentCampaignStatus(campaign.status);
+  const name = voucherDisplayName(campaign.name);
   const mode = MODE_COPY[campaign.mode];
   return (
     <article
-      aria-label={`${campaign.name}, ${formatPhp(campaign.valueMinor)} voucher`}
+      aria-label={`${name}, ${formatPhp(campaign.valueMinor)} voucher`}
       className={cn(
         "bg-surface border-outline relative grid overflow-hidden rounded-card border md:grid-cols-[minmax(0,1fr)_minmax(11rem,15rem)]",
         className,
@@ -39,7 +40,7 @@ export function VoucherTicket({
     >
       <div className="flex min-w-0 flex-col gap-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 className="text-h3 text-text-primary m-0 min-w-0 break-words">{campaign.name}</h2>
+          <h2 className="text-h3 text-text-primary m-0 min-w-0 break-words">{name}</h2>
           <StatusChip tone={status.tone} label={status.label} icon={status.icon} />
         </div>
         <p className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1">

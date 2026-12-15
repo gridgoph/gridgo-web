@@ -44,10 +44,10 @@ function reporterName(reporter: IssueReportReporter): string {
   return reporter.name?.trim() || "The reporter";
 }
 
-/** "Ana · Founding Tester", or how an anonymous report arrived. */
+/** "Ana · Founding User", or how an anonymous report arrived. */
 export function reporterLine(reporter: IssueReportReporter | null | undefined): string {
   if (!reporter) return "Sent without signing in";
-  return `${reporterName(reporter)} · ${reporter.tester ? "Founding Tester" : "Not a Founding Tester"}`;
+  return `${reporterName(reporter)} · ${reporter.tester ? "Founding User" : "Not a Founding User"}`;
 }
 
 /** What confirming now would do for the reporter, from `bugRewardAvailable`. */
@@ -61,7 +61,7 @@ export function voucherPreview(report: IssueReport): { rewarded: boolean; text: 
   if (reporter.tester) {
     return { rewarded: false, text: `No voucher: ${reporterName(reporter)} already got their bug-report voucher.` };
   }
-  return { rewarded: false, text: `No voucher: ${reporterName(reporter)} is not a Founding Tester.` };
+  return { rewarded: false, text: `No voucher: ${reporterName(reporter)} is not a Founding User.` };
 }
 
 export type VoucherResult = StatePresentation & { detail: string | null };
@@ -91,13 +91,13 @@ export function voucherResult(confirmation: IssueReportBugConfirmation): Voucher
             label: "Voucher voided",
             tone: "neutral",
             icon: "ban",
-            detail: "It was on hold for the tester budget and voided before it went out.",
+            detail: "It was on hold for the Founding User budget and voided before it went out.",
           }
         : {
             label: "Voucher on hold",
             tone: "warning",
             icon: "clock",
-            detail: `This month's tester budget is used up. Super Admin can resume the ${amount} voucher in Founding testers.`,
+            detail: `This month's Founding User budget is used up. Super Admin can resume the ${amount} voucher in Founding Users.`,
           };
     case "already_rewarded":
       return {
@@ -107,7 +107,7 @@ export function voucherResult(confirmation: IssueReportBugConfirmation): Voucher
         detail: "The reporter already got their bug-report voucher.",
       };
     case "not_tester":
-      return { label: "No voucher", tone: "neutral", icon: "circle-dashed", detail: "The reporter is not a Founding Tester." };
+      return { label: "No voucher", tone: "neutral", icon: "circle-dashed", detail: "The reporter is not a Founding User." };
     case "no_reporter":
       return { label: "No voucher", tone: "neutral", icon: "circle-dashed", detail: "It was sent without signing in." };
   }
@@ -126,7 +126,7 @@ export function confirmBugErrorCopy(err: unknown): string {
     if (err.code === "issue_report_self_confirmation") return "You sent this report, so a teammate has to confirm it.";
     if (err.code === "issue_report_not_found") return "This report no longer exists. Press Refresh.";
     if (err.code === "tester_budget_overflow") {
-      return "The tester budget could not take this voucher. Nothing was confirmed. Ask Super Admin to check the budget.";
+      return "The Founding User budget could not take this voucher. Nothing was confirmed. Ask Super Admin to check the budget.";
     }
     if (err.kind === "forbidden") return "Your account cannot confirm bugs.";
   }

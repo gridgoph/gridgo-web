@@ -16,6 +16,21 @@ function note(partial: Partial<Notification>): Notification {
 }
 
 describe("notificationHref", () => {
+  it("opens the live supplier list only for counted demand and the morning recap", () => {
+    for (const row of [
+      note({ type: "printer_demand", demandVersion: 3 }),
+      note({ type: "clients_waiting_recap" }),
+    ]) {
+      expect(notificationHref("supplier", row)).toBe("/supplier/clients-waiting");
+      expect(notificationHref("ops_admin", row)).toBeNull();
+      expect(notificationHref("super_admin", row)).toBeNull();
+    }
+    for (const demandVersion of [undefined, 1, 2]) {
+      const row = note({ type: "printer_demand", demandVersion, title: "2 clients near you want to print now" });
+      expect(notificationHref("supplier", row)).toBe("/supplier/jobs");
+    }
+  });
+
   it("opens a single knock or the grouped queue only in the shop", () => {
     const single = note({ type: "express_knock", knockId: "a/b" });
     expect(notificationHref("supplier", single)).toBe("/supplier/jobs/knocks/a%2Fb");
@@ -457,7 +472,7 @@ it("opens voucher activity on the Super Admin log and the Operations lookup", ()
   }
 });
 
-it("opens Founding Tester notices on the progress view in each staff tree", () => {
+it("opens Founding User notices on the progress view in each staff tree", () => {
   for (const type of ["founding_tester_reminder", "founding_tester_awarded"]) {
     expect(notificationHref("super_admin", note({ type }))).toBe("/admin/founding-testers");
     expect(notificationHref("ops_admin", note({ type }))).toBe("/ops/founding-testers");

@@ -55,8 +55,8 @@ const voucher = (overrides: Partial<Voucher>): Voucher => ({
 
 // Programme ownership comes from the reward rows' voucher ids, never names:
 // the campaign voucher below is named like a tester reward and is not one.
-const missionVoucher = voucher({ id: "vch_mission", name: "Thank you" });
-const inviteVoucher = voucher({ id: "vch_invite", name: "Welcome", status: "void" });
+const missionVoucher = voucher({ id: "vch_mission", name: "Thank you, Founding Tester" });
+const inviteVoucher = voucher({ id: "vch_invite", name: "Founding Tester invite reward", status: "void" });
 const campaignAvailable = voucher({ id: "vch_camp", name: "Founding Tester thanks" });
 const campaignVoided = voucher({ id: "vch_camp_void", name: "Promo", status: "void" });
 
@@ -120,23 +120,24 @@ afterEach(() => {
 
 const card = async (name: RegExp) => within(await screen.findByRole("article", { name }));
 
-it("offers no void or reissue on a Founding Tester voucher, and links to its reward", async () => {
+it("offers no void or reissue on a Founding User voucher, and links to its reward", async () => {
   render(<VoucherLookup tree="admin" clientId="c1" onClientChange={vi.fn()} />);
 
-  const mission = await card(/^Thank you,/);
-  expect(mission.getByText(/Founding Tester mission reward\./)).toBeVisible();
+  const mission = await card(/^Thank you, Founding User,/);
+  expect(mission.getByText(/Founding User mission reward\./)).toBeVisible();
   expect(
-    mission.getByRole("link", { name: "Manage it in Founding Tester rewards" }),
+    mission.getByRole("link", { name: "Manage it in Founding User rewards" }),
   ).toHaveAttribute("href", "/admin/founding-testers/c1");
   expect(mission.queryByRole("button", { name: "Void" })).toBeNull();
 
-  const invite = await card(/^Welcome,/);
-  expect(invite.getByText(/Founding Tester invite reward/)).toBeVisible();
+  const invite = await card(/^Founding User invite reward,/);
+  expect(invite.getByText("Founding User invite reward")).toBeVisible();
+  expect(invite.getByText(/Founding User invite reward, shared/)).toBeVisible();
   expect(invite.queryByRole("button", { name: "Reissue" })).toBeNull();
 
   // A campaign voucher keeps both, whatever it is called.
   expect(
-    (await card(/^Founding Tester thanks,/)).getByRole("button", { name: "Void" }),
+    (await card(/^Founding User thanks,/)).getByRole("button", { name: "Void" }),
   ).toBeVisible();
   expect((await card(/^Promo,/)).getByRole("button", { name: "Reissue" })).toBeVisible();
   expect(api.listTesterRewards).toHaveBeenCalledWith(
@@ -148,8 +149,9 @@ it("offers no void or reissue on a Founding Tester voucher, and links to its rew
 it("promises a reissue only for a voucher known not to be a tester reward", async () => {
   render(<VoucherLookup tree="admin" clientId="c1" onClientChange={vi.fn()} />);
   fireEvent.click(
-    (await card(/^Founding Tester thanks,/)).getByRole("button", { name: "Void" }),
+    (await card(/^Founding User thanks,/)).getByRole("button", { name: "Void" }),
   );
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Founding User thanks");
   expect(
     within(await screen.findByRole("dialog")).getByText(
       /You can reissue it until it expires/,
@@ -161,12 +163,12 @@ it("without the tester rewards, does not promise a reissue, and explains a manag
   api.listTesterRewards.mockRejectedValue(new ApiError(503, { error: "unavailable" }));
   render(<VoucherLookup tree="admin" clientId="c1" onClientChange={vi.fn()} />);
 
-  fireEvent.click((await card(/^Thank you,/)).getByRole("button", { name: "Void" }));
+  fireEvent.click((await card(/^Thank you, Founding User,/)).getByRole("button", { name: "Void" }));
   let dialog = within(await screen.findByRole("dialog"));
   expect(dialog.queryByText(/You can reissue it until it expires/)).toBeNull();
   expect(
     dialog.getByText(
-      /a Founding Tester reward cannot, and voiding one voids the whole reward/,
+      /a Founding User reward cannot, and voiding one voids the whole reward/,
     ),
   ).toBeVisible();
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
@@ -175,17 +177,17 @@ it("without the tester rewards, does not promise a reissue, and explains a manag
   api.reissueVoucher.mockRejectedValue(
     new ApiError(409, { error: "tester_reward_managed" }),
   );
-  fireEvent.click((await card(/^Welcome,/)).getByRole("button", { name: "Reissue" }));
+  fireEvent.click((await card(/^Founding User invite reward,/)).getByRole("button", { name: "Reissue" }));
   dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Reason"), {
     target: { value: "Client asked" },
   });
   fireEvent.click(dialog.getByRole("button", { name: "Reissue voucher" }));
   expect(
-    await dialog.findByText(/is a Founding Tester reward, so it cannot be reissued here/),
+    await dialog.findByText(/is a Founding User reward, so it cannot be reissued here/),
   ).toBeVisible();
   expect(
-    dialog.getByRole("link", { name: "Open Founding Tester rewards" }),
+    dialog.getByRole("link", { name: "Open Founding User rewards" }),
   ).toHaveAttribute("href", "/admin/founding-testers/c1");
   expect(screen.queryByText(/tester_reward_managed/)).toBeNull();
   // The wallet re-reads, so ownership can be learnt again.
@@ -194,9 +196,9 @@ it("without the tester rewards, does not promise a reissue, and explains a manag
 
 it("lets Operations see which vouchers are tester rewards, in its own tree", async () => {
   render(<VoucherLookup tree="ops" clientId="c1" onClientChange={vi.fn()} />);
-  const mission = await card(/^Thank you,/);
+  const mission = await card(/^Thank you, Founding User,/);
   expect(
-    mission.getByRole("link", { name: "See it in Founding Tester rewards" }),
+    mission.getByRole("link", { name: "See it in Founding User rewards" }),
   ).toHaveAttribute("href", "/ops/founding-testers/c1");
   expect(screen.queryByRole("button", { name: "Void" })).toBeNull();
 });
