@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import React from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { HeldPayment, PlatformSettings } from "@/lib/api/types";
+import { useLiveReload } from "@/lib/live/useLiveReload";
 import { TestOperationsProvider } from "@/lib/auth/test-operations";
 import { BigOrderLimits } from "../BigOrderLimits";
 import { BigOrderReview } from "../BigOrderReview";
@@ -869,4 +871,126 @@ it("uses the queue version to close an intake and warns that it ends the client 
     reason: "Client withdrew",
   });
   expect(screen.queryByText("Send quote")).toBeNull();
+});
+
+it.each(["intake", "handoff", "queue"])(
+  "waits for slow settings on the %s without a false empty state or duplicate read",
+  async (screenName) => {
+    mockIntake();
+    let finish!: (settings: typeof switches) => void;
+    api.getSettings.mockReturnValueOnce(
+      new Promise<typeof switches>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    if (screenName === "handoff") {
+      api.getBigOrder.mockRejectedValue(new ApiError(404, {}));
+      api.getBigOrderRequest.mockResolvedValue({ deal: { ...deal, orderId: "order-1" } });
+    }
+    if (screenName === "queue") {
+      api.listBigOrders.mockResolvedValue({
+        items: [intake],
+        counts: { total: 1, open: 1, pending_review: 1 },
+      });
+      render(<BigOrders tree="ops" />);
+    } else render(<BigOrderReview tree="ops" id={intake.requestId} />);
+    await waitFor(() => expect(api.getSettings).toHaveBeenCalledOnce());
+    expect(screen.getByText("Loading…")).toBeVisible();
+    expect(screen.queryByText("Currently unavailable")).toBeNull();
+    expect(screen.queryByText("No matching big orders")).toBeNull();
+    expect(api.getBigOrderRequest).not.toHaveBeenCalled();
+    await act(async () => finish(switches));
+    if (screenName === "queue") {
+      expect((await screen.findAllByText("Request · req/1"))[0]).toBeVisible();
+      expect(api.listBigOrders).toHaveBeenCalledOnce();
+    } else {
+      expect(
+        await screen.findByText(
+          screenName === "handoff" ? "Order placed" : "For the event",
+        ),
+      ).toBeVisible();
+      expect(api.getBigOrder).toHaveBeenCalledOnce();
+      expect(api.getBigOrderRequest).toHaveBeenCalledOnce();
+    }
+  },
+);
+
+it.each(["queue", "intake"])(
+  "retries a failed settings read from the %s",
+  async (screenName) => {
+    mockIntake();
+    api.getSettings.mockRejectedValueOnce(new Error("network"));
+    render(
+      screenName === "queue" ? (
+        <BigOrders tree="admin" />
+      ) : (
+        <BigOrderReview tree="admin" id={intake.requestId} />
+      ),
+    );
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("Currently unavailable")).toBeNull();
+    expect(api.getBigOrderRequest).not.toHaveBeenCalled();
+    click("Refresh");
+    if (screenName === "queue") {
+      expect((await screen.findAllByText("Request · req/1"))[0]).toBeVisible();
+      expect(screen.getAllByText("GG-01")[0]).toBeVisible();
+    } else {
+      await screen.findByText("For the event");
+      expect(api.getBigOrder).toHaveBeenCalledTimes(2);
+    }
+    expect(api.getSettings).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("preserves drafts on a transient live settings error and honours an explicit rollback", async () => {
+  mockIntake();
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await screen.findByLabelText("Note to client (optional)");
+  type("Message to client", "Draft reply");
+  type("Note to client (optional)", "Draft quote");
+  const refresh = vi
+    .mocked(useLiveReload)
+    .mock.calls.find(([keys]) => keys.includes("notifications"))![1];
+  api.getSettings.mockRejectedValueOnce(new ApiError(503, {}));
+  await act(async () => {
+    await refresh();
+  });
+  expect(api.getSettings).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Message to client")).toHaveValue("Draft reply");
+  expect(screen.getByLabelText("Note to client (optional)")).toHaveValue("Draft quote");
+  api.getSettings.mockResolvedValueOnce({
+    ...switches,
+    newOrderFlow: { enabled: false },
+  });
+  await act(async () => {
+    await refresh();
+  });
+  expect(screen.getByText("Currently unavailable")).toBeVisible();
+  expect(screen.queryByLabelText("Message to client")).toBeNull();
+  expect(api.getBigOrderRequest).toHaveBeenCalledTimes(2);
+});
+
+it("revalidates a confirmed ready time that passed while the quote was idle", async () => {
+  mockIntake();
+  api.getBigOrderRequest.mockResolvedValue({
+    request: { ...request, selection: { supplierId: "shop", addressId: "addr" } },
+    deal,
+  });
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await screen.findByLabelText("Ready by (Manila)");
+  type("Ready by (Manila)", "2099-10-10T12:00");
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("button", { name: "Send quote" })).toBeEnabled();
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2099-10-10T04:00:00Z"));
+  try {
+    click("Send quote");
+    expect(api.replyBigOrderRequest).not.toHaveBeenCalled();
+    expect(screen.getByText("Choose a future time.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Send quote" })).toBeDisabled();
+    type("Ready by (Manila)", "2099-10-10T13:00");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(screen.queryByText("Choose a future time.")).toBeNull();
+  } finally {
+    now.mockRestore();
+  }
 });

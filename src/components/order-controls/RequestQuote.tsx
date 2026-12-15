@@ -78,7 +78,12 @@ export function RequestQuote({
   ]);
   const checked = confirmed === terms && valid;
   function submit() {
-    if (busy || !checked || !readyAt || Date.parse(readyAt) <= Date.now()) return;
+    if (busy || !checked || !readyAt) return;
+    if (Date.parse(readyAt) <= Date.now()) {
+      // Revalidate on click even if the form has been idle since confirmation.
+      setConfirmed(undefined);
+      return;
+    }
     send({
       action: rate === "schedule" ? "schedule" : "offer",
       supplierId,

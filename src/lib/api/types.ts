@@ -2542,6 +2542,8 @@ export type Notification = {
   announcementId?: string | null;
   /** Organization reminders and notices name the organization account. */
   organizationUserId?: string | null;
+  /** Category requests can arrive before there is an order. */
+  orderFlowRequestId?: string | null;
   /** Quote notices (`ops_quote_*`, `quote_*`) name the quote request. */
   quoteRequestId?: string | null;
   title: string;

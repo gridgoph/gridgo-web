@@ -53,7 +53,8 @@ export function BigOrders({ tree }: { tree: Tree }) {
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
   const [pages, setPages] = useState<string[]>([]);
-  const { enabled } = useRequestSettings();
+  const settings = useRequestSettings();
+  const { enabled } = settings;
   const after = pages.at(-1);
   const { data, reload, fallback, unavailable } = useDesk(
     useCallback(
@@ -72,6 +73,8 @@ export function BigOrders({ tree }: { tree: Tree }) {
   );
   const limits = useDesk(listBigOrderLimits, ["catalog"]);
   if (unavailable) return fallback;
+  if (!settings.loaded && data?.items.some((row) => row.orderId === null))
+    return settings.fallback;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -161,7 +164,13 @@ export function BigOrders({ tree }: { tree: Tree }) {
               Whole queue · {data.counts.open} open · {data.counts.pending_review} pending
               review · {data.counts.total} total
             </span>
-            <Button variant="outline" onClick={() => void reload()}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void settings.reload();
+                void reload();
+              }}
+            >
               Refresh
             </Button>
           </div>

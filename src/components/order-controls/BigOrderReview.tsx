@@ -18,33 +18,40 @@ import {
 import type { BigOrderAction, BigOrderDetail, BigOrderStatus } from "@/lib/api/types";
 import { useTestOperations } from "@/lib/auth/test-operations";
 import { formatDateTime } from "@/lib/format";
-import { requestReference, useRequestSettings } from "./requestSettings";
+import { requestReference, useReadRequestSettings } from "./requestSettings";
 import { RequestPanel } from "./RequestPanel";
 import { BigOrderSummary, stages } from "./BigOrders";
 import { Choice, linkStyle, useDesk, useSave, type Tree } from "./shared";
 
-async function readReview(id: string, enabled: boolean) {
+async function readReview(
+  id: string,
+  readSettings: ReturnType<typeof useReadRequestSettings>,
+) {
   let row: BigOrderDetail | undefined;
   try {
     row = (await getBigOrder(id)).bigOrder;
   } catch (error) {
     // Checkout moves the queue entry to the order ID. The original request
     // URL still has the authoritative handoff, even after a page refresh.
-    if (!enabled || !isApiError(error) || error.status !== 404) throw error;
+    if (!isApiError(error) || error.status !== 404) throw error;
   }
   if (row && row.orderId !== null) return { row };
+  // Only requests depend on the switches. Keep both reads in one load so
+  // Refresh retries settings and a slow settings response cannot fake a 404.
+  const { enabled, officePickup } = await readSettings();
   if (!enabled) throw new ApiError(404, {});
   const detail = await getBigOrderRequest(id);
   if (detail.deal.orderId) return { orderId: detail.deal.orderId };
   if (!row || row.requestId !== detail.deal.id) throw new ApiError(404, {});
-  return { row, detail };
+  return { row, detail, officePickup };
 }
 
 export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
-  const { enabled, officePickup } = useRequestSettings();
+  const readSettings = useReadRequestSettings();
   const { data, fallback, reload } = useDesk(
-    useCallback(() => readReview(id, enabled), [id, enabled]),
-    enabled ? ["orders", "settings", "notifications"] : ["orders", "settings"],
+    useCallback(() => readReview(id, readSettings), [id, readSettings]),
+    (review) =>
+      review?.detail ? ["orders", "settings", "notifications"] : ["orders", "settings"],
   );
   const [message, setMessage] = useState("");
   const row = data?.row;
@@ -112,7 +119,7 @@ export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
           key={"request-" + id}
           {...data.detail}
           assigned={b.assignedAdmin?.id}
-          officePickup={officePickup}
+          officePickup={data.officePickup}
           reload={reload}
         />
       )}

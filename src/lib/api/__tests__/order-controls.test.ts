@@ -148,3 +148,20 @@ it.each(["ops", "admin"])(
     });
   },
 );
+
+it.each([
+  ["admin", "super_admin"],
+  ["ops", "ops_admin"],
+] as const)(
+  "routes intake alerts to a request and shared updates to the %s queue",
+  (tree, role) => {
+    const href = (type: string, orderId?: string | null, orderFlowRequestId?: string) =>
+      notificationHref(role, { type, orderId, orderFlowRequestId } as Notification);
+    const queue = `/${tree}/big-orders`;
+    expect(href("ops_big_order_queued", null, "req/1")).toBe(queue + "/req%2F1");
+    expect(href("ops_big_order_queued", "order/2", "req/1")).toBe(queue + "/order%2F2");
+    expect(href("ops_big_order_queued")).toBe(queue);
+    expect(href("order_flow_update", null, "shop/1")).toBe(queue);
+    expect(href("order_flow_update")).toBe(queue);
+  },
+);
