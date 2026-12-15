@@ -156,6 +156,8 @@ const { ordersRef, listOrdersMock, countMocks, getMyShopStatusMock } = vi.hoiste
       // (Mon–Sat 08:00–17:00 Manila) and the API's dispatch offers, which
       // offer every ready order here, as the API does for one with no stop.
       getSettings: vi.fn(async () => ({
+        bigOrders: { enabled: true },
+        heldPayments: { enabled: true },
         operatingHours: {
           timeZone: "Asia/Manila",
           schedule: {
@@ -811,6 +813,7 @@ describe("AppShell chrome", () => {
         const user = userEvent.setup();
         renderShell(home);
         const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+        if (role !== "supplier") await within(nav).findByRole("link", { name: "Big orders" });
         const reached = within(nav)
           .getAllByRole("link")
           .map((link) => link.getAttribute("href"));

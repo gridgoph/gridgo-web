@@ -15,6 +15,20 @@ import { clientTransferNotice } from "@/lib/shop-notices";
 export function notificationHref(role: Role, notification: Notification): string | null {
   const type = notification.type ?? "";
 
+  if (role === "super_admin" || role === "ops_admin") {
+    const tree = role === "super_admin" ? "admin" : "ops";
+    // These shop failure notices have no refund request to open in the inbox.
+    if (
+      notification.orderId &&
+      (type === "refund_waiting" || type === "refund_simulated" || type === "refund_unpaid")
+    )
+      return `/${tree}/orders/${encodeURIComponent(notification.orderId)}`;
+    if (type === "big_order_limit_updated")
+      return tree === "admin" ? "/admin/catalogue/big-order-limits" : "/ops/big-orders/limits";
+    if (type.startsWith("ops_big_order_"))
+      return `/${tree}/big-orders` + (notification.orderId ? `/${encodeURIComponent(notification.orderId)}` : "");
+  }
+
   // These events carry no current shop ownership. The former shop loses order
   // access after replacement, while the new shop finds its offer in Jobs.
   if (role === "supplier") {

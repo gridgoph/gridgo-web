@@ -1,6 +1,8 @@
 "use client";
 import {
   Award,
+  Boxes,
+  Vault,
   CircleHelp,
   FileDiff,
   Kanban,
@@ -27,6 +29,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { useOrderDesks } from "@/components/order-controls/useOrderDesks";
 import { usePathname, useRouter } from "next/navigation";
 import { useClerk, useUser } from "@clerk/nextjs";
 import {
@@ -270,6 +273,8 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   "order-chats": MessagesSquare,
   "account-deletion": UserRoundMinus,
   tracker: ListChecks,
+  "big-orders": Boxes,
+  "held-payments": Vault,
   refunds: BanknoteArrowDown,
   organizations: Building2,
   "partner-organizations": HeartHandshake,
@@ -971,7 +976,8 @@ function RailNavGroups({
   const iconRail = state === "collapsed" && !isMobile;
   const testOperations = useTestOperations();
   const { staff: shopStaff, manager: shopManager } = useShopAccess();
-  const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager });
+  const orderDesks = useOrderDesks(role);
+  const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager, orderDesks });
   const parents = navGroupsForRole(role, { testOperations, shopStaff, shopManager }).filter(
     (group) => group.label,
   );

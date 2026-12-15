@@ -1422,6 +1422,7 @@ export type CashProgress = {
 };
 
 export type Order = {
+  heldPayment?: HeldPayment | null;
   id: string;
   /** A test account's simulated order (docs/REVIEW_DATA_API.md in gridgo-api). */
   reviewData?: boolean;
@@ -2768,7 +2769,7 @@ export type WaitingShopResult = WaitingShopApproval | {
   blockingReasonText?: string | null;
 };
 
-export type PlatformSettings = {
+export type PlatformSettings = OrderSwitches & {
   supplierOnboarding?: SupplierOnboardingSwitches;
   /**
    * The settings row's version, quoted back as `expectedVersion` on every
@@ -3007,7 +3008,7 @@ export type PlatformSettings = {
   orderChatCloseAfterPickupHours?: number;
 };
 
-export type UpdateSettingsInput = {
+export type UpdateSettingsInput = OrderSwitches & {
   supplierOnboarding?: SupplierOnboardingSwitches;
   issueWindowHours?: number;
   serviceFeeRateBps?: number;
@@ -6083,4 +6084,81 @@ export type ShopMoneyShop = {
   earningsByDay: Record<string, number>;
   paymentMethods: Partial<Record<ShopClientPaymentMethod, number>>;
   payGridgo: ShopPayGridgo | null;
+};
+
+// Staff projections from BIG_ORDERS_API.md and HELD_PAYMENTS_API.md.
+export type OrderSwitch = "fixedPriceExpress" | "heldPayments" | "bigOrders";
+export type OrderSwitches = Partial<Record<OrderSwitch, { enabled: boolean }>>;
+
+export type BigOrderLimit = { quantity: number; unit: string };
+export type ProductLimit = {
+  serviceId: string;
+  name: string;
+  version: number;
+  status: string;
+  active: boolean;
+  bigOrderLimit: BigOrderLimit | null;
+};
+export type BigOrderStatus =
+  | "pending_review"
+  | "in_review"
+  | "coordinating"
+  | "ready_for_standard_flow"
+  | "closed";
+type StaffSummary = { id: string; name: string | null };
+export type BigOrderRow = {
+  orderId: string;
+  invoiceNumber: string | null;
+  client: StaffSummary;
+  supplier: { id: string; shopName: string | null } | null;
+  bigOrder: {
+    version: number;
+    status: BigOrderStatus;
+    flaggedAt: string;
+    assignedAdmin: StaffSummary | null;
+    noteCount: number;
+    shopNotes: string | null;
+    triggers: {
+      serviceId: string;
+      serviceName: string;
+      orderedQuantity: number;
+      limitQuantity: number;
+      limitUnit: string;
+    }[];
+  };
+};
+export type BigOrderDetail = BigOrderRow & {
+  order: Order;
+  bigOrder: {
+    notes: { id: string; note: string; at: string; actor: StaffSummary | null }[];
+    history: { from: BigOrderStatus; to: BigOrderStatus; reason: string | null; at: string; actor: StaffSummary | null }[];
+  };
+};
+export type BigOrderAction =
+  | { action: "assign"; assigneeId?: string | null }
+  | { action: "notes"; note?: string; shopNotes?: string | null }
+  | { action: "status"; status: BigOrderStatus; reason?: string };
+
+export type HeldPayment = {
+  status: "held" | "disputed" | "released" | "refund_pending" | "refunded";
+  releaseDueAt: string | null;
+  releasedAt: string | null;
+  releasedBy: "client" | "timer" | null;
+  simulated?: boolean;
+};
+export type HeldPaymentRow = HeldPayment & {
+  orderId: string;
+  clientId: string;
+  supplierId: string | null;
+  createdAt: string;
+  confirmedInstallmentsMinor: number;
+  refunds: {
+    id: string;
+    kind: string;
+    status: string;
+    updatedAt: string;
+    approvedMinor: number | null;
+    paidAt: string | null;
+  }[];
+  disputes: { id: string; status: string; createdAt: string; resolvedAt: string | null }[];
 };

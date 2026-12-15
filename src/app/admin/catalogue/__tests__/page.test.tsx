@@ -38,6 +38,7 @@ vi.mock("@/lib/api/client", async () => {
   return {
     ...actual,
     getTaxonomy: getTaxonomyMock,
+    getSettings: async () => ({ bigOrders: { enabled: false } }),
     listSupplierServices: listServicesMock,
     listListingStarters: listStartersMock,
   };
@@ -175,7 +176,9 @@ describe("Admin catalogue chart", () => {
         categoryCode: "large_format",
       }),
     ]);
-    listStartersMock.mockResolvedValue({ starters: [{ id: "st_flyers", name: "Flyers" }] });
+    listStartersMock.mockImplementation(async (code: string) => ({
+      starters: code === "flyers" ? [{ id: "st_flyers", name: "Flyers" }] : [],
+    }));
 
     render(<AdminCataloguePage />);
 
@@ -184,6 +187,10 @@ describe("Admin catalogue chart", () => {
     expect(screen.getByRole("heading", { name: "Recognition, Awards & Signage" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Specialized & Prototyping Services" })).toBeInTheDocument();
 
+    expect(await screen.findByRole("button", { name: "Big order limits" })).toHaveAttribute(
+      "href",
+      "/admin/catalogue/big-order-limits",
+    );
     expect(screen.getByRole("link", { name: /Flyers/ })).toHaveAttribute(
       "href",
       "/admin/catalogue/jobs/flyers",
