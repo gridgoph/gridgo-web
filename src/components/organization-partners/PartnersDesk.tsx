@@ -11,6 +11,7 @@ import {
   PartnerLoadError,
   StaleFigures,
 } from "@/components/organization-partners/states";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import { usePartnerData } from "@/components/organization-partners/usePartnerData";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +56,7 @@ export function PartnersDesk({
   tree: "ops" | "admin";
   history?: ReactNode;
 }) {
+  const testOperations = useTestOperations();
   const canEdit = tree === "admin";
   const [picking, setPicking] = useState(false);
   const read = useCallback(async () => {
@@ -151,6 +153,7 @@ export function PartnersDesk({
     );
   }
 
+  const pending = rows.filter((row) => row.logoReview?.status === "pending" && row.live);
   const attention = rows.filter((row) => budgetNeedsAttention(row, standard));
   const state = perkState(standard);
 
@@ -173,6 +176,25 @@ export function PartnersDesk({
       {refreshError ? (
         <StaleFigures message={partnerErrorText(refreshError, "load")} onRetry={retry} />
       ) : null}
+
+      {!testOperations && rows.some((row) => row.logoReview !== undefined) && (
+        <section
+          className="gg-card flex flex-col gap-2 p-4"
+          aria-label="Logo review queue"
+        >
+          <h2 className="text-h3">Logos waiting for review ({pending.length})</h2>
+          {pending.map((row) => (
+            <Link
+              key={row.userId}
+              className="flex min-h-11 items-center justify-between gap-3 border-t border-outline-subtle text-body"
+              href={`/${tree}/organizations/${encodeURIComponent(row.userId)}`}
+            >
+              <span>{row.organizationName || row.label}</span>
+              <span className="underline">{canEdit ? "Review logo" : "View logo"}</span>
+            </Link>
+          ))}
+        </section>
+      )}
 
       {attention.length ? (
         <p
@@ -208,7 +230,7 @@ export function PartnersDesk({
           </>
         ) : (
           <p className="text-body text-text-secondary m-0 max-w-prose">
-            No perk has been set, so no member gets money off.{" "}
+            No standard fixed perk has been set.{" "}
             {canEdit
               ? "You choose the amount, the limits and when it starts."
               : "A Super Admin sets it."}
@@ -289,7 +311,19 @@ function PerkCell({
   const { source, setting } = perkSetting(partner, standard);
   return (
     <div className="min-w-0">
+      {partner.monthlyPerk && (
+        <p className="text-body">
+          {partner.monthlyPerk.rateBps / 100}% · {partner.monthlyPerk.maxOrdersPerMonth}{" "}
+          per month ·{" "}
+          {!partner.monthlyPerk.enabled
+            ? "Off"
+            : Date.parse(partner.monthlyPerk.endsAt) <= Date.now()
+              ? "Ended"
+              : "Enabled"}
+        </p>
+      )}
       <span className="text-body text-text-primary">
+        {partner.monthlyPerk && "Fixed · "}
         {partner.perk
           ? `Up to ${formatPhp(partner.perk.amountMinor)}`
           : PERK_CHIP[perkState(setting)].label}
