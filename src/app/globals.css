@@ -317,6 +317,10 @@
   --sidebar-accent-foreground: #1a1a1a;
   --sidebar-border: #dcdcdc;
   --sidebar-ring: #1a1a1a;
+  /* The selected rail page. Yellow on the light wash measures 1.16:1, so in
+     light the selected label and icon are ink; on the dark rail they are the
+     action yellow, which reads well there. Never a bar or a fill. */
+  --rail-active: var(--color-text-primary);
 }
 
 /* System dark, unless the person chose light with the header toggle (`.light`) */
@@ -380,6 +384,7 @@
     --sidebar-accent-foreground: #f0f0f0;
     --sidebar-border: #2e2e2e;
     --sidebar-ring: #f0f0f0;
+    --rail-active: var(--color-action-yellow);
   }
 }
 
@@ -446,6 +451,7 @@
   --sidebar-accent-foreground: #f0f0f0;
   --sidebar-border: #2e2e2e;
   --sidebar-ring: #f0f0f0;
+  --rail-active: var(--color-action-yellow);
 }
 
 /* Type scale utilities */

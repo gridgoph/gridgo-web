@@ -93,6 +93,7 @@ import { TestOrderChip } from "@/components/orders/TestOrders";
 import { ExpressChip } from "@/components/ui/ExpressChip";
 import { isExpressOrder } from "@/lib/express";
 import { describeQuantity } from "@/lib/quantity";
+import { OrderReference, orderSearchText } from "@/components/orders/QueueOrderCell";
 
 const medium = { fontFamily: "var(--font-medium)" } as const;
 
@@ -179,7 +180,7 @@ export function FileCheckQueue({
         alwaysVisible: true,
         sortValue: (row) => row.order.title ?? "",
         filterValue: (row) =>
-          `${row.order.title ?? ""} ${row.order.id} ${clientLabel(row.order)}`,
+          `${row.order.title ?? ""} ${orderSearchText(row.order.id)} ${clientLabel(row.order)}`,
         cell: (row) => (
           <div className="min-w-0">
             <p
@@ -204,7 +205,7 @@ export function FileCheckQueue({
               {groupPositionLabel(row.order, shopCounts)
                 ? `${groupPositionLabel(row.order, shopCounts)} · `
                 : ""}
-              Order {row.order.id}
+              <OrderReference id={row.order.id} />
             </p>
             <p className="text-caption text-text-muted m-0 mt-0.5 truncate">
               {describeQuantity(row.order.quantity, row.order.unit)}
@@ -289,11 +290,16 @@ export function FileCheckQueue({
           caption="Files waiting on your check, oldest first"
           filterPlaceholder="Filter by order…"
           itemLabel="files"
+          // Pass, Send back and Prohibited item sit side by side and one of
+          // them ends an order, so each says its verb on screen, not only
+          // in a tooltip.
+          rowActionsDensity="labeled"
           rowActions={(row) => (
             <>
               <DataTableRowAction
                 label="Pass"
                 icon={CircleCheck}
+                variant="default"
                 onClick={() => {
                   setDone(null);
                   setDecision({ kind: "pass", order: row.order });
@@ -308,8 +314,9 @@ export function FileCheckQueue({
                 }}
               />
               <DataTableRowAction
-                label="Prohibited item"
+                label="Prohibited item…"
                 icon={Ban}
+                variant="danger"
                 onClick={() => {
                   setDone(null);
                   setDecision({ kind: "prohibited", order: row.order });
@@ -318,6 +325,7 @@ export function FileCheckQueue({
               <DataTableRowAction
                 label="Open"
                 icon={Eye}
+                variant="ghost"
                 href={orderHref(row.order.id)}
               />
             </>

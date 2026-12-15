@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ShopMapVisibility, ShopMapVisibilityDetail } from "@/lib/api/types";
 import {
+  HIDDEN_MEANS,
+  SHOP_MAP_AUDIENCES,
   changeActor,
   changeSummary,
   visibilityLevel,
@@ -79,6 +81,17 @@ describe("rules", () => {
   });
 });
 
+describe("what hiding means", () => {
+  // The captain's rule: a hidden shop leaves that audience's map only, never its lists.
+  it("says the map only, never lists", () => {
+    expect(HIDDEN_MEANS).toMatch(/^Hidden takes the shop off the map for that role only, not out of lists\./);
+    for (const row of SHOP_MAP_AUDIENCES) {
+      expect(row.hidden).toMatch(/map/);
+      expect(row.hidden).not.toMatch(/list/i);
+    }
+  });
+});
+
 describe("Visible to", () => {
   it("shows the three switches on, what hidden means, and an empty history", async () => {
     api.getShopMapVisibility.mockResolvedValue(SHOWN);
@@ -89,7 +102,7 @@ describe("Visible to", () => {
       expect(within(card).getByRole("switch", { name: label })).toBeChecked();
     }
     expect(within(card).getByText("Shown to all")).toBeInTheDocument();
-    expect(within(card).getAllByText(/Hidden takes the shop off the map/).length).toBeGreaterThan(0);
+    expect(within(card).getAllByText(HIDDEN_MEANS).length).toBeGreaterThan(0);
     expect(within(card).getByText("No changes yet. Every shop starts shown to everyone.")).toBeInTheDocument();
   });
 
@@ -115,6 +128,8 @@ describe("Visible to", () => {
 
     fireEvent.click(await screen.findByRole("switch", { name: "Clients" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Hide Test Shop from Clients?" });
+    expect(within(dialog).getByText(/^Clients do not see this shop on the map\./)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/in lists/)).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("Reason (optional)"), {
       target: { value: "Pin is wrong" },
     });
@@ -146,6 +161,7 @@ describe("Visible to", () => {
     expect(screen.getByText(/Riders do not see it on their map/)).toBeInTheDocument();
     fireEvent.click(riders);
     const dialog = await screen.findByRole("alertdialog", { name: "Show Test Shop to Riders?" });
+    expect(within(dialog).getByText("Riders see this shop on the map again.")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Show to Riders" }));
     await waitFor(() =>
       expect(api.updateShopMapVisibility).toHaveBeenCalledWith("sup_a", { expectedVersion: 3, riders: true }),

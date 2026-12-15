@@ -89,6 +89,10 @@ export function NeedsActionQueue({
     [orders, queueContext],
   );
 
+  const emptyLine = nothingWaitingLine(
+    OPERATIONS_ACTIONS.filter((action) => groups[action].length === 0),
+  );
+
   const columns = useMemo<DataTableColumn<Order>[]>(
     () => [
       {
@@ -156,6 +160,9 @@ export function NeedsActionQueue({
       {OPERATIONS_ACTIONS.map((action) => {
         const label = OPERATIONS_ACTION_LABEL[action];
         const rows = groups[action];
+        // An empty group is said once, in the line below, so it never pushes
+        // the work down the page.
+        if (rows.length === 0) return null;
         return (
           <section key={action} aria-label={label} className="flex flex-col gap-3">
             <h2 className="text-h3 text-text-primary m-0">
@@ -214,6 +221,12 @@ export function NeedsActionQueue({
         );
       })}
 
+      {emptyLine ? (
+        <p className="text-body text-text-muted m-0" data-testid="needs-action-empty">
+          {emptyLine}
+        </p>
+      ) : null}
+
       <ConfirmPaymentSheet
         order={paying}
         onClose={() => setPaying(null)}
@@ -227,4 +240,27 @@ export function NeedsActionQueue({
       />
     </div>
   );
+}
+
+/** What an empty group means, as the words of one closing line. */
+const NOTHING_TO: Record<OperationsAction, string> = {
+  confirm_payment: "confirm",
+  check_artwork: "check",
+  review_finished: "review",
+  assign_rider: "dispatch",
+};
+
+/**
+ * One line for every empty group, at the bottom: "Nothing to confirm or
+ * review." With every group empty it says so plainly.
+ */
+export function nothingWaitingLine(empty: readonly OperationsAction[]): string | null {
+  if (empty.length === 0) return null;
+  if (empty.length === OPERATIONS_ACTIONS.length) return "Nothing needs you right now.";
+  const verbs = empty.map((action) => NOTHING_TO[action]);
+  const list =
+    verbs.length === 1
+      ? verbs[0]
+      : `${verbs.slice(0, -1).join(", ")} or ${verbs[verbs.length - 1]}`;
+  return `Nothing to ${list}.`;
 }

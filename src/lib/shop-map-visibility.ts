@@ -1,10 +1,11 @@
 /**
  * Shop map visibility (gridgo-web#381, contract
  * `gridgo-api/docs/SHOP_MAP_VISIBILITY_API.md`). Operations and Super Admin
- * choose, per shop, whether Clients, Other shops and Riders find it on the
- * map and in lists. Hidden means off the map for that role only: orders
- * already placed carry on, staff can still assign it, and a rider on an
- * accepted job still sees that job's pickup. Every shop starts shown.
+ * choose, per shop, whether Clients, Other shops and Riders see it on the
+ * map. Hidden means off that role's map only (the captain's rule), never out
+ * of lists: orders already placed carry on, staff can still assign it, and a
+ * rider on an accepted job still sees that job's pickup. Every shop starts
+ * shown.
  *
  * Pure rules only; the screens are `ShopMapVisibilityCard` and the Map column
  * of the Shop hours list.
@@ -31,12 +32,12 @@ export const SHOP_MAP_AUDIENCES: readonly AudienceRow[] = [
   {
     key: "clients",
     label: "Clients",
-    hidden: "Clients cannot find or pick this shop on the map or in lists.",
+    hidden: "Clients do not see this shop on the map.",
   },
   {
     key: "shops",
     label: "Other shops",
-    hidden: "Other shops do not see it on their map or in shop lists.",
+    hidden: "Other shops do not see it on their map.",
   },
   {
     key: "riders",
@@ -53,7 +54,7 @@ const LABEL: Record<ShopMapAudience, string> = {
 
 /** The one line under "Visible to" that says what hiding does and does not do. */
 export const HIDDEN_MEANS =
-  "Hidden takes the shop off the map and lists for that role only. Orders already placed carry on, the team can still assign it work, and a rider on an accepted job always sees the pickup.";
+  "Hidden takes the shop off the map for that role only, not out of lists. Orders already placed carry on, the team can still assign it work, and a rider on an accepted job always sees the pickup.";
 
 function joinLabels(labels: string[]): string {
   if (labels.length <= 1) return labels.join("");

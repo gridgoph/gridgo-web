@@ -41,6 +41,14 @@ const shopTeam = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/shop-team", () => shopTeam);
 
+// The landing checks for a guided sign-up draft before it settles on a
+// denial. Left unmocked, that is a real request to an unreachable API, whose
+// failure time depends on the machine (instant locally, ~1s on CI).
+const signup = vi.hoisted(() => ({
+  loadGuidedSignup: vi.fn(async () => ({ status: "not_open_yet" }) as const),
+}));
+vi.mock("@/lib/api/supplier-signup", () => signup);
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();

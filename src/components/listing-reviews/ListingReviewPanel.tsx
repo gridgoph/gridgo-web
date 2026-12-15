@@ -5,6 +5,7 @@ import { useEffect, useId, useState, type RefObject } from "react";
 import { ChevronLeft, ImageOff, TriangleAlert } from "lucide-react";
 
 import { LayoutGlyph } from "@/components/orders/PrintLayoutRecord";
+import { ListingImage } from "@/components/listing-reviews/ListingImage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -311,8 +312,7 @@ function PhotoBench({ listing, stockPhoto }: { listing: Listing; stockPhoto: str
     return (
       <figure className="m-0 flex max-w-xs flex-col gap-1">
         {/* GRIDGO's own stock photo, served from the API. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <ListingImage
           src={stockPhoto}
           alt={listing.name}
           className="bg-muted aspect-square w-full rounded-[var(--radius-field)] border border-border object-cover"
@@ -340,9 +340,7 @@ function PhotoBench({ listing, stockPhoto }: { listing: Listing; stockPhoto: str
                 rel="noopener noreferrer"
                 className="bg-muted block overflow-hidden rounded-[var(--radius-field)] border border-border"
               >
-                {/* Signed, short-lived file URLs: next/image would proxy and cache them. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ListingImage
                   src={photo.downloadUrl}
                   alt={
                     photo.altText ||

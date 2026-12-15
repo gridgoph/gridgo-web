@@ -55,7 +55,9 @@ it("shows the client's name on the order row, and says when it is missing", asyn
   const named = rows.getByText("Stickers").closest("tr")!;
   const unnamed = rows.getByText("Banners").closest("tr")!;
   expect(within(named).getByText("Mina Cruz")).toBeInTheDocument();
-  expect(within(named).getByText("Order ord_mina")).toBeInTheDocument();
+  const reference = within(named).getByTestId("order-reference");
+  expect(reference).toHaveTextContent("Order MINA");
+  expect(reference).toHaveAttribute("title", "Internal id ord_mina");
   expect(within(unnamed).getByText("Unavailable")).toBeInTheDocument();
   expect(within(unnamed).queryByText("Mina Cruz")).toBeNull();
 });
@@ -70,4 +72,29 @@ it("finds an order by the client's name with the existing search", async () => {
   expect(rows.getByText("Stickers")).toBeInTheDocument();
   expect(rows.queryByText("Banners")).toBeNull();
   expect(rows.getByText("Mina Cruz")).toBeInTheDocument();
+});
+
+it("shows the reference a client quotes, and finds the order by it or by the internal id", async () => {
+  const quoted = groupOrder({
+    id: "ord_e25310478cf3",
+    title: "Flyers",
+    basketId: null,
+    clientName: "Rey Santos",
+  });
+  listOrders.mockResolvedValue([mina, quoted]);
+  render(<OpsOrdersPage />);
+  const rows = await table();
+  const row = rows.getByText("Flyers").closest("tr")!;
+  expect(within(row).getByTestId("order-reference")).toHaveTextContent(
+    "Order E253-1047-8CF3",
+  );
+  expect(within(row).queryByText(/ord_e25310478cf3/)).toBeNull();
+  for (const query of ["E253-1047-8CF3", "e25310478cf3", "ord_e25310478cf3"]) {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter orders…" }), {
+      target: { value: query },
+    });
+    const filtered = await table();
+    expect(filtered.getByText("Flyers")).toBeInTheDocument();
+    expect(filtered.queryByText("Stickers")).toBeNull();
+  }
 });

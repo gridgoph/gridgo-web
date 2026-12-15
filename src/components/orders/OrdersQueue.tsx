@@ -269,11 +269,15 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
           {VIEWS.map((entry) => {
             const selected = entry.id === stage;
             const needsYou = entry.id === NEEDS_ACTION ? 0 : waiting[entry.id];
+            const total = entry.id === NEEDS_ACTION ? needsActionTotal : counts[entry.id];
+            const name = stageTabName(entry.label, total, needsYou);
             return (
               <button
                 key={entry.id}
                 type="button"
                 aria-pressed={selected}
+                aria-label={name}
+                title={name}
                 onClick={() => {
                   setStage(entry.id);
                   router.replace(`${base}/orders?stage=${entry.id}`, { scroll: false });
@@ -295,19 +299,21 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
                   className="text-caption tabular-nums"
                   style={{ opacity: selected ? 0.75 : 0.6 }}
                 >
-                  {entry.id === NEEDS_ACTION ? needsActionTotal : counts[entry.id]}
+                  {total}
                 </span>
                 {needsYou > 0 ? (
+                  // One number per tab: the stage's count. A yellow dot (the
+                  // rail's "waiting on Operations" colour) says some of them
+                  // are yours; the words are in the tab's name and tooltip.
                   <span
-                    className="text-caption tabular-nums rounded-pill px-1.5"
+                    aria-hidden
+                    data-testid="stage-needs-you"
+                    className="size-2 shrink-0 rounded-full"
                     style={{
                       background: "var(--color-action-yellow)",
-                      color: "var(--color-action-yellow-on)",
-                      fontFamily: "var(--font-bold)",
+                      boxShadow: "0 0 0 1px var(--color-action-yellow-on)",
                     }}
-                  >
-                    {needsYou}
-                  </span>
+                  />
                 ) : null}
               </button>
             );
@@ -424,6 +430,12 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
       )}
     </div>
   );
+}
+
+/** A stage tab's spoken name: the stage, its count, and how many wait on Operations. */
+export function stageTabName(label: string, total: number, needsYou: number): string {
+  const orders = `${total} ${total === 1 ? "order" : "orders"}`;
+  return needsYou > 0 ? `${label}: ${orders}, ${needsYou} need you` : `${label}: ${orders}`;
 }
 
 /** The queue's first view, ahead of the stages. */

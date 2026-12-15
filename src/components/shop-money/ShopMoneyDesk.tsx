@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RiderPayoutsDesk } from "@/components/rider-payouts/RiderPayoutsDesk";
 import { ShopMoneyPanel } from "@/components/shop-money/ShopMoneyPanel";
 import { getShopMoneyDesk, listUsers, requestShopMoneyRun } from "@/lib/api/client";
+import { useTestOperations } from "@/lib/auth/test-operations";
 import type { ShopMoneyDesk as Desk, ShopMoneyRun, ShopMoneyShopRow, ShopMoneyTransfer } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
 import { useLiveReload } from "@/lib/live/useLiveReload";
@@ -71,13 +72,17 @@ const medium = { fontFamily: "var(--font-medium)" } as const;
  * (gridgo-api#509, `?tab=riders`): one payout per rider per day at the same
  * payout time, marked paid or failed. Mounted at `/ops/shop-money` and
  * `/admin/shop-money`; Super Admin alone also gets the per-shop counter-cash
- * switch and may reconcile anyone's transfer.
+ * switch and may reconcile anyone's transfer. A test operations login gets
+ * the Riders tab only, whatever the address says: the API shows it test
+ * riders' payouts and refuses the Shops desk, so that tab never mounts or reads.
  */
 export function ShopMoneyDesk({ base, superAdmin }: { base: "/ops" | "/admin"; superAdmin: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const payee: Payee = search.get("tab") === "riders" ? "riders" : "shops";
+  const ridersOnly = useTestOperations();
+  const payee: Payee = ridersOnly || search.get("tab") === "riders" ? "riders" : "shops";
+  const payees = ridersOnly ? PAYEES.filter((p) => p.id === "riders") : PAYEES;
 
   return (
     <div className="flex flex-col gap-3">
@@ -90,7 +95,7 @@ export function ShopMoneyDesk({ base, superAdmin }: { base: "/ops" | "/admin"; s
         }}
       >
         <TabsList variant="line" aria-label="Who is paid" className="h-auto w-full justify-start gap-6 border-b border-outline p-0">
-          {PAYEES.map((p) => (
+          {payees.map((p) => (
             <TabsTrigger key={p.id} value={p.id} className={PAYEE_TAB_CLASS}>
               <span className="text-body-lg in-data-active:[font-family:var(--font-bold)]">{p.label}</span>
             </TabsTrigger>

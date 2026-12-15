@@ -3247,6 +3247,19 @@ export async function listColourPriceChecks(): Promise<unknown> {
   return request<unknown>("/ops/colour-price-checks");
 }
 
+/**
+ * Ops / Super Admin. Express price discussions that ended (agreed, disagreed
+ * or timed out), newest first. Read through `readPriceChangesPage`.
+ */
+export async function listExpressPriceChanges(options: {
+  limit: number;
+  offset: number;
+  includeReviewData?: boolean;
+}): Promise<unknown> {
+  const path = `/ops/express/price-changes?limit=${options.limit}&offset=${options.offset}`;
+  return request<unknown>(options.includeReviewData ? withReviewData(path) : path);
+}
+
 export async function getStaffCatalogItem(itemId: string): Promise<unknown> {
   return request<unknown>(`/ops/catalog-items/${encodeURIComponent(itemId)}`);
 }

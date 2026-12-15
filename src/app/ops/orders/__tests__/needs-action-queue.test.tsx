@@ -164,6 +164,14 @@ it("opens on the action groups, oldest wait first, and leaves a late job out", a
 
   expect(screen.getByRole("button", { name: /Needs action/ })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: /Needs action/ })).toHaveTextContent("6");
+
+  // One number per stage tab; a dot, named in words, marks orders that are yours.
+  const stages = screen.getByRole("navigation", { name: "Order stages" });
+  for (const tab of within(stages).getAllByRole("button")) {
+    expect(tab.textContent).toMatch(/^\D+\d+$/);
+    const dot = within(tab).queryByTestId("stage-needs-you");
+    expect(Boolean(dot)).toBe(/need you$/.test(tab.getAttribute("aria-label") ?? ""));
+  }
 });
 
 it("still opens a stage when the link names one", async () => {

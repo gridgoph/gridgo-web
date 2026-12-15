@@ -31,11 +31,11 @@ export function TestOperationsBanner() {
 }
 
 /** A page outside the test operations desk: calm, with a way back. */
-export function TestOperationsUnavailable() {
+export function TestOperationsUnavailable({ page }: { page: string }) {
   return (
     <EmptyState
       title={TEST_OPERATIONS_UNAVAILABLE.title}
-      body={TEST_OPERATIONS_UNAVAILABLE.body}
+      body={TEST_OPERATIONS_UNAVAILABLE.body(page)}
       action={
         <Button
           variant="secondary"

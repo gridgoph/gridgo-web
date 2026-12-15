@@ -153,7 +153,7 @@ describe("from the file-check queue", () => {
     const onChanged = vi.fn();
     render(<FileCheckQueue orders={[order()]} onChanged={onChanged} />);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item…" })[0]);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Hold the order" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent(/cannot be printed/);
@@ -177,7 +177,7 @@ describe("from the file-check queue", () => {
     const onChanged = vi.fn();
     render(<FileCheckQueue orders={[order()]} onChanged={onChanged} />);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item…" })[0]);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(
       within(dialog).getByRole("radio", { name: "Cancel with a full refund" }),
@@ -201,7 +201,7 @@ describe("from the file-check queue", () => {
       .mockRejectedValueOnce(new ApiError(503, { error: "unavailable" }))
       .mockResolvedValueOnce({ id: "rf-1" });
     render(<FileCheckQueue orders={[order()]} onChanged={() => {}} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item…" })[0]);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(
       within(dialog).getByRole("radio", { name: "Cancel with a full refund" }),
@@ -223,7 +223,7 @@ describe("from the file-check queue", () => {
     render(
       <FileCheckQueue orders={[order({ reviewData: true })]} onChanged={onChanged} />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item…" })[0]);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/A test order moves no money/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("radio", { name: "Cancel the test order" }));
@@ -246,7 +246,7 @@ describe("from the file-check queue", () => {
       new ApiError(409, { error: "prohibited_item_before_production_only" }),
     );
     render(<FileCheckQueue orders={[order()]} onChanged={() => {}} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Prohibited item…" })[0]);
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Why it cannot be printed"), {
       target: { value: REASON },

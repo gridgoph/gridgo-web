@@ -97,6 +97,38 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("button", { name: /sign up/i })).not.toBeInTheDocument();
   });
 
+  it("greets once and names the sign-in provider (D-01)", () => {
+    render(<LoginPage />);
+
+    // The page's own "Welcome back." is the only greeting: Clerk's header is hidden.
+    expect(screen.getAllByText(/welcome back/i)).toHaveLength(1);
+    expect(signInPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appearance: expect.objectContaining({
+          // Only on the opening step: later steps keep the chosen email, its
+          // edit control and the code instructions, which live in the header.
+          elements: expect.objectContaining({
+            header: { ".cl-signIn-start &": { display: "none" } },
+          }),
+          // "Continue with Google" with its logo, not a bare word.
+          options: expect.objectContaining({ socialButtonsVariant: "blockButton" }),
+        }),
+      }),
+    );
+    expect(screen.queryByText(/authorized accounts only/i)).not.toBeInTheDocument();
+  });
+
+  it("puts the form first on a phone and shows the logo once per layout", () => {
+    render(<LoginPage />);
+
+    const form = screen.getByRole("heading", { name: "Welcome back." }).closest("section")!;
+    const orientation = screen.getByRole("heading", { name: "Partner portal" }).closest("section")!;
+    expect(form).toHaveClass("order-1", "lg:order-2");
+    expect(orientation).toHaveClass("order-2", "lg:order-1");
+    expect(screen.getByTestId("phone-logo")).toHaveClass("lg:hidden");
+    expect(screen.getByTestId("orientation-logo")).toHaveClass("hidden", "lg:block");
+  });
+
   it("lets an already-signed-in operator continue or switch accounts", () => {
     clerkSignedIn.current = true;
     render(<LoginPage />);
