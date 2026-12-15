@@ -2770,6 +2770,7 @@ export type WaitingShopResult = WaitingShopApproval | {
 };
 
 export type PlatformSettings = OrderSwitches & {
+  newOrderFlow?: { enabled: boolean };
   supplierOnboarding?: SupplierOnboardingSwitches;
   /**
    * The settings row's version, quoted back as `expectedVersion` on every
@@ -6106,8 +6107,12 @@ export type BigOrderStatus =
   | "ready_for_standard_flow"
   | "closed";
 type StaffSummary = { id: string; name: string | null };
-export type BigOrderRow = {
-  orderId: string;
+export type RequestStatus = "waiting" | "discussing" | "agreed" | "expired" | "declined";
+type QueueIdentity =
+  | { orderId: string; requestId?: never }
+  | { orderId: null; requestId: string; requestVersion: number; orderState: RequestStatus };
+
+export type BigOrderRow = QueueIdentity & {
   invoiceNumber: string | null;
   client: StaffSummary;
   supplier: { id: string; shopName: string | null } | null;
@@ -6127,13 +6132,79 @@ export type BigOrderRow = {
     }[];
   };
 };
-export type BigOrderDetail = BigOrderRow & {
-  order: Order;
+export type BigOrderDetail = BigOrderRow & (
+  | { orderId: string; order: Order }
+  | { orderId: null; order: null }
+) & {
   bigOrder: {
     notes: { id: string; note: string; at: string; actor: StaffSummary | null }[];
     history: { from: BigOrderStatus; to: BigOrderStatus; reason: string | null; at: string; actor: StaffSummary | null }[];
   };
 };
+// ORDER_FLOW_API.md. Queue and deal versions advance independently.
+export type RequestEvent =
+  | { id: string; kind: "message"; text: string; mine: boolean; sentAt: string; counterMinor?: number; date?: string }
+  | {
+      id: string;
+      kind: "price" | "schedule";
+      status: "open" | "accepted" | "superseded";
+      totalMinor: number;
+      readyAt: string;
+      deliveryAddress: string | null;
+      pickup: "office" | "shop" | null;
+      note: string;
+    };
+
+export type BigOrderDeal = {
+  id: string;
+  version: number;
+  status: RequestStatus;
+  fileChecked: boolean;
+  expiresAt: string;
+  readyAt: string | null;
+  agreedMinor: number | null;
+  events: RequestEvent[];
+  orderId?: string;
+};
+
+export type BigOrderRequest = {
+  date: string;
+  need: string;
+  selection: { supplierId: string; addressId: string | null } | null;
+  /** Present only for the assigned operator on an editable request. */
+  destinations?: { addressId: string; label: string }[];
+  job: {
+    service: {
+      name: string;
+      express: string | null;
+      quantityUnit: string;
+      controls: { key: string; label: string; options: { id: string; label: string }[] }[];
+    };
+    quantity: number;
+    specs: Record<string, string>;
+    links: ArtworkLink[];
+    files: { file: {
+      fileId: string;
+      originalFilename: string;
+      downloadUrl: string;
+      detected?: { pageCount?: number };
+    } }[];
+  };
+};
+
+export type RequestReply =
+  | { action: "message"; text: string }
+  | { action: "check" }
+  | {
+      action: "offer" | "schedule";
+      readyAt: string;
+      supplierId: string;
+      addressId: string | null;
+      shopConfirmed: true;
+      unitMinor?: number;
+      note?: string;
+    };
+
 export type BigOrderAction =
   | { action: "assign"; assigneeId?: string | null }
   | { action: "notes"; note?: string; shopNotes?: string | null }

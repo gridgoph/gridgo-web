@@ -105,7 +105,7 @@ export function useDesk<T>(read: () => Promise<T>, resources: InvalidateResource
   return { data: current?.data, reload, fallback, unavailable };
 }
 
-export function useSave() {
+export function useSave(messages?: Record<string, string>) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -117,7 +117,10 @@ export function useSave() {
     try {
       await write();
     } catch (err) {
-      if (isApiError(err) && [404, 409].includes(err.status)) {
+      if (isApiError(err) && messages && Object.hasOwn(messages, err.code)) {
+        setError(messages[err.code]);
+        if (err.status === 409) conflict();
+      } else if (isApiError(err) && [404, 409].includes(err.status)) {
         setError(
           "The record changed or is unavailable. Review the latest version before trying again.",
         );

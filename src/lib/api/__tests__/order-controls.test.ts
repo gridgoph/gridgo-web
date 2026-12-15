@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   getBigOrder,
+  getBigOrderRequest,
+  replyBigOrderRequest,
   listBigOrderLimits,
   listBigOrders,
   listHeldPayments,
@@ -118,5 +120,31 @@ it.each([
     expect(hidden.some((i) => ["big-orders", "held-payments"].includes(i.icon))).toBe(
       false,
     );
+  },
+);
+
+it.each(["ops", "admin"])(
+  "uses the %s role for versioned, idempotent request replies",
+  async (tree) => {
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () => new Response("{}"),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("window", { location: { pathname: "/" + tree + "/big-orders" } });
+    await getBigOrderRequest("r/a");
+    await replyBigOrderRequest("r/a", 5, { action: "message", text: "Ready?" }, "key");
+    const [[read], [post, init]] = fetch.mock.calls;
+    expect(read).toMatch(/\/ops\/order-flow\/requests\/r%2Fa$/);
+    expect(post).toBe(read + "/reply");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("Idempotency-Key")).toBe("key");
+    expect(new Headers(init.headers).get("X-GRIDGO-Role")).toBe(
+      tree === "ops" ? "ops_admin" : "super_admin",
+    );
+    expect(JSON.parse(String(init.body))).toEqual({
+      expectedVersion: 5,
+      action: "message",
+      text: "Ready?",
+    });
   },
 );

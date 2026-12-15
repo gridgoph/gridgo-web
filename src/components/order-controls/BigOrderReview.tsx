@@ -7,20 +7,62 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Textarea } from "@/components/ui/textarea";
-import { getBigOrder, listUsers, updateBigOrder } from "@/lib/api/client";
+import {
+  ApiError,
+  getBigOrder,
+  getBigOrderRequest,
+  isApiError,
+  listUsers,
+  updateBigOrder,
+} from "@/lib/api/client";
 import type { BigOrderAction, BigOrderDetail, BigOrderStatus } from "@/lib/api/types";
 import { useTestOperations } from "@/lib/auth/test-operations";
 import { formatDateTime } from "@/lib/format";
+import { requestReference, useRequestSettings } from "./requestSettings";
+import { RequestPanel } from "./RequestPanel";
 import { BigOrderSummary, stages } from "./BigOrders";
 import { Choice, linkStyle, useDesk, useSave, type Tree } from "./shared";
 
+async function readReview(id: string, enabled: boolean) {
+  let row: BigOrderDetail | undefined;
+  try {
+    row = (await getBigOrder(id)).bigOrder;
+  } catch (error) {
+    // Checkout moves the queue entry to the order ID. The original request
+    // URL still has the authoritative handoff, even after a page refresh.
+    if (!enabled || !isApiError(error) || error.status !== 404) throw error;
+  }
+  if (row && row.orderId !== null) return { row };
+  if (!enabled) throw new ApiError(404, {});
+  const detail = await getBigOrderRequest(id);
+  if (detail.deal.orderId) return { orderId: detail.deal.orderId };
+  if (!row || row.requestId !== detail.deal.id) throw new ApiError(404, {});
+  return { row, detail };
+}
+
 export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
+  const { enabled, officePickup } = useRequestSettings();
   const { data, fallback, reload } = useDesk(
-    useCallback(() => getBigOrder(id), [id]),
-    ["orders", "settings"],
+    useCallback(() => readReview(id, enabled), [id, enabled]),
+    enabled ? ["orders", "settings", "notifications"] : ["orders", "settings"],
   );
   const [message, setMessage] = useState("");
-  const row = data?.bigOrder;
+  const row = data?.row;
+  if (data?.orderId) {
+    const orderId = encodeURIComponent(data.orderId);
+    return (
+      <section className="gg-card flex flex-col items-start gap-2 p-4">
+        <h2 className="text-h3">Order placed</h2>
+        <p>Check payment and delivery in the order workspace.</p>
+        <Link className={linkStyle} href={`/${tree}/orders/${orderId}`}>
+          Order workspace
+        </Link>
+        <Link className={linkStyle} href={`/${tree}/big-orders/${orderId}`}>
+          Continue review
+        </Link>
+      </section>
+    );
+  }
   if (!row) return fallback;
   const b = row.bigOrder;
   return (
@@ -29,21 +71,34 @@ export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
         <Link className={linkStyle} href={`/${tree}/big-orders`}>
           Back to big orders
         </Link>
-        <Link className={linkStyle} href={`/${tree}/orders/${encodeURIComponent(id)}`}>
-          Order workspace
-        </Link>
+        {row.orderId !== null ? (
+          <Link
+            className={linkStyle}
+            href={`/${tree}/orders/${encodeURIComponent(row.orderId)}`}
+          >
+            Order workspace
+          </Link>
+        ) : (
+          <Button variant="outline" onClick={() => void reload()}>
+            Refresh request
+          </Button>
+        )}
       </div>
       <section className="gg-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <h2 className="text-h3">
-            {row.invoiceNumber || row.orderId} <TestOrderChip order={row.order} />
+            {row.orderId === null
+              ? requestReference(row.requestId)
+              : row.invoiceNumber || row.orderId}{" "}
+            {row.order && <TestOrderChip order={row.order} />}
           </h2>
           <p>
             {row.client.name || row.client.id} ·{" "}
             {row.supplier?.shopName || row.supplier?.id || "No shop assigned"}
           </p>
           <p className="text-caption text-text-secondary">
-            Flagged {formatDateTime(b.flaggedAt)}
+            {row.orderId === null ? "Before checkout · " : "Flagged "}
+            {formatDateTime(b.flaggedAt)}
           </p>
         </div>
         <BigOrderSummary row={row} />
@@ -52,6 +107,15 @@ export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
           <span>{b.assignedAdmin?.name || b.assignedAdmin?.id || "Unassigned"}</span>
         </div>
       </section>
+      {data.detail && (
+        <RequestPanel
+          key={"request-" + id}
+          {...data.detail}
+          assigned={b.assignedAdmin?.id}
+          officePickup={officePickup}
+          reload={reload}
+        />
+      )}
       {message && <p role="status">{message}</p>}
       {b.status !== "closed" ? (
         <ReviewActions
@@ -151,7 +215,11 @@ function ReviewActions({
     if (stale || busy) return;
     void save(
       async () => {
-        const result = await updateBigOrder(row.orderId, original.version, action);
+        const result = await updateBigOrder(
+          row.orderId ?? row.requestId,
+          original.version,
+          action,
+        );
         reset(result.bigOrder.bigOrder);
         await refresh("Review saved.");
       },
@@ -208,7 +276,9 @@ function ReviewActions({
           <section className="gg-card flex flex-col items-start gap-3 p-4">
             <h2 className="text-h3">Review status</h2>
             <p className="text-caption text-text-secondary">
-              Only this queue changes. Closing a review is final.
+              {row.orderId === null
+                ? "Closing ends the request and tells the client. This is final."
+                : "Only this queue changes. Closing a review is final."}
             </p>
             <Choice
               label="New status"
@@ -236,7 +306,11 @@ function ReviewActions({
                 submit({ action: "status", status, reason: reason.trim() || undefined })
               }
             >
-              {status === "closed" ? "Close review permanently" : "Save status"}
+              {status === "closed"
+                ? row.orderId === null
+                  ? "Close client request"
+                  : "Close review permanently"
+                : "Save status"}
             </Button>
           </section>
         </div>
