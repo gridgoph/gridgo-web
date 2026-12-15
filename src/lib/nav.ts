@@ -64,6 +64,8 @@ export type NavIconKey =
   | "account-deletion"
   | "reports"
   | "tracker"
+  | "big-orders"
+  | "held-payments"
   | "refunds"
   | "organizations"
   | "partner-organizations"
@@ -120,6 +122,8 @@ export type NavItem = {
   label: string;
   /** Page heading (header + placeholder title). */
   title: string;
+  /** Only show the rail link when this desk is available on the server. */
+  orderDesk?: "bigOrders" | "heldPayments";
   /** Icon key rendered by AppShell. */
   icon: NavIconKey;
   /**
@@ -461,6 +465,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           ready: true,
           placeholderBody: "",
           count: "orders-waiting",
+        },
+        {
+          id: "ops-big-orders",
+          href: "/ops/big-orders",
+          label: "Big orders",
+          title: "Big orders",
+          icon: "big-orders",
+          orderDesk: "bigOrders",
+          ready: true,
+          placeholderBody: "",
         },
         {
           id: "ops-chat",
@@ -865,6 +879,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          id: "ops-held-payments",
+          href: "/ops/held-payments",
+          label: "Held payments",
+          title: "Held payments",
+          icon: "held-payments",
+          orderDesk: "heldPayments",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "ops-refunds",
           href: "/ops/refunds",
           label: "Client refunds",
@@ -1008,6 +1032,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           ready: true,
           placeholderBody: "",
           count: "orders-waiting",
+        },
+        {
+          id: "admin-big-orders",
+          href: "/admin/big-orders",
+          label: "Big orders",
+          title: "Big orders",
+          icon: "big-orders",
+          orderDesk: "bigOrders",
+          ready: true,
+          placeholderBody: "",
         },
         {
           id: "admin-chat",
@@ -1441,6 +1475,16 @@ export const ROLE_NAV_GROUPS: Record<PortalRole, readonly NavGroup[]> = {
           placeholderBody: "",
         },
         {
+          id: "admin-held-payments",
+          href: "/admin/held-payments",
+          label: "Held payments",
+          title: "Held payments",
+          icon: "held-payments",
+          orderDesk: "heldPayments",
+          ready: true,
+          placeholderBody: "",
+        },
+        {
           id: "admin-refunds",
           href: "/admin/refunds",
           label: "Client refunds",
@@ -1684,6 +1728,7 @@ export function isPortalRole(role: Role | string): role is PortalRole {
  * (`gridgoph/gridgo-api` docs/REVIEW_DATA_API.md).
  */
 export type NavScope = {
+  orderDesks?: { bigOrders: boolean; heldPayments: boolean };
   testOperations?: boolean;
   /**
    * A shop Staff login (`shop.role === "staff"` on `/auth/me/supplier`). The
@@ -1759,7 +1804,8 @@ export function shopStaffAllowsPath(pathname: string, manager = false): boolean 
 /**
  * The Operations pages a test operations login needs to run a test order end
  * to end, plus the review-only partner desk, rider review, shop map visibility and test
- * riders' daily payouts, and nothing else: no shop money or other money desks,
+ * riders' daily payouts, the test big order queue and simulated held payments.
+ * No shop money or other money desks,
  * legal and privacy, account deletion, issue reports or shop administration. The API refuses the rest
  * (`403 test_operations_forbidden`); this list keeps the rail and the address
  * bar from leading there.
@@ -1769,6 +1815,8 @@ export const TEST_OPERATIONS_NAV_IDS: ReadonlySet<string> = new Set([
   "ops-chat",
   "ops-order-chats",
   "ops-orders",
+  "ops-big-orders",
+  "ops-held-payments",
   "ops-finished-work",
   "ops-approvals",
   "ops-listing-reviews",
@@ -1799,7 +1847,13 @@ export function navGroupsForRole(
   scope: NavScope = {},
 ): readonly NavGroup[] {
   if (!isPortalRole(role)) return [];
-  const groups = ROLE_NAV_GROUPS[role];
+  const desks = scope.orderDesks;
+  const groups = desks
+    ? ROLE_NAV_GROUPS[role].map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !item.orderDesk || desks[item.orderDesk]),
+      }))
+    : ROLE_NAV_GROUPS[role];
   if ((scope.shopStaff || scope.shopManager) && role === "supplier") {
     const ids = scope.shopManager ? SHOP_MANAGER_NAV_IDS : SHOP_STAFF_NAV_IDS;
     return groups
@@ -1894,6 +1948,9 @@ export function contextTitleForPath(
   if (pathname.startsWith("/admin/catalogue/categories/")) return "Category";
   if (pathname === "/ops/settings" || pathname === "/ops/audit")
     return "Super Admin only";
+  if (pathname === "/admin/catalogue/big-order-limits" || pathname === "/ops/big-orders/limits")
+    return "Big order limits";
+  if (/^\/(ops|admin)\/big-orders\/[^/]+$/.test(pathname)) return "Big order review";
   if (pathname.startsWith("/ops/orders/")) return "Order workspace";
   if (pathname.startsWith("/ops/payouts/")) return "Payout review";
   if (pathname.startsWith("/ops/refunds/") || pathname.startsWith("/admin/refunds/")) {

@@ -30,6 +30,8 @@ const REVIEW_DATA_COLLECTIONS = new Set([
   "/ops/rider-payouts",
   "/ops/colour-price-checks",
   "/ops/express/price-changes",
+  "/ops/big-orders",
+  "/ops/held-payments",
   "/ops/shop-failures",
   "/ops/shops/performance",
   "/admin/shop-rankings",

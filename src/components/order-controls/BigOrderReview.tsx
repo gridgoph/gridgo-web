@@ -1,0 +1,291 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { TestOrderChip } from "@/components/orders/TestOrders";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { Textarea } from "@/components/ui/textarea";
+import { getBigOrder, listUsers, updateBigOrder } from "@/lib/api/client";
+import type { BigOrderAction, BigOrderDetail, BigOrderStatus } from "@/lib/api/types";
+import { useTestOperations } from "@/lib/auth/test-operations";
+import { formatDateTime } from "@/lib/format";
+import { BigOrderSummary, stages } from "./BigOrders";
+import { Choice, linkStyle, useDesk, useSave, type Tree } from "./shared";
+
+export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
+  const { data, fallback, reload } = useDesk(
+    useCallback(() => getBigOrder(id), [id]),
+    ["orders", "settings"],
+  );
+  const [message, setMessage] = useState("");
+  const row = data?.bigOrder;
+  if (!row) return fallback;
+  const b = row.bigOrder;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap justify-between gap-2">
+        <Link className={linkStyle} href={`/${tree}/big-orders`}>
+          Back to big orders
+        </Link>
+        <Link className={linkStyle} href={`/${tree}/orders/${encodeURIComponent(id)}`}>
+          Order workspace
+        </Link>
+      </div>
+      <section className="gg-card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <h2 className="text-h3">
+            {row.invoiceNumber || row.orderId} <TestOrderChip order={row.order} />
+          </h2>
+          <p>
+            {row.client.name || row.client.id} ·{" "}
+            {row.supplier?.shopName || row.supplier?.id || "No shop assigned"}
+          </p>
+          <p className="text-caption text-text-secondary">
+            Flagged {formatDateTime(b.flaggedAt)}
+          </p>
+        </div>
+        <BigOrderSummary row={row} />
+        <div className="flex flex-col items-start gap-1">
+          <StatusChip label={stages[b.status]} tone="info" icon="circle-dot" />
+          <span>{b.assignedAdmin?.name || b.assignedAdmin?.id || "Unassigned"}</span>
+        </div>
+      </section>
+      {message && <p role="status">{message}</p>}
+      {b.status !== "closed" ? (
+        <ReviewActions
+          key={id}
+          row={row}
+          refresh={async (text) => {
+            setMessage(text);
+            await reload();
+          }}
+        />
+      ) : (
+        <p>
+          This review is closed. {b.shopNotes && `Shop coordination · ${b.shopNotes}`}
+        </p>
+      )}
+      <section className="gg-card flex flex-col gap-2 p-4">
+        <h2 className="text-h3">Notes and review history</h2>
+        {!b.notes.length && !b.history.length && <p>No updates yet.</p>}
+        {[...b.notes, ...b.history]
+          .sort((a, b) => b.at.localeCompare(a.at))
+          .map((entry, index) => (
+            <div key={index} className="break-words border-t border-outline pt-2">
+              <p className="text-caption text-text-secondary">
+                {entry.actor?.name || entry.actor?.id || "GRIDGO"} ·{" "}
+                {formatDateTime(entry.at)}
+              </p>
+              <p className="whitespace-pre-wrap">
+                {"note" in entry
+                  ? entry.note
+                  : `${stages[entry.from]} → ${stages[entry.to]}${entry.reason ? " · " + entry.reason : ""}`}
+              </p>
+            </div>
+          ))}
+      </section>
+    </div>
+  );
+}
+
+function ReviewActions({
+  row,
+  refresh,
+}: {
+  row: BigOrderDetail;
+  refresh: (message: string) => Promise<void>;
+}) {
+  const test = useTestOperations();
+  const [people, setPeople] = useState<Record<string, string>>({});
+  const [assignee, setAssignee] = useState("self");
+  const { busy, save, alert, setError } = useSave();
+  const [original, setOriginal] = useState(row.bigOrder);
+  const [status, setStatus] = useState<BigOrderStatus>(original.status);
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [shop, setShop] = useState(original.shopNotes ?? "");
+  const stale = original.version !== row.bigOrder.version;
+  const needsReason =
+    status === "ready_for_standard_flow" ||
+    status === "closed" ||
+    original.status === "ready_for_standard_flow";
+  const changed = (shop.trim() || null) !== original.shopNotes;
+  const full = original.notes.length >= 100;
+
+  useEffect(() => {
+    if (test) return;
+    let active = true;
+    Promise.all([listUsers("ops_admin"), listUsers("super_admin")])
+      .then((groups) => {
+        if (active)
+          setPeople(
+            Object.fromEntries(
+              groups
+                .flat()
+                .filter((u) => !u.accountStatus || u.accountStatus === "active")
+                .map((u) => [u.id, u.name || u.id]),
+            ),
+          );
+      })
+      .catch(() => {
+        /* Self-assignment remains available. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [test]);
+
+  function reset(b: BigOrderDetail["bigOrder"]) {
+    setError("");
+    setOriginal(b);
+    setStatus(b.status);
+    setReason("");
+    setNote("");
+    setShop(b.shopNotes ?? "");
+    setAssignee("self");
+  }
+
+  function submit(action: BigOrderAction) {
+    if (stale || busy) return;
+    void save(
+      async () => {
+        const result = await updateBigOrder(row.orderId, original.version, action);
+        reset(result.bigOrder.bigOrder);
+        await refresh("Review saved.");
+      },
+      () => void refresh("Check the latest review before saving."),
+    );
+  }
+  const editingNotes = !!note.trim() || changed;
+  const editingStatus = status !== original.status;
+  return (
+    <>
+      {alert}
+      {stale && !busy && (
+        <div role="alert">
+          This review has changed.{" "}
+          <Button variant="secondary" onClick={() => reset(row.bigOrder)}>
+            Discard draft and reload
+          </Button>
+        </div>
+      )}
+      <fieldset disabled={busy || stale} className="grid min-w-0 gap-3 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
+          <section className="gg-card flex flex-col gap-3 p-4">
+            <h2 className="text-h3">Assignment</h2>
+            <div className="flex flex-wrap gap-2">
+              <Choice<string>
+                label="Assignee"
+                value={assignee}
+                change={setAssignee}
+                options={{
+                  self: "Assign to me",
+                  ...people,
+                  ...(original.assignedAdmin ? { none: "Unassign" } : {}),
+                }}
+              />
+              <Button
+                variant="secondary"
+                disabled={editingNotes || editingStatus}
+                onClick={() =>
+                  submit({
+                    action: "assign",
+                    assigneeId:
+                      assignee === "self"
+                        ? undefined
+                        : assignee === "none"
+                          ? null
+                          : assignee,
+                  })
+                }
+              >
+                Save assignment
+              </Button>
+            </div>
+          </section>
+          <section className="gg-card flex flex-col items-start gap-3 p-4">
+            <h2 className="text-h3">Review status</h2>
+            <p className="text-caption text-text-secondary">
+              Only this queue changes. Closing a review is final.
+            </p>
+            <Choice
+              label="New status"
+              value={status}
+              options={stages}
+              change={setStatus}
+            />
+            {editingStatus && (
+              <Field>
+                <FieldLabel htmlFor="reason">
+                  Reason {needsReason ? "(required)" : "(optional)"}
+                </FieldLabel>
+                <Textarea
+                  id="reason"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={500}
+                />
+              </Field>
+            )}
+            <Button
+              variant={status === "closed" ? "destructive" : "secondary"}
+              disabled={!editingStatus || editingNotes || (needsReason && !reason.trim())}
+              onClick={() =>
+                submit({ action: "status", status, reason: reason.trim() || undefined })
+              }
+            >
+              {status === "closed" ? "Close review permanently" : "Save status"}
+            </Button>
+          </section>
+        </div>
+        <section className="gg-card flex min-w-0 flex-col items-start gap-3 p-4">
+          <h2 className="text-h3">Staff notes</h2>
+          <p className="text-caption text-text-secondary">
+            Only Operations and Super Admin see these notes. No message goes to the shop.
+          </p>
+          <Field>
+            <FieldLabel htmlFor="shop">Shop coordination</FieldLabel>
+            <Textarea
+              id="shop"
+              value={shop}
+              onChange={(e) => setShop(e.target.value)}
+              maxLength={1000}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="note">
+              {full ? "100 notes reached" : "Add internal note"}
+            </FieldLabel>
+            <Textarea
+              id="note"
+              disabled={full}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={1000}
+            />
+          </Field>
+          <Button
+            variant="secondary"
+            disabled={!editingNotes || editingStatus}
+            onClick={() =>
+              submit({
+                action: "notes",
+                note: note.trim() || undefined,
+                shopNotes: changed ? shop.trim() || null : undefined,
+              })
+            }
+          >
+            Save notes
+          </Button>
+          {editingNotes && editingStatus && (
+            <p role="alert">
+              Save one change at a time. Reset the status or clear the note edits first.
+            </p>
+          )}
+        </section>
+      </fieldset>
+    </>
+  );
+}

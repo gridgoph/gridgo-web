@@ -347,3 +347,15 @@ it("shows no problem row on an order without a report", async () => {
   await screen.findByText(/All six checks passed/);
   expect(screen.queryByRole("heading", { name: /Problem report/, level: 2 })).toBeNull();
 });
+
+it("opens a resolved dispute from the held payment link", async () => {
+  issues = [report({ status: "resolved", resolvedAt: "2026-09-28T06:00:00.000Z" })];
+  window.history.replaceState(null, "", "/admin/orders/order1#problem");
+  try {
+    render(<OrderWorkspace queueHref="/admin/orders" />);
+    expect(await screen.findByText(issues[0].description)).toBeVisible();
+    expect(problemSection()).toHaveAttribute("id", "problem");
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

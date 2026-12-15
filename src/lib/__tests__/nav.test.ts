@@ -85,6 +85,7 @@ describe("ROLE_NAV", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
+      "/ops/big-orders",
       "/ops/chat",
       "/ops/order-chats",
       "/ops/quotes",
@@ -121,6 +122,7 @@ describe("ROLE_NAV", () => {
       "/ops/payouts",
       "/ops/shop-money",
       "/ops/supplier-invoices",
+      "/ops/held-payments",
       "/ops/refunds",
       "/ops/cash",
       "/ops/claims",
@@ -140,6 +142,7 @@ describe("ROLE_NAV", () => {
     expect(hrefs).toEqual([
       "/admin/overview",
       "/admin/orders",
+      "/admin/big-orders",
       "/admin/chat",
       "/admin/order-chats",
       "/admin/quotes",
@@ -179,6 +182,7 @@ describe("ROLE_NAV", () => {
       "/admin/pricing",
       "/admin/shop-money",
       "/admin/supplier-invoices",
+      "/admin/held-payments",
       "/admin/refunds",
       "/admin/cash",
       "/admin/promotions",
@@ -233,6 +237,7 @@ describe("ROLE_NAV", () => {
       "/admin/acceptance-log",
       "/admin/account-deletion",
       "/admin/audit",
+      "/admin/big-orders",
       "/admin/broadcast",
       "/admin/cash",
       "/admin/catalogue",
@@ -249,6 +254,7 @@ describe("ROLE_NAV", () => {
       "/admin/finished-work",
       "/admin/founding-testers",
       "/admin/handoff-reminders",
+      "/admin/held-payments",
       "/admin/home-promos",
       "/admin/hub",
       "/admin/issue-reports",
@@ -291,6 +297,7 @@ describe("ROLE_NAV", () => {
       "/admin/zones",
       "/ops/acceptance-log",
       "/ops/account-deletion",
+      "/ops/big-orders",
       "/ops/cash",
       "/ops/chat",
       "/ops/claims",
@@ -304,6 +311,7 @@ describe("ROLE_NAV", () => {
       "/ops/finished-work",
       "/ops/founding-testers",
       "/ops/handoff-reminders",
+      "/ops/held-payments",
       "/ops/home-promos",
       "/ops/hub",
       "/ops/issue-reports",
@@ -428,7 +436,7 @@ describe("ROLE_NAV", () => {
     expect(ROLE_NAV_GROUPS.ops_admin[0]?.label).toBeUndefined();
 
     const opsGroups: Record<string, string[]> = {
-      "ops-top": ["/ops/overview", "/ops/orders", "/ops/chat", "/ops/order-chats"],
+      "ops-top": ["/ops/overview", "/ops/orders", "/ops/big-orders", "/ops/chat", "/ops/order-chats"],
       "ops-queue": [
         "/ops/quotes",
         "/ops/sample-batches",
@@ -469,6 +477,7 @@ describe("ROLE_NAV", () => {
         "/ops/payouts",
         "/ops/shop-money",
         "/ops/supplier-invoices",
+        "/ops/held-payments",
         "/ops/refunds",
         "/ops/cash",
         "/ops/claims",
@@ -495,6 +504,7 @@ describe("ROLE_NAV", () => {
       "admin-top": [
         "/admin/overview",
         "/admin/orders",
+        "/admin/big-orders",
         "/admin/chat",
         "/admin/order-chats",
       ],
@@ -543,6 +553,7 @@ describe("ROLE_NAV", () => {
         "/admin/pricing",
         "/admin/shop-money",
         "/admin/supplier-invoices",
+        "/admin/held-payments",
         "/admin/refunds",
         "/admin/cash",
       ],
@@ -738,6 +749,7 @@ describe("test operations rail", () => {
     expect(hrefs).toEqual([
       "/ops/overview",
       "/ops/orders",
+      "/ops/big-orders",
       "/ops/chat",
       "/ops/order-chats",
       "/ops/finished-work",
@@ -757,15 +769,16 @@ describe("test operations rail", () => {
       "/ops/partner-organizations",
       // Daily payouts, which opens on test riders' payouts only.
       "/ops/shop-money",
+      "/ops/held-payments",
     ]);
   });
 
-  it("keeps only Daily payouts from Money, and drops Legal & privacy, account deletion and issue reports", () => {
+  it("keeps test Daily payouts and Held payments from Money, and drops Legal & privacy, account deletion and issue reports", () => {
     const groups = navGroupsForRole("ops_admin", { testOperations: true });
     const labels = groups.map((group) => group.label);
     expect(labels).not.toContain("Legal & privacy");
     const money = groups.find((group) => group.label === "Money");
-    expect(money?.items.map((item) => item.href)).toEqual(["/ops/shop-money"]);
+    expect(money?.items.map((item) => item.href)).toEqual(["/ops/shop-money", "/ops/held-payments"]);
     for (const hidden of [
       "/ops/account-deletion",
       "/ops/issue-reports",
