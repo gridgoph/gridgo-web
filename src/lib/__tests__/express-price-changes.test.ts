@@ -44,6 +44,7 @@ describe("express price changes", () => {
     expect(resultChip("disagreed")).toMatchObject({ label: "Disagreed", icon: "circle-x" });
     expect(resultChip("timed_out")).toMatchObject({ label: "Timed out", icon: "clock" });
     expect(resultChip("lowered")).toMatchObject({ label: "Shop lowered", icon: "trending-down" });
+    expect(resultChip("pending_review")).toEqual({ label: "Awaiting review", tone: "neutral", icon: "clock" });
   });
 
   it("keeps a shop's lower price (gridgo-api#570), with the price it replaced as listed", () => {
@@ -67,16 +68,19 @@ describe("express price changes", () => {
       priceChanges: [
         ask,
         { ...ask, orderId: "not-now", result: "declined", newPrintingMinor: null },
+        { ...ask, orderId: "submitted", result: "pending_review", newPrintingMinor: null },
         // A row that is not Ask price must still carry its listed price.
         { ...base, orderId: "broken", listedPrintingMinor: null },
         { ...ask, orderId: "missing", listedPrintingMinor: undefined },
       ],
     });
-    expect(page.priceChanges.map((row) => row.orderId)).toEqual(["order-1", "not-now"]);
-    const [agreed, declined] = page.priceChanges;
+    expect(page.priceChanges.map((row) => row.orderId)).toEqual(["order-1", "not-now", "submitted"]);
+    const [agreed, declined, submitted] = page.priceChanges;
     expect(isAskPrice(agreed)).toBe(true);
     expect(increaseMinor(agreed)).toBeNull();
     expect(declined.result).toBe("declined");
+    expect(submitted).toMatchObject({ result: "pending_review", newPrintingMinor: null });
+    expect(increaseMinor(submitted)).toBeNull();
     expect(resultChip("declined")).toMatchObject({ label: "Shop declined", icon: "ban" });
   });
 

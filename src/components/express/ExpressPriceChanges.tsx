@@ -55,6 +55,7 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
   const testOrders = useShowTestOrders();
   const includeReviewData = testOrders.include;
   const [rows, setRows] = useState<ExpressPriceChange[] | null>(null);
+  const [hasSeenReview, setHasSeenReview] = useState(false);
   const [complete, setComplete] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,6 +75,9 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         );
         if (turn !== generation.current) return;
         setRows(all.rows);
+        // Keep the old menu until the API sends this result. Once selected,
+        // it must stay available to clear even if a refresh drops the last row.
+        if (all.rows.some((row) => row.result === "pending_review")) setHasSeenReview(true);
         setComplete(all.complete);
         setError(null);
       } catch (err) {
@@ -167,6 +171,8 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
         id: "result",
         header: "Result",
         sortValue: (row) => row.result,
+        filterValue: (row) =>
+          row.result === "pending_review" ? resultChip(row.result).label : row.result,
         cell: (row) => {
           const chip = resultChip(row.result);
           return (
@@ -213,10 +219,12 @@ export function ExpressPriceChanges({ tree }: { tree: Tree }) {
       {
         columnId: "result",
         title: "Result",
-        options: RESULT_ORDER.map((result) => ({ value: result, label: resultChip(result).label })),
+        options: RESULT_ORDER
+          .filter((result) => result !== "pending_review" || hasSeenReview)
+          .map((result) => ({ value: result, label: resultChip(result).label })),
       },
     ],
-    [],
+    [hasSeenReview],
   );
 
   const switchControl = testOrders.switchable ? (
@@ -305,10 +313,13 @@ function formatTime(iso: string): string {
 }
 
 function NewPrice({ row }: { row: ExpressPriceChange }) {
-  const increase = increaseMinor(row);
+  if (row.result === "pending_review") {
+    return <span className="text-body text-text-muted">Submitted for review</span>;
+  }
   if (row.newPrintingMinor == null) {
     return <span className="text-body text-text-muted">No price sent</span>;
   }
+  const increase = increaseMinor(row);
   if (increase == null) {
     // Ask price: the shop's first price, with nothing listed to compare.
     return (

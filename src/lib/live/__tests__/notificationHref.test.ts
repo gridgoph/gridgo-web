@@ -16,6 +16,12 @@ function note(partial: Partial<Notification>): Notification {
 }
 
 describe("notificationHref", () => {
+  it("opens Listing reviews in the staff member's tree for an Ask price awaiting review", () => {
+    const row = note({ type: "express_price_pending_review", orderId: "o1" });
+    expect(notificationHref("ops_admin", row)).toBe("/ops/listing-reviews");
+    expect(notificationHref("super_admin", row)).toBe("/admin/listing-reviews");
+  });
+
   it("opens the live supplier list only for counted demand and the morning recap", () => {
     for (const row of [
       note({ type: "printer_demand", demandVersion: 3 }),

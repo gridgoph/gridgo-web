@@ -31,6 +31,25 @@ it("scopes a single inbox mutation to the active workspace", async () => {
   );
 });
 
+it("describes the submitted price to staff in the inbox and live alerts", async () => {
+  const notice = {
+    id: "n1",
+    orderId: "o1",
+    type: "express_price_pending_review",
+    title: "The shop’s prices are awaiting review",
+    body: "You can choose another shop. Nothing was charged.",
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ notifications: [notice] })));
+  const expected = { ...notice, body: "The shop submitted a price for review. The client can choose another shop." };
+  expect((await listNotificationInbox("ops_admin")).notifications).toEqual([expected]);
+  expect(readNotificationEvent({
+    event: "notification",
+    data: JSON.stringify(notice),
+    id: null,
+    retryMs: null,
+  })).toEqual(expected);
+});
+
 it("updates historical Founding User notices in the inbox, stream and read response only", async () => {
   const award = { id: "1", type: "founding_tester_awarded", title: "You are a Founding Tester", body: "Done" };
   const reminder = { id: "2", type: "founding_tester_reminder", title: "Try an order", body: "Founding Tester missions" };
