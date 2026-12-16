@@ -185,6 +185,7 @@ const ACTION_LABELS: Record<string, string> = {
   "order.reschedule_resolved": "Resolved a deadline request",
   "order.shop_timed_out": "Shop did not accept in time",
   "order.shop_declined": "Shop declined the order",
+  "express.price_pending_review": "Shop submitted an Express price for review",
   "order.shop_cancelled": "Shop cancelled the order",
   "order.shop_recovery_accept": "Client accepted a replacement shop",
   "order.shop_recovery_refund": "Client chose a refund over a new shop",

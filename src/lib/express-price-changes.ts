@@ -8,7 +8,7 @@
  * (gridgo-api#570): each lower price is its own `result: "lowered"` row,
  * `source: "shop_lowered"`, whose listed price is the one it replaced. An Ask
  * price request (gridgo-api#530) has no listed price (`null`): the shop had
- * none and set one for this job, or said Not now (`result: "declined"`). This
+ * none and set one, submitted one for review, or said Not now. This
  * page only reads the outcome: `GET /ops/express/price-changes`, newest
  * first, in pages (`limit` ≤ 100, `nextOffset`). The API has no search or
  * filter, so the page reads every page (up to `PRICE_CHANGES_MAX_ROWS`) and
@@ -18,7 +18,13 @@
 
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
 
-export type PriceChangeResult = "agreed" | "disagreed" | "timed_out" | "lowered" | "declined";
+export type PriceChangeResult =
+  | "agreed"
+  | "disagreed"
+  | "timed_out"
+  | "lowered"
+  | "declined"
+  | "pending_review";
 
 export type PriceChangeReason =
   | "heavy_ink_or_photos"
@@ -44,7 +50,7 @@ export type ExpressPriceChange = {
   product: ExpressProduct | null;
   /** Null on an Ask price request: the shop had no price listed. */
   listedPrintingMinor: number | null;
-  /** Null when the clock ran out before the shop sent a price. */
+  /** Null when no price card went to the client, including a submission for review. */
   newPrintingMinor: number | null;
   reason: string | null;
   note: string | null;
@@ -71,9 +77,17 @@ const RESULTS: Record<PriceChangeResult, { label: string; tone: StatusTone; icon
   lowered: { label: "Shop lowered", tone: "info", icon: "trending-down" },
   // Ask price only: the shop chose Not now instead of setting a price.
   declined: { label: "Shop declined", tone: "neutral", icon: "ban" },
+  pending_review: { label: "Awaiting review", tone: "neutral", icon: "clock" },
 };
 
-export const RESULT_ORDER: PriceChangeResult[] = ["agreed", "disagreed", "timed_out", "lowered", "declined"];
+export const RESULT_ORDER: PriceChangeResult[] = [
+  "agreed",
+  "disagreed",
+  "timed_out",
+  "lowered",
+  "declined",
+  "pending_review",
+];
 
 export function resultChip(result: PriceChangeResult) {
   return RESULTS[result];
@@ -140,7 +154,8 @@ function isResult(value: unknown): value is PriceChangeResult {
     value === "disagreed" ||
     value === "timed_out" ||
     value === "lowered" ||
-    value === "declined"
+    value === "declined" ||
+    value === "pending_review"
   );
 }
 

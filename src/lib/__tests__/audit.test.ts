@@ -173,6 +173,7 @@ describe("who, where and what", () => {
     expect(presentAuditAction("order.production_override")).toBe("Moved job on for the shop");
     expect(presentAuditAction("refund.something_new")).toBe("Refund something new");
     expect(presentAuditAction("order.shop_timed_out")).toBe("Shop did not accept in time");
+    expect(presentAuditAction("express.price_pending_review")).toBe("Shop submitted an Express price for review");
   });
 
   it("keeps the recorded name and calls automatic work System", () => {

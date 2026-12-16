@@ -217,6 +217,50 @@ describe("Express price changes", () => {
     expect(notNow).toHaveTextContent("No price sent");
   });
 
+  it("adds the review filter and count when a submitted Ask price arrives", async () => {
+    mocks.listExpressPriceChanges.mockResolvedValue(threeResults);
+    render(<ExpressPriceChanges tree="admin" />);
+    await screen.findAllByRole("link", { name: "GG-1001" });
+    fireEvent.click(screen.getByRole("button", { name: "Result" }));
+    await screen.findByRole("button", { name: /Shop declined/ });
+    expect(screen.queryByText("Awaiting review")).toBeNull();
+
+    const pending = row({
+      orderId: "order-8",
+      orderNumber: "GG-1008",
+      source: "ask_price",
+      listedPrintingMinor: null,
+      newPrintingMinor: null,
+      reason: null,
+      note: null,
+      result: "pending_review",
+      chat: { path: "/orders/order-8/client-shop-chat", messageId: null },
+    });
+    mocks.listExpressPriceChanges.mockResolvedValue({
+      priceChanges: [pending, ...threeResults.priceChanges],
+      nextOffset: null,
+    });
+    await act(async () => {
+      await live.reload?.();
+    });
+    const option = await screen.findByRole("button", { name: /Awaiting review\s*1/ });
+    fireEvent.click(option);
+    expect(screen.queryByText("GG-1001")).toBeNull();
+    const submitted = rowFor("GG-1008");
+    expect(submitted).toHaveTextContent("Awaiting review");
+    expect(submitted).toHaveTextContent("Submitted for review");
+    expect(submitted).not.toHaveTextContent("No price sent");
+    expect(submitted).not.toHaveTextContent("₱");
+
+    // The selected filter can still be cleared after the last such row leaves.
+    mocks.listExpressPriceChanges.mockResolvedValue(threeResults);
+    await act(async () => {
+      await live.reload?.();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Awaiting review\s*0/, pressed: true }));
+    expect(rowFor("GG-1001")).toHaveTextContent("Agreed");
+  });
+
   it("links each row to the order's chat and order in the reader's own tree", async () => {
     mocks.listExpressPriceChanges.mockResolvedValue(threeResults);
     render(<ExpressPriceChanges tree="admin" />);

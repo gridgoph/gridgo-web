@@ -17,6 +17,8 @@ export function notificationHref(role: Role, notification: Notification): string
 
   if (role === "super_admin" || role === "ops_admin") {
     const tree = role === "super_admin" ? "admin" : "ops";
+    // The price is reviewed on the listing, even though the notice carries an order ID.
+    if (type === "express_price_pending_review") return `/${tree}/listing-reviews`;
     // These shop failure notices have no refund request to open in the inbox.
     if (
       notification.orderId &&
