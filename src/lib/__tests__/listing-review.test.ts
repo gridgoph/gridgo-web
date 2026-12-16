@@ -223,6 +223,83 @@ describe("listing review queue", () => {
     expect(listingChanges(live, live)).toEqual([]);
   });
 
+  it("shows a colour-only change once, down to the centavo", () => {
+    const live = normalizeListing(
+      item({ expressPricing: { a3: { bw: 700, light: 1625, full: 1625 } } }),
+    )!;
+    const draft = normalizeListing(
+      item({ expressPricing: { a3: { bw: 700, light: 1626, full: 1626 } } }),
+    )!;
+    expect(listingChanges(live, draft)).toEqual([
+      { label: "A3 · Colour", before: "₱16.25 per page", after: "₱16.26 per page" },
+    ]);
+  });
+
+  it("compares the affected tier when a shared colour price splits or returns", () => {
+    const shared = normalizeListing(
+      item({ expressPricing: { short: { light: 800, full: 800 } } }),
+    )!;
+    const split = normalizeListing(
+      item({ expressPricing: { short: { light: 800, full: 925 } } }),
+    )!;
+    expect(listingChanges(shared, split)).toEqual([
+      { label: "Short · Full colour", before: "₱8.00 per page", after: "₱9.25 per page" },
+    ]);
+    expect(listingChanges(split, shared)).toEqual([
+      { label: "Short · Full colour", before: "₱9.25 per page", after: "₱8.00 per page" },
+    ]);
+  });
+
+  it("shows changed, removed and added plan rates independently of the base price", () => {
+    const live = normalizeListing(
+      item({
+        expressPricing: {
+          plans: {
+            whiteprint: { "36x42": { bw: 2100, colour: 4750 } },
+            blue_ink: { a2: { blue: 3350 } },
+          },
+        },
+      }),
+    )!;
+    const draft = normalizeListing(
+      item({
+        expressPricing: {
+          plans: {
+            whiteprint: { "36x42": { bw: 2100, colour: 4825 } },
+            blue_paper: { a1: { blue: 3900 } },
+          },
+        },
+      }),
+    )!;
+    expect(listingChanges(live, draft)).toEqual([
+      {
+        label: "36×42 · Whiteprint colour",
+        before: "₱47.50 per sheet",
+        after: "₱48.25 per sheet",
+      },
+      { label: "A2 · Blue ink", before: "₱33.50 per sheet", after: "Removed" },
+      { label: "A1 · Blue paper", before: "Not offered", after: "₱39.00 per sheet" },
+    ]);
+  });
+
+  it("ignores plan order and absent versus empty tables", () => {
+    const plans = (sizes: Record<string, unknown>) =>
+      normalizeListing(item({ expressPricing: { plans: { blue_ink: sizes } } }))!;
+    const a1 = { blue: 4100 };
+    const a2 = { blue: 3500 };
+    expect(listingChanges(plans({ a1, a2 }), plans({ a2, a1 }))).toEqual([]);
+    const absent = normalizeListing(item())!;
+    const empty = normalizeListing(item({ expressPricing: {} }))!;
+    expect(listingChanges(absent, empty)).toEqual([]);
+    expect(listingChanges(empty, absent)).toEqual([]);
+    expect(listingChanges(plans({ a2 }), absent)).toEqual([
+      { label: "A2 · Blue ink", before: "₱35.00 per sheet", after: "Removed" },
+    ]);
+    expect(listingChanges(empty, plans({ a2 }))).toEqual([
+      { label: "A2 · Blue ink", before: "Not offered", after: "₱35.00 per sheet" },
+    ]);
+  });
+
   it("shows a change to the print layouts clients must choose from", () => {
     const live = normalizeListing(item({ printLayouts: [] }))!;
     const draft = normalizeListing(
