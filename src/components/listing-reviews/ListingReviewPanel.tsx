@@ -195,7 +195,7 @@ export function ListingReviewPanel({
 
         {/* A change to a live listing: what moves for clients comes first. */}
         {isRevision(listing) && pending && !priceCheck ? (
-          <LiveComparison listing={listing} typeName={typeName} />
+          <LiveComparison entry={entry} typeName={typeName} />
         ) : null}
 
         {!isTable || listing.photos.length > 0 || entry.stockPhoto ? (
@@ -679,15 +679,16 @@ function PrintLayoutsFact({ layouts }: { layouts: KnownLayout[] }) {
  * this draft, only where they differ.
  */
 function LiveComparison({
-  listing,
+  entry,
   typeName,
 }: {
-  listing: Listing;
+  entry: ReviewEntry;
   typeName: (code: string) => string;
 }) {
+  const { listing, expressPrices = [] } = entry;
   const [state, setState] = useState<
     | { kind: "loading" }
-    | { kind: "ready"; changes: ListingChange[] }
+    | { kind: "ready"; changes: ListingChange[]; missingLiveRates: boolean }
     | { kind: "unavailable" }
   >({ kind: "loading" });
 
@@ -700,7 +701,12 @@ function LiveComparison({
         if (cancelled) return;
         setState(
           live
-            ? { kind: "ready", changes: listingChanges(live, listing, typeName) }
+            ? {
+                kind: "ready",
+                changes: listingChanges(live, listing, typeName),
+                missingLiveRates:
+                  live.expressPricing === undefined && expressPrices.length > 0,
+              }
             : { kind: "unavailable" },
         );
       })
@@ -722,6 +728,11 @@ function LiveComparison({
       >
         What changes for clients
       </h3>
+      {state.kind === "ready" && state.missingLiveRates ? (
+        <p className="text-body text-text-secondary m-0">
+          The live Express prices could not be compared.
+        </p>
+      ) : null}
       {state.kind === "loading" ? (
         <p className="text-caption text-text-muted m-0">
           Reading the version clients see now…
@@ -731,12 +742,12 @@ function LiveComparison({
           Clients cannot see the approved version right now (the shop may have it off the
           board), so there is nothing to compare. Review the listing as it is.
         </p>
-      ) : state.changes.length === 0 ? (
+      ) : state.changes.length === 0 && !state.missingLiveRates ? (
         <p className="text-body text-text-secondary m-0">
           Price, specs and photos match what clients see now. The change may be to its
           artwork formats.
         </p>
-      ) : (
+      ) : state.changes.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
@@ -787,7 +798,7 @@ function LiveComparison({
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

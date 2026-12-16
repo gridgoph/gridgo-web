@@ -401,6 +401,48 @@ describe("Listing reviews desk", () => {
     expect(table).toHaveTextContent("₱25.00 per piece");
   });
 
+  it("compares the approved and pending Express rates even when the shop price matches", async () => {
+    const draft = item({
+      hasApprovedVersion: true,
+      expressPricing: { a3: { bw: 700, light: 16000, full: 16000 } },
+    });
+    api.listCatalogReviews.mockResolvedValue({ items: [draft] });
+    api.getStaffPublicCatalogItem.mockResolvedValue({
+      item: { ...draft, expressPricing: { a3: { bw: 700, light: 1600, full: 1600 } } },
+    });
+    render(<ListingReviewsDesk tree="ops" />);
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(within(table).getByRole("rowheader", { name: "A3 · Colour" })).toBeVisible();
+    expect(
+      within(table)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["₱16.00 per page", "₱160.00 per page"]);
+    expect(screen.queryByText(/match what clients see now/)).not.toBeInTheDocument();
+  });
+
+  it.each([2500, 2000])(
+    "explains missing live rates without inventing additions (base %i)",
+    async (basePriceMinor) => {
+      api.listCatalogReviews.mockResolvedValue({
+        items: [item({ hasApprovedVersion: true, expressPricing: { a4: { bw: 350 } } })],
+      });
+      api.getStaffPublicCatalogItem.mockResolvedValue({ item: item({ basePriceMinor }) });
+      render(<ListingReviewsDesk tree="admin" />);
+      expect(
+        await screen.findByText(/live Express prices could not be compared/i),
+      ).toBeVisible();
+      expect(screen.queryByText(/match what clients see now/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("rowheader", { name: "A4 · B&W" }),
+      ).not.toBeInTheDocument();
+      if (basePriceMinor === 2000) {
+        expect(screen.getByRole("rowheader", { name: "Price" })).toBeVisible();
+      }
+    },
+  );
+
   it("explains a decision someone else already made and reloads", async () => {
     const user = userEvent.setup();
     api.decideCatalogReview.mockRejectedValueOnce(

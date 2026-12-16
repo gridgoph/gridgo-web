@@ -178,6 +178,8 @@ export type Listing = {
   addProductsExpress?: AddProductsExpressKind | null;
   /** True when an Add products Documents/Plans table carries positive Express price rows (`expressPricing`, server S3). */
   hasExpressPricing?: boolean;
+  /** Omitted by older live staff reads. An explicit empty table means no rates. */
+  expressPricing?: Record<string, unknown> | null;
   measureUnit: MeasureUnit | null;
   minimumWidthMilli: number | null;
   /** Printing-machine cap in whole feet. Required for tarpaulin listings only. */
@@ -506,6 +508,10 @@ export function normalizeListing(body: unknown, index = 0): Listing | null {
     table: readListingPriceTable(pick(raw, "table")),
     addProductsExpress,
     hasExpressPricing: readHasExpressPricing(raw, addProductsExpress),
+    expressPricing:
+      raw.expressPricing === null || isRecord(raw.expressPricing)
+        ? raw.expressPricing
+        : undefined,
     measureUnit,
     minimumWidthMilli: num(pick(raw, "minimumWidthMilli", "minimum_width_milli")),
     printerMaxWidthFeet: parsePrinterMaxWidthFeet(
