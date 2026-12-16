@@ -72,6 +72,31 @@ describe("listing review queue", () => {
     expect(page.nextCursor).toBe("sci_2");
   });
 
+  it("keeps distinct paper, colour and plan rates, including partial sizes", () => {
+    const expressPricing = {
+      a4: { bw: 300, light: 500, full: 900 },
+      long: { bw: 300, full: 1100 },
+      plans: {
+        whiteprint: { a1: { colour: 4800 }, "20x30": { bw: 3600 } },
+        blue_ink: { a2: { blue: 4100 } },
+        blue_paper: { a2: { blue: 4200 } },
+      },
+    };
+    const { entries } = normalizeReviewPage({ items: [item({ expressPricing }), item()] });
+    expect(entries[0].expressPrices).toEqual([
+      { label: "A4 · B&W", priceMinor: 300, unit: "page" },
+      { label: "A4 · Light colour", priceMinor: 500, unit: "page" },
+      { label: "A4 · Full colour", priceMinor: 900, unit: "page" },
+      { label: "Long · B&W", priceMinor: 300, unit: "page" },
+      { label: "Long · Full colour", priceMinor: 1100, unit: "page" },
+      { label: "A1 · Whiteprint colour", priceMinor: 4800, unit: "sheet" },
+      { label: "20×30 · Whiteprint B&W", priceMinor: 3600, unit: "sheet" },
+      { label: "A2 · Blue ink", priceMinor: 4100, unit: "sheet" },
+      { label: "A2 · Blue paper", priceMinor: 4200, unit: "sheet" },
+    ]);
+    expect(entries[1].expressPrices).toEqual([]);
+  });
+
   it("explains blockers in plain words, naming an empty option group", () => {
     const listing = normalizeListing(item())!;
     expect(blockerSentence("specs_required")).toMatch(/spec a client picks from/);
