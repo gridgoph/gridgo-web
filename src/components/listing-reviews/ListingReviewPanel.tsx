@@ -203,7 +203,7 @@ export function ListingReviewPanel({
         ) : null}
 
         <ListingFacts
-          listing={listing}
+          entry={entry}
           formatName={formatName}
           formatLookup={formatLookup}
           noFormats={entry.blockers.includes("accepted_file_formats")}
@@ -407,13 +407,13 @@ export function PhotoBench({ listing, stockPhoto, onPreviewChange }: {
 }
 
 function ListingFacts({
-  listing,
+  entry,
   formatName,
   formatLookup,
   noFormats,
   showPriceTable = false,
 }: {
-  listing: Listing;
+  entry: ReviewEntry;
   formatName: (code: string) => string;
   formatLookup?: ReadonlyMap<string, FormatLookupEntry>;
   /** The API reports no artwork format at all, so there is no fallback to name. */
@@ -421,6 +421,10 @@ function ListingFacts({
   /** Render the price table here when PriceCheckSection did not render it above. */
   showPriceTable?: boolean;
 }) {
+  const { listing, expressPrices = [] } = entry;
+  const showExpressPrices =
+    expressPrices.length > 1 ||
+    (expressPrices.length === 1 && expressPrices[0].priceMinor !== listing.basePriceMinor);
   const cap = printerCapLine(listing.printerMaxWidthFeet);
   const isTable = hasPriceTable(listing);
   const expressNotSoldYet = isExpressTableNotSoldYet(listing);
@@ -438,6 +442,29 @@ function ListingFacts({
         <dd className="text-body text-text-primary m-0 tabular-nums">
           {priceLine(listing)}
         </dd>
+        {showExpressPrices ? (
+          <>
+            <dt className="text-caption text-text-muted">Express prices</dt>
+            <dd className="m-0 min-w-0">
+              <ul
+                aria-label="Express prices"
+                className="m-0 flex max-w-sm list-none flex-col gap-1 p-0"
+              >
+                {expressPrices.map(({ label, priceMinor, unit }) => (
+                  <li
+                    key={label}
+                    className="text-body text-text-primary flex flex-wrap justify-between gap-x-2"
+                  >
+                    <span>{label}</span>{" "}
+                    <span className="tabular-nums">
+                      {formatPhp(priceMinor)} per {unit}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        ) : null}
         {isTable ? (
           <>
             <dt className="text-caption text-text-muted">Unit</dt>

@@ -202,6 +202,63 @@ describe("Listing reviews desk", () => {
     );
   });
 
+  it("shows both Ask for price rates before any review action", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          name: "A3",
+          subcategoryCode: "document_printing",
+          photos: [],
+          pricingUnit: "per_page",
+          basePriceMinor: 700,
+          express: true,
+          expressPricing: { a3: { bw: 700, light: 1600, full: 1600 } },
+        }),
+      ],
+    });
+    render(<ListingReviewsDesk tree="ops" />);
+    const prices = await screen.findByRole("list", { name: "Express prices" });
+    const rows = within(prices).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("A3 · B&W ₱7.00 per page");
+    expect(rows[1]).toHaveTextContent("A3 · Colour ₱16.00 per page");
+    expect(prices).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve listing" })).toBeDisabled();
+  });
+
+  it("keeps the original shop price line for a single Express rate", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          express: true,
+          pricingUnit: "per_page",
+          expressPricing: { plans: { whiteprint: { a2: { bw: 2500 } } } },
+        }),
+      ],
+    });
+    render(<ListingReviewsDesk tree="admin" />);
+    const facts = await screen.findByRole("region", { name: "Price and specs" });
+    expect(within(facts).getByText("₱25.00 per page")).toBeVisible();
+    expect(within(facts).queryByText("Express prices")).not.toBeInTheDocument();
+  });
+
+  it("shows a sheet rate alongside a different base price", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          express: true,
+          expressPricing: { plans: { blue_paper: { a1: { blue: 4300 } } } },
+        }),
+      ],
+    });
+    render(<ListingReviewsDesk tree="admin" />);
+    const facts = await screen.findByRole("region", { name: "Price and specs" });
+    expect(within(facts).getByText("₱25.00 per piece")).toBeVisible();
+    expect(within(facts).getByRole("list", { name: "Express prices" })).toHaveTextContent(
+      "A1 · Blue paper ₱43.00 per sheet",
+    );
+  });
+
   it("unlocks Approve only after every photo check, and attests to it", async () => {
     const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
