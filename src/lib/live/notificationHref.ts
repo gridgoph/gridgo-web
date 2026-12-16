@@ -17,6 +17,8 @@ export function notificationHref(role: Role, notification: Notification): string
 
   if (role === "super_admin" || role === "ops_admin") {
     const tree = role === "super_admin" ? "admin" : "ops";
+    // The price is reviewed on the listing, even though the notice carries an order ID.
+    if (type === "express_price_pending_review") return `/${tree}/listing-reviews`;
     // These shop failure notices have no refund request to open in the inbox.
     if (
       notification.orderId &&
@@ -25,8 +27,13 @@ export function notificationHref(role: Role, notification: Notification): string
       return `/${tree}/orders/${encodeURIComponent(notification.orderId)}`;
     if (type === "big_order_limit_updated")
       return tree === "admin" ? "/admin/catalogue/big-order-limits" : "/ops/big-orders/limits";
-    if (type.startsWith("ops_big_order_"))
-      return `/${tree}/big-orders` + (notification.orderId ? `/${encodeURIComponent(notification.orderId)}` : "");
+    if (type.startsWith("ops_big_order_")) {
+      const target = notification.orderId ?? notification.orderFlowRequestId;
+      return `/${tree}/big-orders` + (target ? `/${encodeURIComponent(target)}` : "");
+    }
+    // Staff also receive this event for requests sent directly to shops.
+    // Only an explicit big order notice identifies a staff queue entry.
+    if (type === "order_flow_update") return `/${tree}/big-orders`;
   }
 
   // These events carry no current shop ownership. The former shop loses order

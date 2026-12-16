@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { listBigOrderLimits, updateBigOrderLimit } from "@/lib/api/client";
 import type { ProductLimit } from "@/lib/api/types";
 import { useTestOperations } from "@/lib/auth/test-operations";
+import { useRequestSettings } from "./requestSettings";
 import { linkStyle, useDesk, useSave, type Tree } from "./shared";
 
 function limitText(limit: ProductLimit["bigOrderLimit"]) {
@@ -27,6 +28,7 @@ function limitText(limit: ProductLimit["bigOrderLimit"]) {
 
 export function BigOrderLimits({ tree }: { tree: Tree }) {
   const { data, reload, fallback } = useDesk(listBigOrderLimits, ["catalog", "settings"]);
+  const { enabled } = useRequestSettings();
   const test = useTestOperations();
   const [editing, setEditing] = useState<ProductLimit>();
   const [message, setMessage] = useState("");
@@ -35,9 +37,9 @@ export function BigOrderLimits({ tree }: { tree: Tree }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-body text-text-secondary max-w-prose">
-          The queue is {data.enabled ? "on" : "off"}. When on, it includes orders at or
-          above each product’s limit. Fixed-price Express uses these limits independently.
-          Changes apply to new orders only.
+          {enabled && data.enabled
+            ? "At or above the limit, clients can request a quote before checkout. Open requests are checked again when quoted and at checkout. Fixed-price Express uses these limits independently."
+            : `The queue is ${data.enabled ? "on" : "off"}. When on, it includes orders at or above each product’s limit. Fixed-price Express uses these limits independently. Changes apply to new orders only.`}
         </p>
         {tree === "admin" && (
           <Link className={linkStyle} href="/admin/settings#order-rules">

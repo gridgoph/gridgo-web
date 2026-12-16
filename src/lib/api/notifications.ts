@@ -73,9 +73,16 @@ async function notificationRequest<T>(
   });
 }
 
-/** Stored staff notices can predate the programme rename. Keep routing keys intact. */
+/** Adapt inbox and live copy for the portal. Keep routing keys intact. */
 function displayNotification(notice: Notification): Notification {
   const type = notice.type ?? "";
+  // Staff receive the same "You can choose another shop" text as the client.
+  if (type === "express_price_pending_review") {
+    return {
+      ...notice,
+      body: "The shop submitted a price for review. The client can choose another shop.",
+    };
+  }
   const update = type.startsWith("tester_reward_") || type.startsWith("tester_invite_");
   if (!update && !type.startsWith("founding_tester_") && !type.startsWith("voucher_")) {
     return notice;

@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import React from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { HeldPayment, PlatformSettings } from "@/lib/api/types";
+import { useLiveReload } from "@/lib/live/useLiveReload";
 import { TestOperationsProvider } from "@/lib/auth/test-operations";
 import { BigOrderLimits } from "../BigOrderLimits";
 import { BigOrderReview } from "../BigOrderReview";
@@ -29,6 +31,9 @@ const api = vi.hoisted(() => ({
   updateBigOrderLimit: vi.fn(),
   listHeldPayments: vi.fn(),
   getBigOrder: vi.fn(),
+  getBigOrderRequest: vi.fn(),
+  replyBigOrderRequest: vi.fn(),
+  listShopHours: vi.fn(),
   listBigOrders: vi.fn(),
   updateBigOrder: vi.fn(),
   listUsers: vi.fn(async () => []),
@@ -396,19 +401,17 @@ it("hides unsupported lists", async () => {
 });
 
 it("keeps the original version on a stale review, reloads and requires a fresh decision", async () => {
-  api.getBigOrder
-    .mockResolvedValueOnce({ bigOrder: row })
-    .mockResolvedValue({
+  api.getBigOrder.mockResolvedValueOnce({ bigOrder: row }).mockResolvedValue({
+    bigOrder: {
+      ...row,
       bigOrder: {
-        ...row,
-        bigOrder: {
-          ...row.bigOrder,
-          status: "in_review",
-          version: 9,
-          shopNotes: "New information",
-        },
+        ...row.bigOrder,
+        status: "in_review",
+        version: 9,
+        shopNotes: "New information",
       },
-    });
+    },
+  });
   api.updateBigOrder.mockRejectedValueOnce(
     new ApiError(409, { error: "big_order_version_conflict" }),
   );
@@ -473,4 +476,521 @@ it("lets test operations read the product limits without edit controls", async (
   await screen.findAllByText("Business cards");
   expect(screen.queryByText("Edit limit")).toBeNull();
   expect(screen.queryByText("New order rules")).toBeNull();
+});
+
+const switches = {
+  newOrderFlow: { enabled: true },
+  bigOrders: { enabled: true },
+  hubPickupEnabled: true,
+};
+const intake = {
+  ...row,
+  orderId: null,
+  order: null,
+  invoiceNumber: null,
+  supplier: null,
+  orderState: "discussing",
+  requestId: "req/1",
+  requestVersion: 3,
+  bigOrder: { ...row.bigOrder, assignedAdmin: { id: "staff", name: "Staff A" } },
+};
+const request = {
+  date: "2099-11-03",
+  need: "For the event",
+  selection: null,
+  destinations: [{ addressId: "addr", label: "Work" }],
+  job: {
+    quantity: 1000,
+    specs: { box: "matte" },
+    service: {
+      name: "Business cards",
+      quantityUnit: "pcs",
+      express: null,
+      controls: [
+        {
+          key: "box",
+          label: "Print options",
+          options: [{ id: "matte", label: "Matte finish" }],
+        },
+      ],
+    },
+    files: [
+      {
+        file: {
+          fileId: "f1",
+          originalFilename: "front.pdf",
+          downloadUrl: "https://files.invalid/front",
+        },
+      },
+    ],
+    links: [{ url: "https://www.canva.com/design/example", formatCode: "canva_link" }],
+  },
+};
+const deal = {
+  id: intake.requestId,
+  version: 3,
+  status: "discussing",
+  fileChecked: true,
+  expiresAt: "2099-11-01T00:00:00Z",
+  events: [
+    {
+      id: "msg",
+      kind: "message",
+      mine: false,
+      counterMinor: 200000,
+      date: request.date,
+      sentAt: at,
+    },
+  ],
+};
+function mockIntake() {
+  api.getSettings.mockResolvedValue(switches);
+  api.getBigOrder.mockResolvedValue({ bigOrder: intake });
+  api.getBigOrderRequest.mockResolvedValue({ request, deal });
+  api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+  api.replyBigOrderRequest.mockResolvedValue({ deal });
+  api.listBigOrderLimits.mockResolvedValue({ enabled: true, limits: [service] });
+  api.listBigOrders.mockResolvedValue({
+    items: [intake, row],
+    counts: { total: 2, open: 2, pending_review: 1 },
+  });
+}
+
+it.each([
+  {},
+  { ...switches, newOrderFlow: { enabled: false } },
+  { ...switches, bigOrders: { enabled: false } },
+])(
+  "keeps placed orders and hides requests without both switches %j",
+  async (settings) => {
+    mockIntake();
+    api.getSettings.mockResolvedValue(settings);
+    render(<BigOrders tree="admin" />);
+    expect((await screen.findAllByText("GG-01"))[0]).toBeVisible();
+    expect(screen.queryByText("Request · req/1")).toBeNull();
+    render(<BigOrderReview tree="admin" id={intake.requestId} />);
+    await screen.findByText("Currently unavailable");
+    expect(api.getBigOrderRequest).not.toHaveBeenCalled();
+  },
+);
+
+it("uses one mixed queue with distinct request links and the existing inclusive limit controls", async () => {
+  mockIntake();
+  render(<BigOrders tree="ops" />);
+  expect((await screen.findAllByText("Request · req/1"))[0].closest("a")).toHaveAttribute(
+    "href",
+    "/ops/big-orders/req%2F1",
+  );
+  expect(screen.getAllByText("In discussion")[0]).toBeVisible();
+  expect(screen.getAllByText("GG-01")[0].closest("a")).toHaveAttribute(
+    "href",
+    "/ops/big-orders/order-1",
+  );
+  cleanup();
+  render(<BigOrderLimits tree="ops" />);
+  await screen.findByText(/checked again when quoted/);
+  expect(screen.getAllByLabelText("Edit limit for Business cards")[0]).toBeEnabled();
+});
+
+it("handles a missing request route without exposing unsupported controls", async () => {
+  mockIntake();
+  api.getBigOrderRequest.mockRejectedValue(new ApiError(404, {}));
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await waitFor(() => expect(api.getBigOrderRequest).toHaveBeenCalled());
+  await screen.findByText("Currently unavailable");
+  expect(screen.queryByLabelText("Message to client")).toBeNull();
+});
+
+it("shows artwork, specs and proposal, separates queue edits and unlocks quoting after assignment and file check", async () => {
+  mockIntake();
+  api.getBigOrderRequest.mockResolvedValue({
+    request: { ...request, destinations: undefined },
+    deal: { ...deal, fileChecked: false },
+  });
+  api.updateBigOrder.mockResolvedValue({ bigOrder: intake });
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await screen.findByText("For the event");
+  expect(screen.getByText("Matte finish")).toBeVisible();
+  expect(screen.getByText("front.pdf")).toHaveAttribute(
+    "href",
+    "https://files.invalid/front",
+  );
+  expect(screen.getByRole("link", { name: /Canva/ })).toBeVisible();
+  expect(screen.getByText(/Client proposal · ₱2,000.00/)).toBeVisible();
+  expect(screen.queryByText("Order workspace")).toBeNull();
+  expect(screen.queryByLabelText("Shop")).toBeNull();
+  expect(api.listShopHours).not.toHaveBeenCalled();
+  expect(screen.getByText(/Closing ends the request/)).toBeVisible();
+  api.getBigOrderRequest.mockResolvedValue({
+    request,
+    deal: { ...deal, fileChecked: false },
+  });
+  click("Save assignment");
+  await screen.findByText("Check the files before quoting.");
+  expect(api.updateBigOrder).toHaveBeenCalledWith("req/1", 8, {
+    action: "assign",
+    assigneeId: undefined,
+  });
+  api.getBigOrderRequest.mockResolvedValue({ request, deal: { ...deal, version: 4 } });
+  click("Mark files checked");
+  await screen.findByLabelText("Shop");
+  expect(api.replyBigOrderRequest).toHaveBeenCalledWith(
+    "req/1",
+    3,
+    { action: "check" },
+    expect.any(String),
+  );
+});
+
+it("reuses a retry key, sends only client text, and refreshes an agreement on conflict", async () => {
+  mockIntake();
+  api.replyBigOrderRequest
+    .mockRejectedValueOnce(new Error())
+    .mockRejectedValueOnce(new ApiError(409, { error: "request_version_conflict" }));
+  render(<BigOrderReview tree="admin" id={intake.requestId} />);
+  await screen.findByLabelText("Message to client");
+  type("Message to client", "  Confirm delivery  ");
+  click("Send message");
+  await screen.findByText(/Could not save/);
+  api.getBigOrderRequest.mockResolvedValue({
+    request,
+    deal: { ...deal, status: "agreed", version: 4, agreedMinor: 236700, readyAt: at },
+  });
+  click("Send message");
+  await screen.findByText(/₱2,367.00/);
+  expect(screen.getByText(/Agreed · awaiting checkout/)).toBeVisible();
+  expect(screen.queryByText("Send quote")).toBeNull();
+  expect(screen.queryByText("Order workspace")).toBeNull();
+  expect(api.replyBigOrderRequest.mock.calls[0]).toEqual([
+    "req/1",
+    3,
+    { action: "message", text: "Confirm delivery" },
+    expect.any(String),
+  ]);
+  expect(api.replyBigOrderRequest.mock.calls[1]).toEqual(
+    api.replyBigOrderRequest.mock.calls[0],
+  );
+});
+
+it.each(["listed", "cost", "schedule"])(
+  "confirms fulfilment, keeps client totals out of the %s offer and uses Manila time",
+  async (mode) => {
+    mockIntake();
+    const user = userEvent.setup();
+    const choose = async (label: string, name: string) => {
+      await user.click(await screen.findByLabelText(label));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    if (mode === "schedule")
+      api.getBigOrderRequest.mockResolvedValue({
+        request: { ...request, selection: { supplierId: "shop", addressId: "addr" } },
+        deal,
+      });
+    render(<BigOrderReview tree="ops" id={intake.requestId} />);
+    await screen.findByLabelText("Shop");
+    if (mode !== "schedule") {
+      await choose("Shop", "Shop A");
+      await choose(
+        "Destination",
+        mode === "listed" ? "Pickup at GRIDGO Office" : "Delivery · Work",
+      );
+    } else await choose("Shop rate", "Keep previous rate and change time");
+    type("Ready by (Manila)", "2099-11-03T14:00");
+    if (mode === "cost") {
+      await choose("Shop rate", "Confirmed shop cost");
+      const label = "Shop cost per listed unit or pack (₱)";
+      for (const bad of ["0", "-1", "1.234", "1,2"]) {
+        type(label, bad);
+        expect(screen.getByRole("checkbox")).toHaveAttribute("aria-disabled", "true");
+      }
+      type(label, "95.50");
+    }
+    const submit = mode === "schedule" ? "Send new time" : "Send quote";
+    expect(screen.getByRole("button", { name: submit })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox"));
+    type("Note to client (optional)", "  Ready after lunch  ");
+    expect(screen.getByRole("button", { name: submit })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox"));
+    click(submit);
+    await waitFor(() =>
+      expect(api.replyBigOrderRequest).toHaveBeenCalledWith(
+        "req/1",
+        3,
+        {
+          action: mode === "schedule" ? "schedule" : "offer",
+          supplierId: "shop",
+          addressId: mode === "listed" ? null : "addr",
+          readyAt: "2099-11-03T06:00:00.000Z",
+          shopConfirmed: true,
+          note: "Ready after lunch",
+          ...(mode === "cost" ? { unitMinor: 9550 } : {}),
+        },
+        expect.any(String),
+      ),
+    );
+  },
+);
+
+it.each(["expired", "declined"])(
+  "drops private artwork and reply actions for %s requests",
+  async (status) => {
+    mockIntake();
+    api.getBigOrderRequest.mockResolvedValue({ request, deal: { ...deal, status } });
+    render(<BigOrderReview tree="ops" id={intake.requestId} />);
+    await screen.findByText("For the event");
+    expect(screen.queryByText("front.pdf")).toBeNull();
+    expect(screen.queryByLabelText("Message to client")).toBeNull();
+    expect(api.listShopHours).not.toHaveBeenCalled();
+  },
+);
+
+it("follows the request to the placed order even after the original queue entry disappears", async () => {
+  mockIntake();
+  api.getBigOrder.mockRejectedValue(new ApiError(404, { error: "big_order_not_found" }));
+  api.getBigOrderRequest.mockResolvedValue({
+    deal: { ...deal, orderId: "order/2", status: "agreed" },
+  });
+  render(<BigOrderReview tree="admin" id={intake.requestId} />);
+  expect(await screen.findByText("Order workspace")).toHaveAttribute(
+    "href",
+    "/admin/orders/order%2F2",
+  );
+  expect(screen.getByText("Continue review")).toHaveAttribute(
+    "href",
+    "/admin/big-orders/order%2F2",
+  );
+  expect(screen.queryByText(/paid/i)).toBeNull();
+});
+
+it("shows Express shop pickup and page costs, then explains an ineligible shop without sending again", async () => {
+  mockIntake();
+  const user = userEvent.setup();
+  api.getSettings.mockResolvedValue({ ...switches, hubPickupEnabled: false });
+  api.getBigOrderRequest.mockResolvedValue({
+    request: {
+      ...request,
+      destinations: [],
+      selection: { supplierId: "shop", addressId: null },
+      job: {
+        ...request.job,
+        service: {
+          ...request.job.service,
+          express: "documents",
+          name: "Documents",
+          quantityUnit: "copies",
+        },
+      },
+    },
+    deal: {
+      ...deal,
+      events: [
+        {
+          id: "last",
+          kind: "schedule",
+          readyAt: at,
+          pickup: "shop",
+          status: "open",
+          totalMinor: 50000,
+        },
+      ],
+    },
+  });
+  api.replyBigOrderRequest.mockRejectedValueOnce(
+    new ApiError(409, { error: "shop_ineligible" }),
+  );
+  render(<BigOrderReview tree="admin" id={intake.requestId} />);
+  expect(await screen.findByText("Pickup at shop")).toBeVisible();
+  expect(screen.getByText(/New ready time · Awaiting client/)).toBeVisible();
+  expect(screen.getByText("Pickup · Shop")).toBeVisible();
+  await user.click(screen.getByLabelText("Shop rate"));
+  await user.click(await screen.findByRole("option", { name: "Confirmed shop cost" }));
+  type("Shop cost per printed page or sheet (₱)", "2.75");
+  type("Ready by (Manila)", "2020-12-25T15:00");
+  expect(screen.getByText("Choose a future time.")).toBeVisible();
+  type("Ready by (Manila)", "2099-11-03T15:00");
+  await user.click(screen.getByRole("checkbox"));
+  click("Send quote");
+  await screen.findByText(/This shop cannot fulfil/);
+  expect(api.replyBigOrderRequest).toHaveBeenCalledOnce();
+  expect(api.replyBigOrderRequest).toHaveBeenCalledWith(
+    "req/1",
+    3,
+    expect.objectContaining({ addressId: null, unitMinor: 275 }),
+    expect.any(String),
+  );
+});
+
+it("does not invent a delivery address or office pickup and removes unsafe file links", async () => {
+  mockIntake();
+  api.getSettings.mockResolvedValue({ ...switches, hubPickupEnabled: false });
+  api.getBigOrderRequest.mockResolvedValue({
+    request: { ...request, destinations: [] },
+    deal,
+  });
+  render(<BigOrderReview tree="admin" id={intake.requestId} />);
+  await screen.findByText(/Ask the client to save a delivery address/);
+  expect(screen.getByRole("button", { name: "Send quote" })).toBeDisabled();
+  api.getBigOrderRequest.mockResolvedValue({
+    request: {
+      ...request,
+      job: {
+        ...request.job,
+        files: [{ file: { fileId: "bad", downloadUrl: "javascript:bad()" } }],
+      },
+    },
+    deal: { ...deal, fileChecked: false },
+  });
+  click("Refresh request");
+  await screen.findByText(/File unavailable/);
+  expect(screen.getByRole("button", { name: "Mark files checked" })).toBeDisabled();
+});
+
+it("uses the queue version to close an intake and warns that it ends the client request", async () => {
+  mockIntake();
+  const user = userEvent.setup();
+  const closed = {
+    ...intake,
+    bigOrder: { ...intake.bigOrder, status: "closed", version: 9 },
+  };
+  api.updateBigOrder.mockResolvedValue({ bigOrder: closed });
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await user.click(await screen.findByLabelText("New status"));
+  await user.click(await screen.findByRole("option", { name: "Closed" }));
+  expect(screen.getByRole("button", { name: "Close client request" })).toBeDisabled();
+  type("Reason (required)", "Client withdrew");
+  api.getBigOrder.mockResolvedValue({ bigOrder: closed });
+  api.getBigOrderRequest.mockResolvedValue({
+    request,
+    deal: { ...deal, status: "declined" },
+  });
+  click("Close client request");
+  await screen.findByText("Declined");
+  expect(api.updateBigOrder).toHaveBeenCalledWith("req/1", 8, {
+    action: "status",
+    status: "closed",
+    reason: "Client withdrew",
+  });
+  expect(screen.queryByText("Send quote")).toBeNull();
+});
+
+it.each(["intake", "handoff", "queue"])(
+  "waits for slow settings on the %s without a false empty state or duplicate read",
+  async (screenName) => {
+    mockIntake();
+    let finish!: (settings: typeof switches) => void;
+    api.getSettings.mockReturnValueOnce(
+      new Promise<typeof switches>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    if (screenName === "handoff") {
+      api.getBigOrder.mockRejectedValue(new ApiError(404, {}));
+      api.getBigOrderRequest.mockResolvedValue({ deal: { ...deal, orderId: "order-1" } });
+    }
+    if (screenName === "queue") {
+      api.listBigOrders.mockResolvedValue({
+        items: [intake],
+        counts: { total: 1, open: 1, pending_review: 1 },
+      });
+      render(<BigOrders tree="ops" />);
+    } else render(<BigOrderReview tree="ops" id={intake.requestId} />);
+    await waitFor(() => expect(api.getSettings).toHaveBeenCalledOnce());
+    expect(screen.getByText("Loading…")).toBeVisible();
+    expect(screen.queryByText("Currently unavailable")).toBeNull();
+    expect(screen.queryByText("No matching big orders")).toBeNull();
+    expect(api.getBigOrderRequest).not.toHaveBeenCalled();
+    await act(async () => finish(switches));
+    if (screenName === "queue") {
+      expect((await screen.findAllByText("Request · req/1"))[0]).toBeVisible();
+      expect(api.listBigOrders).toHaveBeenCalledOnce();
+    } else {
+      expect(
+        await screen.findByText(
+          screenName === "handoff" ? "Order placed" : "For the event",
+        ),
+      ).toBeVisible();
+      expect(api.getBigOrder).toHaveBeenCalledOnce();
+      expect(api.getBigOrderRequest).toHaveBeenCalledOnce();
+    }
+  },
+);
+
+it.each(["queue", "intake"])(
+  "retries a failed settings read from the %s",
+  async (screenName) => {
+    mockIntake();
+    api.getSettings.mockRejectedValueOnce(new Error("network"));
+    render(
+      screenName === "queue" ? (
+        <BigOrders tree="admin" />
+      ) : (
+        <BigOrderReview tree="admin" id={intake.requestId} />
+      ),
+    );
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("Currently unavailable")).toBeNull();
+    expect(api.getBigOrderRequest).not.toHaveBeenCalled();
+    click("Refresh");
+    if (screenName === "queue") {
+      expect((await screen.findAllByText("Request · req/1"))[0]).toBeVisible();
+      expect(screen.getAllByText("GG-01")[0]).toBeVisible();
+    } else {
+      await screen.findByText("For the event");
+      expect(api.getBigOrder).toHaveBeenCalledTimes(2);
+    }
+    expect(api.getSettings).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("preserves drafts on a transient live settings error and honours an explicit rollback", async () => {
+  mockIntake();
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await screen.findByLabelText("Note to client (optional)");
+  type("Message to client", "Draft reply");
+  type("Note to client (optional)", "Draft quote");
+  const refresh = vi
+    .mocked(useLiveReload)
+    .mock.calls.find(([keys]) => keys.includes("notifications"))![1];
+  api.getSettings.mockRejectedValueOnce(new ApiError(503, {}));
+  await act(async () => {
+    await refresh();
+  });
+  expect(api.getSettings).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Message to client")).toHaveValue("Draft reply");
+  expect(screen.getByLabelText("Note to client (optional)")).toHaveValue("Draft quote");
+  api.getSettings.mockResolvedValueOnce({
+    ...switches,
+    newOrderFlow: { enabled: false },
+  });
+  await act(async () => {
+    await refresh();
+  });
+  expect(screen.getByText("Currently unavailable")).toBeVisible();
+  expect(screen.queryByLabelText("Message to client")).toBeNull();
+  expect(api.getBigOrderRequest).toHaveBeenCalledTimes(2);
+});
+
+it("revalidates a confirmed ready time that passed while the quote was idle", async () => {
+  mockIntake();
+  api.getBigOrderRequest.mockResolvedValue({
+    request: { ...request, selection: { supplierId: "shop", addressId: "addr" } },
+    deal,
+  });
+  render(<BigOrderReview tree="ops" id={intake.requestId} />);
+  await screen.findByLabelText("Ready by (Manila)");
+  type("Ready by (Manila)", "2099-10-10T12:00");
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("button", { name: "Send quote" })).toBeEnabled();
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2099-10-10T04:00:00Z"));
+  try {
+    click("Send quote");
+    expect(api.replyBigOrderRequest).not.toHaveBeenCalled();
+    expect(screen.getByText("Choose a future time.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Send quote" })).toBeDisabled();
+    type("Ready by (Manila)", "2099-10-10T13:00");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(screen.queryByText("Choose a future time.")).toBeNull();
+  } finally {
+    now.mockRestore();
+  }
 });

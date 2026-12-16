@@ -61,7 +61,10 @@ export function Choice<T extends string>({
 
 // Bind each response to its filter and review-data scope. A later read or
 // scope change must never show a previous page under the new controls.
-export function useDesk<T>(read: () => Promise<T>, resources: InvalidateResource[]) {
+export function useDesk<T>(
+  read: () => Promise<T>,
+  resources: InvalidateResource[] | ((data?: T) => InvalidateResource[]),
+) {
   const [result, setResult] = useState<{
     read: typeof read;
     data?: T;
@@ -80,8 +83,11 @@ export function useDesk<T>(read: () => Promise<T>, resources: InvalidateResource
   useEffect(() => {
     void reload();
   }, [reload]);
-  useLiveReload(resources, reload);
   const current = result?.read === read ? result : undefined;
+  useLiveReload(
+    typeof resources === "function" ? resources(current?.data) : resources,
+    reload,
+  );
   const unavailable = isApiError(current?.error) && current.error.status === 404;
   const retry = (
     <Button variant="secondary" onClick={() => void reload()}>
@@ -105,7 +111,7 @@ export function useDesk<T>(read: () => Promise<T>, resources: InvalidateResource
   return { data: current?.data, reload, fallback, unavailable };
 }
 
-export function useSave() {
+export function useSave(messages?: Record<string, string>) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -117,7 +123,10 @@ export function useSave() {
     try {
       await write();
     } catch (err) {
-      if (isApiError(err) && [404, 409].includes(err.status)) {
+      if (isApiError(err) && messages && Object.hasOwn(messages, err.code)) {
+        setError(messages[err.code]);
+        if (err.status === 409) conflict();
+      } else if (isApiError(err) && [404, 409].includes(err.status)) {
         setError(
           "The record changed or is unavailable. Review the latest version before trying again.",
         );

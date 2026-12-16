@@ -195,7 +195,7 @@ export function ListingReviewPanel({
 
         {/* A change to a live listing: what moves for clients comes first. */}
         {isRevision(listing) && pending && !priceCheck ? (
-          <LiveComparison listing={listing} typeName={typeName} />
+          <LiveComparison entry={entry} typeName={typeName} />
         ) : null}
 
         {!isTable || listing.photos.length > 0 || entry.stockPhoto ? (
@@ -203,7 +203,7 @@ export function ListingReviewPanel({
         ) : null}
 
         <ListingFacts
-          listing={listing}
+          entry={entry}
           formatName={formatName}
           formatLookup={formatLookup}
           noFormats={entry.blockers.includes("accepted_file_formats")}
@@ -407,13 +407,13 @@ export function PhotoBench({ listing, stockPhoto, onPreviewChange }: {
 }
 
 function ListingFacts({
-  listing,
+  entry,
   formatName,
   formatLookup,
   noFormats,
   showPriceTable = false,
 }: {
-  listing: Listing;
+  entry: ReviewEntry;
   formatName: (code: string) => string;
   formatLookup?: ReadonlyMap<string, FormatLookupEntry>;
   /** The API reports no artwork format at all, so there is no fallback to name. */
@@ -421,6 +421,10 @@ function ListingFacts({
   /** Render the price table here when PriceCheckSection did not render it above. */
   showPriceTable?: boolean;
 }) {
+  const { listing, expressPrices = [] } = entry;
+  const showExpressPrices =
+    expressPrices.length > 1 ||
+    (expressPrices.length === 1 && expressPrices[0].priceMinor !== listing.basePriceMinor);
   const cap = printerCapLine(listing.printerMaxWidthFeet);
   const isTable = hasPriceTable(listing);
   const expressNotSoldYet = isExpressTableNotSoldYet(listing);
@@ -438,6 +442,29 @@ function ListingFacts({
         <dd className="text-body text-text-primary m-0 tabular-nums">
           {priceLine(listing)}
         </dd>
+        {showExpressPrices ? (
+          <>
+            <dt className="text-caption text-text-muted">Express prices</dt>
+            <dd className="m-0 min-w-0">
+              <ul
+                aria-label="Express prices"
+                className="m-0 flex max-w-sm list-none flex-col gap-1 p-0"
+              >
+                {expressPrices.map(({ label, priceMinor, unit }) => (
+                  <li
+                    key={label}
+                    className="text-body text-text-primary flex flex-wrap justify-between gap-x-2"
+                  >
+                    <span>{label}</span>{" "}
+                    <span className="tabular-nums">
+                      {formatPhp(priceMinor)} per {unit}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        ) : null}
         {isTable ? (
           <>
             <dt className="text-caption text-text-muted">Unit</dt>
@@ -652,15 +679,16 @@ function PrintLayoutsFact({ layouts }: { layouts: KnownLayout[] }) {
  * this draft, only where they differ.
  */
 function LiveComparison({
-  listing,
+  entry,
   typeName,
 }: {
-  listing: Listing;
+  entry: ReviewEntry;
   typeName: (code: string) => string;
 }) {
+  const { listing, expressPrices = [] } = entry;
   const [state, setState] = useState<
     | { kind: "loading" }
-    | { kind: "ready"; changes: ListingChange[] }
+    | { kind: "ready"; changes: ListingChange[]; missingLiveRates: boolean }
     | { kind: "unavailable" }
   >({ kind: "loading" });
 
@@ -673,7 +701,12 @@ function LiveComparison({
         if (cancelled) return;
         setState(
           live
-            ? { kind: "ready", changes: listingChanges(live, listing, typeName) }
+            ? {
+                kind: "ready",
+                changes: listingChanges(live, listing, typeName),
+                missingLiveRates:
+                  live.expressPricing === undefined && expressPrices.length > 0,
+              }
             : { kind: "unavailable" },
         );
       })
@@ -695,6 +728,11 @@ function LiveComparison({
       >
         What changes for clients
       </h3>
+      {state.kind === "ready" && state.missingLiveRates ? (
+        <p className="text-body text-text-secondary m-0">
+          The live Express prices could not be compared.
+        </p>
+      ) : null}
       {state.kind === "loading" ? (
         <p className="text-caption text-text-muted m-0">
           Reading the version clients see now…
@@ -704,12 +742,12 @@ function LiveComparison({
           Clients cannot see the approved version right now (the shop may have it off the
           board), so there is nothing to compare. Review the listing as it is.
         </p>
-      ) : state.changes.length === 0 ? (
+      ) : state.changes.length === 0 && !state.missingLiveRates ? (
         <p className="text-body text-text-secondary m-0">
           Price, specs and photos match what clients see now. The change may be to its
           artwork formats.
         </p>
-      ) : (
+      ) : state.changes.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
@@ -760,7 +798,7 @@ function LiveComparison({
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

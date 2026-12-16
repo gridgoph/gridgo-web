@@ -29,8 +29,11 @@ import {
   type TemplateFacts,
 } from "@/lib/product-templates";
 
+type ExpressPrice = { label: string; priceMinor: number; unit: "page" | "sheet" };
+
 export type ReviewEntry = {
   listing: Listing;
+  expressPrices?: ExpressPrice[];
   /** `reviewBlockers` codes: what stops an approval right now. */
   blockers: string[];
   /** `item.template` on a template product (gridgo-supplier#268); absent otherwise. */
@@ -51,6 +54,59 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/** Express has per-paper document rates and per-type, per-size plan rates. */
+function expressPriceRows(
+  pricing: Listing["expressPricing"],
+  comparison?: Listing["expressPricing"],
+): ExpressPrice[] {
+  if (!isRecord(pricing)) return [];
+  const rows: ExpressPrice[] = [];
+  function add(label: string, price: unknown, unit: ExpressPrice["unit"]) {
+    if (typeof price === "number" && Number.isSafeInteger(price) && price > 0) {
+      rows.push({ label, priceMinor: price, unit });
+    }
+  }
+
+  const papers = { a4: "A4", short: "Short", long: "Long", a3: "A3" };
+  for (const [paper, label] of Object.entries(papers)) {
+    const rates = pricing[paper];
+    if (!isRecord(rates)) continue;
+    add(`${label} · B&W`, rates.bw, "page");
+    // Ask for price writes the shop's one Colour answer to both tiers.
+    // If either version has separate tiers, compare both versions by tier.
+    const other = comparison?.[paper];
+    if (rates.light === rates.full && (!isRecord(other) || other.light === other.full)) {
+      add(`${label} · Colour`, rates.full, "page");
+    } else {
+      add(`${label} · Light colour`, rates.light, "page");
+      add(`${label} · Full colour`, rates.full, "page");
+    }
+  }
+
+  if (isRecord(pricing.plans)) {
+    const types = {
+      whiteprint: "Whiteprint",
+      blue_ink: "Blue ink",
+      blue_paper: "Blue paper",
+    };
+    for (const [type, label] of Object.entries(types)) {
+      const sizes = pricing.plans[type];
+      if (!isRecord(sizes)) continue;
+      for (const [size, rates] of Object.entries(sizes)) {
+        if (!isRecord(rates)) continue;
+        const paper = size.toUpperCase().replace("X", "×");
+        if (type === "whiteprint") {
+          add(`${paper} · ${label} B&W`, rates.bw, "sheet");
+          add(`${paper} · ${label} colour`, rates.colour, "sheet");
+        } else {
+          add(`${paper} · ${label}`, rates.blue, "sheet");
+        }
+      }
+    }
+  }
+  return rows;
+}
+
 export function normalizeReviewPage(body: unknown): ReviewPage {
   const raw = isRecord(body) ? body : {};
   const entries = (Array.isArray(raw.items) ? raw.items : []).flatMap((item, index) => {
@@ -61,10 +117,18 @@ export function normalizeReviewPage(body: unknown): ReviewPage {
         ? item.reviewBlockers.filter((code): code is string => typeof code === "string")
         : [];
     const template = templateFactsOf(item);
+    const expressPrices = expressPriceRows(listing.expressPricing);
     return [
-      template
-        ? { listing, blockers, template, prices: priceRowsFromItem(item), stockPhoto: stockPhotoSrc(item) }
-        : { listing, blockers },
+      {
+        listing,
+        blockers,
+        expressPrices,
+        ...(template && {
+          template,
+          prices: priceRowsFromItem(item),
+          stockPhoto: stockPhotoSrc(item),
+        }),
+      },
     ];
   });
   return { entries, nextCursor: text(raw.nextCursor) };
@@ -409,6 +473,15 @@ export function reviewCountLine(shown: number, total: number, filtered: boolean)
 
 export type ListingChange = { label: string; before: string; after: string };
 
+function expressRates(listing: Listing, other: Listing) {
+  const rows = expressPriceRows(listing.expressPricing, other.expressPricing);
+  return new Map(rows.map((row) => [row.label, row]));
+}
+
+function rateLine(rate: ExpressPrice) {
+  return `${formatPhp(rate.priceMinor)} per ${rate.unit}`;
+}
+
 function specLines(listing: Listing): Map<string, string> {
   return new Map(
     specs(listing).map((group) => [
@@ -442,6 +515,21 @@ export function listingChanges(
   const afterPrice = priceLine(draft);
   if (beforePrice !== afterPrice)
     out.push({ label: "Price", before: beforePrice, after: afterPrice });
+  // Older staff reads omit the approved rates. The panel explains that gap.
+  if (live.expressPricing !== undefined) {
+    const previous = expressRates(live, draft);
+    const proposed = expressRates(draft, live);
+    for (const label of new Set([...previous.keys(), ...proposed.keys()])) {
+      const before = previous.get(label);
+      const after = proposed.get(label);
+      if (before?.priceMinor === after?.priceMinor) continue;
+      out.push({
+        label,
+        before: before ? rateLine(before) : "Not offered",
+        after: after ? rateLine(after) : "Removed",
+      });
+    }
+  }
   if (
     (hasPriceTable(live) || hasPriceTable(draft)) &&
     (live.minimumOrderPieces ?? null) !== (draft.minimumOrderPieces ?? null)

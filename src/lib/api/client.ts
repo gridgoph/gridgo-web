@@ -98,6 +98,9 @@ import type {
   OperatingTiming,
   PlatformSettings,
   BigOrderAction,
+  BigOrderDeal,
+  BigOrderRequest,
+  RequestReply,
   BigOrderDetail,
   BigOrderRow,
   BigOrderStatus,
@@ -5029,6 +5032,27 @@ export function listBigOrders({ includeReviewData, ...query }: {
 
 export function getBigOrder(id: string) {
   return request<{ bigOrder: BigOrderDetail }>(`/ops/big-orders/${encodeURIComponent(id)}`);
+}
+
+function requestPath(id: string) {
+  return `/ops/order-flow/requests/${encodeURIComponent(id)}`;
+}
+
+export function getBigOrderRequest(id: string) {
+  return request<{ deal: BigOrderDeal; request: BigOrderRequest }>(requestPath(id));
+}
+
+export function replyBigOrderRequest(
+  id: string,
+  expectedVersion: number,
+  reply: RequestReply,
+  key: string,
+) {
+  return request<{ deal: BigOrderDeal }>(`${requestPath(id)}/reply`, {
+    method: "POST",
+    headers: { "Idempotency-Key": key },
+    body: JSON.stringify({ expectedVersion, ...reply }),
+  });
 }
 
 export function updateBigOrder(id: string, expectedVersion: number, { action, ...fields }: BigOrderAction) {

@@ -202,6 +202,63 @@ describe("Listing reviews desk", () => {
     );
   });
 
+  it("shows both Ask for price rates before any review action", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          name: "A3",
+          subcategoryCode: "document_printing",
+          photos: [],
+          pricingUnit: "per_page",
+          basePriceMinor: 700,
+          express: true,
+          expressPricing: { a3: { bw: 700, light: 1600, full: 1600 } },
+        }),
+      ],
+    });
+    render(<ListingReviewsDesk tree="ops" />);
+    const prices = await screen.findByRole("list", { name: "Express prices" });
+    const rows = within(prices).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("A3 · B&W ₱7.00 per page");
+    expect(rows[1]).toHaveTextContent("A3 · Colour ₱16.00 per page");
+    expect(prices).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve listing" })).toBeDisabled();
+  });
+
+  it("keeps the original shop price line for a single Express rate", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          express: true,
+          pricingUnit: "per_page",
+          expressPricing: { plans: { whiteprint: { a2: { bw: 2500 } } } },
+        }),
+      ],
+    });
+    render(<ListingReviewsDesk tree="admin" />);
+    const facts = await screen.findByRole("region", { name: "Price and specs" });
+    expect(within(facts).getByText("₱25.00 per page")).toBeVisible();
+    expect(within(facts).queryByText("Express prices")).not.toBeInTheDocument();
+  });
+
+  it("shows a sheet rate alongside a different base price", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          express: true,
+          expressPricing: { plans: { blue_paper: { a1: { blue: 4300 } } } },
+        }),
+      ],
+    });
+    render(<ListingReviewsDesk tree="admin" />);
+    const facts = await screen.findByRole("region", { name: "Price and specs" });
+    expect(within(facts).getByText("₱25.00 per piece")).toBeVisible();
+    expect(within(facts).getByRole("list", { name: "Express prices" })).toHaveTextContent(
+      "A1 · Blue paper ₱43.00 per sheet",
+    );
+  });
+
   it("unlocks Approve only after every photo check, and attests to it", async () => {
     const user = userEvent.setup();
     render(<ListingReviewsDesk tree="ops" />);
@@ -343,6 +400,87 @@ describe("Listing reviews desk", () => {
     expect(table).toHaveTextContent("₱20.00 per piece");
     expect(table).toHaveTextContent("₱25.00 per piece");
   });
+
+  it("compares the approved and pending Express rates even when the shop price matches", async () => {
+    const draft = item({
+      hasApprovedVersion: true,
+      expressPricing: { a3: { bw: 700, light: 16000, full: 16000 } },
+    });
+    api.listCatalogReviews.mockResolvedValue({ items: [draft] });
+    api.getStaffPublicCatalogItem.mockResolvedValue({
+      item: { ...draft, expressPricing: { a3: { bw: 700, light: 1600, full: 1600 } } },
+    });
+    render(<ListingReviewsDesk tree="ops" />);
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(within(table).getByRole("rowheader", { name: "A3 · Colour" })).toBeVisible();
+    expect(
+      within(table)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["₱16.00 per page", "₱160.00 per page"]);
+    expect(screen.queryByText(/match what clients see now/)).not.toBeInTheDocument();
+  });
+
+  it("shows every draft rate as new when the live rate table is null", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [
+        item({
+          hasApprovedVersion: true,
+          expressPricing: { a4: { bw: 350, light: 925, full: 925 } },
+        }),
+      ],
+    });
+    api.getStaffPublicCatalogItem.mockResolvedValue({
+      item: item({ expressPricing: null }),
+    });
+    render(<ListingReviewsDesk tree="ops" />);
+    const table = await screen.findByRole("table");
+    expect(
+      within(table)
+        .getAllByRole("rowheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["A4 · B&W", "A4 · Colour"]);
+    expect(
+      within(table)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Not offered", "₱3.50 per page", "Not offered", "₱9.25 per page"]);
+    expect(screen.queryByText(/could not be compared/i)).not.toBeInTheDocument();
+  });
+
+  it("shows a match when the live rate table is null and the draft has no rates", async () => {
+    api.listCatalogReviews.mockResolvedValue({
+      items: [item({ hasApprovedVersion: true })],
+    });
+    api.getStaffPublicCatalogItem.mockResolvedValue({
+      item: item({ expressPricing: null }),
+    });
+    render(<ListingReviewsDesk tree="ops" />);
+    expect(await screen.findByText(/match what clients see now/)).toBeVisible();
+    expect(screen.queryByText(/could not be compared/i)).not.toBeInTheDocument();
+  });
+
+  it.each([2500, 2000])(
+    "explains missing live rates without inventing additions (base %i)",
+    async (basePriceMinor) => {
+      api.listCatalogReviews.mockResolvedValue({
+        items: [item({ hasApprovedVersion: true, expressPricing: { a4: { bw: 350 } } })],
+      });
+      api.getStaffPublicCatalogItem.mockResolvedValue({ item: item({ basePriceMinor }) });
+      render(<ListingReviewsDesk tree="admin" />);
+      expect(
+        await screen.findByText(/live Express prices could not be compared/i),
+      ).toBeVisible();
+      expect(screen.queryByText(/match what clients see now/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("rowheader", { name: "A4 · B&W" }),
+      ).not.toBeInTheDocument();
+      if (basePriceMinor === 2000) {
+        expect(screen.getByRole("rowheader", { name: "Price" })).toBeVisible();
+      }
+    },
+  );
 
   it("explains a decision someone else already made and reloads", async () => {
     const user = userEvent.setup();
