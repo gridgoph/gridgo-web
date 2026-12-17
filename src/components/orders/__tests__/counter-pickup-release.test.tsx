@@ -21,12 +21,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 let order: Order;
+let refusal: { status: number; error: string } | null;
 let posts: { path: string; body: Record<string, unknown> }[];
 
 beforeEach(() => {
   vi.stubGlobal("React", React);
   order = counterPickupResponse();
   posts = [];
+  refusal = null;
   setTokenProvider(() => "fixture-token");
   vi.stubGlobal(
     "fetch",
@@ -42,6 +44,7 @@ beforeEach(() => {
         });
       if (init?.method === "POST") {
         posts.push({ path, body: JSON.parse(String(init.body)) });
+        if (refusal) return reply({ error: refusal.error }, refusal.status);
         const share = {
           ...order.payoutMilestones![0],
           status: "released",
@@ -90,6 +93,23 @@ it("releases a collected pickup for its full share and records what was checked"
   expect(screen.queryByRole("button", { name: /^Release/ })).toBeNull();
 });
 
+it("shows the server's refusal when a hold arrived after the page loaded, and can retry", async () => {
+  render(<OpsPayoutReviewPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Release ₱36.00" }));
+  const dialog = await screen.findByRole("alertdialog");
+  const confirm = within(dialog).getByRole("button", { name: "Release payout" });
+
+  refusal = { status: 409, error: "payout_held" };
+  await userEvent.click(confirm);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/hold|held|claim/i);
+  expect(screen.queryByText("₱36.00 released to the supplier.")).toBeNull();
+
+  refusal = null;
+  await userEvent.click(confirm);
+  expect(await screen.findByText("₱36.00 released to the supplier.")).toBeInTheDocument();
+  expect(posts).toHaveLength(2);
+});
+
 it("keeps release disabled, and says why, while the client's receipt is still checked", async () => {
   order = counterPickupResponse({
     payments: {
@@ -103,7 +123,9 @@ it("keeps release disabled, and says why, while the client's receipt is still ch
 });
 
 it("does not tell the shop a pickup waits on proof or the complaint window", () => {
-  const { rerender } = render(<MilestoneList order={counterPickup({ state: "production" })} />);
+  const { rerender } = render(
+    <MilestoneList order={counterPickup({ state: "production" })} />,
+  );
   expect(screen.getByText("Not released yet")).toBeInTheDocument();
   rerender(<MilestoneList order={counterPickup()} />);
   expect(screen.getByText("Ready for Operations")).toBeInTheDocument();
