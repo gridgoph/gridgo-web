@@ -255,6 +255,16 @@ const CODE_COPY: Record<string, string> = {
     "This order has no shop to owe a settlement to. Reconcile it with Super Admin before approving.",
   refund_state_conflict:
     "This refund has moved on since you opened it. Reload it and take the step it shows now.",
+  supplier_principal_not_collected:
+    "The client's confirmed payments do not cover this share yet. Confirm the payment first, then release it.",
+  supplier_payout_paused:
+    "This shop's payouts are paused. Check its payout account and verification, then try again once the pause ends.",
+  supplier_payout_account_required:
+    "This shop has no confirmed payout account. Ask its owner to add one in the supplier app under Account, then Where you get paid.",
+  shop_owner_claim_required:
+    "Nobody has claimed this shop as its owner yet. The owner has to claim it before GRIDGO can pay it.",
+  review_data_money_forbidden:
+    "This is a test order, so no real money can move on it.",
   refund_settlement_payout_hold:
     "A refund settlement replaced this order's remaining shares. Pay what the shop is still owed as the settlement payout.",
   refund_not_found: "That refund request was not found. Refresh the inbox.",

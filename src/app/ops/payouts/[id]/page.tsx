@@ -260,7 +260,9 @@ export default function OpsPayoutReviewPage() {
               {sharesHeading(order.payoutMilestones?.length ?? 0)}
             </h2>
             <p className="text-caption text-text-muted m-0 mb-3">
-              {windowStageOf(order)
+              {progress.noPayoutDue
+                ? "The client collects this order at the shop counter and pays the shop in cash there. There is nothing to release."
+                : windowStageOf(order)
                 ? "The first shares release against the picture behind them, the last once the complaint window has closed with no claim open. Open a share to check it before you release it."
                 : order.payoutMilestones?.some((stage) => isCounterPickupStage(order, stage))
                   ? "The client collects this order at the shop counter, so there is no proof photo. It releases once their pickup code is verified and their payment is confirmed."
@@ -299,21 +301,34 @@ export default function OpsPayoutReviewPage() {
               <dd className="text-body text-text-primary m-0 tabular-nums">
                 {progress.totalMinor !== null ? formatPhp(progress.totalMinor) : "—"}
               </dd>
-              <dt className="text-caption text-text-muted">Released</dt>
-              <dd className="text-body text-text-secondary m-0 tabular-nums">
-                {progress.releasedMinor !== null
-                  ? formatPhp(progress.releasedMinor)
-                  : "—"}
-              </dd>
-              <dt className="text-caption text-text-muted">Still to go</dt>
-              <dd className="text-body text-text-secondary m-0 tabular-nums">
-                {progress.outstandingMinor !== null
-                  ? formatPhp(progress.outstandingMinor)
-                  : "—"}
-              </dd>
+              {progress.noPayoutDue ? (
+                <>
+                  <dt className="text-caption text-text-muted">Payout due</dt>
+                  <dd className="text-body text-text-secondary m-0 tabular-nums">
+                    {formatPhp(0)}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-caption text-text-muted">Released</dt>
+                  <dd className="text-body text-text-secondary m-0 tabular-nums">
+                    {progress.releasedMinor !== null
+                      ? formatPhp(progress.releasedMinor)
+                      : "—"}
+                  </dd>
+                  <dt className="text-caption text-text-muted">Still to go</dt>
+                  <dd className="text-body text-text-secondary m-0 tabular-nums">
+                    {progress.outstandingMinor !== null
+                      ? formatPhp(progress.outstandingMinor)
+                      : "—"}
+                  </dd>
+                </>
+              )}
             </dl>
             <p className="text-caption text-text-muted m-0 mt-2">
-              {progress.supersededCount > 0
+              {progress.noPayoutDue
+                ? "The shop keeps its share from the client's cash."
+                : progress.supersededCount > 0
                 ? `A client refund settlement set what the shop earns. ${progress.supersededCount} unpaid ${
                     progress.supersededCount === 1 ? "share was" : "shares were"
                   } replaced, not paid; ${progress.releasedCount} of ${progress.count} payments released.`
@@ -328,7 +343,9 @@ export default function OpsPayoutReviewPage() {
             Release. Drawn here rather than only inside the dialog so it can be
             checked before any share is opened.
           */}
-          <PayoutDestinationCard account={order.supplierPayoutAccount ?? null} />
+          {progress.noPayoutDue ? null : (
+            <PayoutDestinationCard account={order.supplierPayoutAccount ?? null} />
+          )}
 
           <section className="gg-card p-3">
             <h2 className="text-overline text-text-muted m-0 mb-2">This order</h2>

@@ -28,16 +28,18 @@
  */
 
 import type { Order, PayoutMilestone, PayoutReleaseRequirement } from "@/lib/api/types";
-import { isExpressCounterPickup } from "@/lib/express-shop";
+import {
+  isExpressCounterPickup,
+  type CounterPickupPaymentFacts,
+} from "@/lib/express-shop";
 
 export const LEGACY_PAYOUT_PLAN_VERSION = 1;
 export const ESCROW_PAYOUT_PLAN_VERSION = 2;
 /** Express: one 100% share, released once the client has the job. */
 export const EXPRESS_PAYOUT_PLAN_VERSION = 4;
 
-export type PlanOrder = Partial<
-  Pick<Order, "payoutPlanVersion" | "payoutMilestones" | "orderType" | "fulfillmentMode">
->;
+export type PlanOrder = Partial<Pick<Order, "payoutPlanVersion" | "payoutMilestones">> &
+  CounterPickupPaymentFacts;
 export type PlanStage = Pick<PayoutMilestone, "code"> &
   Partial<Pick<PayoutMilestone, "releaseRequires" | "label" | "sharePercent">>;
 

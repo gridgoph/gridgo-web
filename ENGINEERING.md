@@ -425,7 +425,7 @@ Never write 75 or 25. Read the order's own split through `src/lib/payments.ts`: 
 
 ### Supplier payout plans
 
-Use the order’s version. Plans 1 and 2 below cover legacy and regular escrow. Cash and Express have separate plans in gridgo-api’s `src/payout-plan.js`. An Express counter pickup on plan 4 has one 100% share and no proof: it is ready once the client's pickup code is verified and their payment is confirmed (`isCounterPickupStage`, `milestoneReleaseBlocker`; fixture `src/test/counter-pickup.ts`).
+Use the order’s version. Plans 1 and 2 below cover legacy and regular escrow. Cash and Express have separate plans in gridgo-api’s `src/payout-plan.js`. An Express counter pickup on plan 4 has one 100% share and no proof: it is ready once the client's pickup code is verified and their payment is confirmed (`isCounterPickupStage`, `milestoneReleaseBlocker`; fixture `src/test/counter-pickup.ts`). One paid in cash at the shop never has a payout, because the shop already kept its share (`isCashCounterPickup`); the API's release route does not refuse it yet.
 
 - **Plan 2, regular escrow:** start of production 40% (the shop files a start-of-production proof), delivered 35% (the rider's delivery evidence becomes its proof on its own), and the last 25% with no file at all, releasable once the complaint window has closed with no open claim. Neither the window timer nor the client's "everything is fine" pays anyone; Operations gets one "Everything looks good" action for that last share (`readyWindowShare`, `PayoutMilestones`).
 - **Plan 1, older orders:** the four legacy stages (printing 50, packaging 15, delivered 25, retention 10), which keep their old gates, words and automatic retention release exactly.

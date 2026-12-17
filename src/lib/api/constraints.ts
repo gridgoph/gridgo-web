@@ -16,7 +16,12 @@ import type {
   PaymentRecord,
   PayoutMilestone,
 } from "@/lib/api/types";
-import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
+import {
+  isCashCounterPickup,
+  isCollectedCounterPickup,
+  isDisputedCounterPickup,
+  isExpressCounterPickup,
+} from "@/lib/express-shop";
 import {
   balanceNotRequired,
   listedInstallments,
@@ -318,8 +323,10 @@ export function milestoneReleaseBlocker(
 ): string | null {
   if (milestoneIsReleased(milestone)) return null;
   if (milestoneIsSuperseded(milestone)) return SUPERSEDED_STAGE_COPY;
+  // Before any hold: lifting a hold must never make this payable.
+  if (isCashCounterPickup(order)) return cashCounterPickupCopy(order);
   if (orderHasRefundHold(order)) return REFUND_HOLD_COPY;
-  if (orderHasPayoutHold(order)) {
+  if (orderHasPayoutHold(order) || isDisputedCounterPickup(order)) {
     return PLATFORM_CONSTRAINT_COPY.payout_held.guidance;
   }
   if (isLegacyStage(order, milestone)) return legacyMilestoneBlocker(order, milestone);
@@ -358,6 +365,22 @@ export function milestoneReleaseBlocker(
       : "The last share releases once the job is delivered and the complaint window has closed with no claim open.";
   }
   return null;
+}
+
+/**
+ * Why a cash counter pickup never has a payout. The API's `releaseMilestone`
+ * does not refuse it yet, so this is the only thing between staff and paying
+ * the shop a second time.
+ */
+export function cashCounterPickupCopy(
+  order: Pick<Order, "state"> & Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
+): string {
+  if (order.state === "cancelled") {
+    return "Order cancelled before collection. GRIDGO owes no payout.";
+  }
+  return isCollectedCounterPickup(order)
+    ? "The client paid the shop in cash at the counter, so the shop already has its share. GRIDGO owes no payout."
+    : "The client pays the shop in cash at the counter, so the shop keeps its share there. GRIDGO owes no payout.";
 }
 
 /** What the API sends that can still stop a collected counter pickup's share. */

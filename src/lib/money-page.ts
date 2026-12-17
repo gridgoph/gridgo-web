@@ -20,7 +20,8 @@
 import { milestoneIsClosed, milestoneReleaseBlocker } from "@/lib/api/constraints";
 import type { Order, PayoutMilestone } from "@/lib/api/types";
 import { shopEarnings, unreleasedMinor } from "@/app/supplier/_lib/payouts";
-import { counterCashMinor } from "@/lib/express-shop";
+import { counterCashMinor, isCashCounterPickup } from "@/lib/express-shop";
+import { NO_PAYOUT_DUE } from "@/lib/payouts";
 import { formatPhp } from "@/lib/format";
 import {
   milestoneName,
@@ -524,7 +525,9 @@ export function stageCells(order: Order): StageCell[] {
     const needsProof = stageNeedsProof(order, milestone);
     const blocker = milestoneReleaseBlocker(order, milestone);
     const status =
-      !needsProof && !milestoneIsClosed(milestone) && blocker === null
+      !milestoneIsClosed(milestone) && isCashCounterPickup(order)
+        ? NO_PAYOUT_DUE
+        : !needsProof && !milestoneIsClosed(milestone) && blocker === null
         ? WITH_GRIDGO
         : presentMilestoneStatus(milestone.status, {
             needsProof,

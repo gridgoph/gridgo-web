@@ -17,6 +17,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { Button } from "@/components/ui/button";
 import type { Order, PayoutMilestone } from "@/lib/api/types";
 import { milestoneIsClosed, milestoneReleaseBlocker } from "@/lib/api/constraints";
+import { isCashCounterPickup } from "@/lib/express-shop";
 import { formatDateTime, formatPhp } from "@/lib/format";
 import {
   milestoneName,
@@ -25,6 +26,7 @@ import {
   type StatePresentation,
 } from "@/lib/order-state";
 import { isCounterPickupStage, shopProofNotStarted, stageNeedsProof } from "@/lib/payout-plan";
+import { NO_PAYOUT_DUE } from "@/lib/payouts";
 import { proofCountLabel, shopProofAccess, stageProofIds } from "@/lib/payout-proofs";
 
 const READY_FOR_OPERATIONS: StatePresentation = {
@@ -99,6 +101,8 @@ export function MilestoneList({
                   counterPickup: isCounterPickupStage(order, milestone),
                 });
           const released = milestone.status === "released";
+          const noPayoutDue =
+            !milestoneIsClosed(milestone) && isCashCounterPickup(order);
           const proofIds = stageProofIds(milestone);
           const proofCount = proofIds.length;
           const access = onAddProof ? shopProofAccess(order, milestone) : null;
@@ -145,7 +149,7 @@ export function MilestoneList({
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <StatusChip tone={status.tone} label={status.label} icon={status.icon} />
+                <StatusChip {...(noPayoutDue ? NO_PAYOUT_DUE : status)} />
                 <span className="text-caption text-text-muted">
                   {proofCount === 0 && !needsProof
                     ? "No proof needed"
@@ -199,7 +203,7 @@ export function MilestoneList({
                 <p className="text-caption text-text-secondary m-0 mt-2">{blocker}</p>
               ) : null}
 
-              {onRelease && !released && !superseded ? (
+              {onRelease && !released && !superseded && !noPayoutDue ? (
                 <div className="mt-3">
                   <Button
                     variant="secondary"

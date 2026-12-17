@@ -260,11 +260,13 @@ export function operationsAction(
   if (order.state === "needs_qa") return "check_artwork";
   if (paymentAwaitingConfirmation(order)) return "confirm_payment";
   if (awaitingFinishedReview(order)) return "review_finished";
+  // The client collects a counter pickup at the shop, so it never needs a rider.
   // A pending pin payment is a confirmation, above. The API refuses assignment
   // while that payment waits (`409 delivery_pin_payment_pending`), and while
   // a deadline request, a shop change, a refund or dispatch hours stop work.
   if (
     order.state === "ready_for_dispatch" &&
+    !isExpressCounterPickup(order) &&
     pinDispatchBlocker(order) === null &&
     workHoldOf(order, context) === null
   ) {

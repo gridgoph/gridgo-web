@@ -20,14 +20,16 @@ import { EvidencePlate } from "@/components/orders/EvidencePreview";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import type { Claim, Order, SupplierSettlementPayout } from "@/lib/api/types";
+import { isCashCounterPickup, type CounterPickupPaymentFacts } from "@/lib/express-shop";
 import { formatDateTime, formatPhp } from "@/lib/format";
 import type { StatePresentation } from "@/lib/order-state";
-import { settlementPayoutHeld } from "@/lib/payouts";
+import { NO_PAYOUT_DUE, settlementPayoutHeld } from "@/lib/payouts";
 import { SETTLEMENT_PAYOUT_LABEL, TRANSFER_EVIDENCE_LABEL } from "@/lib/refunds";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  order: Pick<Order, "payoutHold" | "supplierSettlementPayouts">;
+  order: Pick<Order, "payoutHold" | "supplierSettlementPayouts"> &
+    CounterPickupPaymentFacts;
   holds?: readonly Claim[];
   /** Operations only, and only where the refund request is loaded. */
   onRelease?: (payout: SupplierSettlementPayout) => void;
@@ -57,6 +59,7 @@ export function SettlementPayouts({
   const payouts = order.supplierSettlementPayouts ?? [];
   if (!payouts.length) return null;
   const held = settlementPayoutHeld(order, holds);
+  const noPayoutDue = isCashCounterPickup(order);
 
   return (
     <section
@@ -86,7 +89,10 @@ export function SettlementPayouts({
       </div>
       <ul className="m-0 flex list-none flex-col p-0">
         {payouts.map((payout) => {
-          const status = presentSettlementPayout(payout, held);
+          const status =
+            payout.status === "pending" && noPayoutDue
+              ? NO_PAYOUT_DUE
+              : presentSettlementPayout(payout, held);
           const pending = payout.status === "pending";
           const released = payout.status === "released";
           return (
@@ -169,6 +175,11 @@ export function SettlementPayouts({
                   <p className="text-caption text-text-secondary m-0">
                     Not paid. A later refund settlement replaced this amount.
                   </p>
+                ) : noPayoutDue ? (
+                  <p className="text-caption text-text-secondary m-0">
+                    The client paid the shop in cash at the counter. GRIDGO owes no
+                    payout.
+                  </p>
                 ) : held ? (
                   <p className="text-caption text-text-secondary m-0">
                     A claim holds this payout. Nothing releases until it is resolved on
@@ -180,7 +191,7 @@ export function SettlementPayouts({
                     reference and the wallet screenshot. Both are required.
                   </p>
                 )}
-                {onRelease && pending ? (
+                {onRelease && pending && !noPayoutDue ? (
                   <div>
                     <Button
                       variant="secondary"

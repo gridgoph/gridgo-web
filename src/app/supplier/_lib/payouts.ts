@@ -10,6 +10,7 @@
  * must never try to derive either.
  */
 
+import { isCashCounterPickup, type CounterPickupPaymentFacts } from "@/lib/express-shop";
 import { changeRequestsOf, finalPayoutStageCode } from "@/lib/order-changes";
 import type { Issue, Order, PayoutMilestone } from "@/lib/api/types";
 import { milestoneName, type StatusIconName, type StatusTone } from "@/lib/order-state";
@@ -53,7 +54,8 @@ export type SettlementPresentation = {
  */
 export function presentSettlement(
   order: Pick<Order, "state" | "payoutHold" | "payoutMilestones"> &
-    Partial<Pick<Order, "payoutPlanVersion" | "supplierSettlementPayouts">>,
+    Partial<Pick<Order, "payoutPlanVersion" | "supplierSettlementPayouts">> &
+    CounterPickupPaymentFacts,
 ): SettlementPresentation {
   const milestones = order.payoutMilestones ?? [];
   const released = milestones.filter((m) => m.status === "released").length;
@@ -83,6 +85,16 @@ export function presentSettlement(
       detail: settlement
         ? "A client refund was settled and your agreed settlement payout has been released."
         : "A client refund was settled. The shares already paid stay yours; nothing more is owed on this order.",
+    };
+  }
+
+  if (released < total && isCashCounterPickup(order)) {
+    return {
+      label: "No payout due",
+      tone: "neutral",
+      icon: "ban",
+      detail:
+        "The client pays you in cash at your counter, so GRIDGO sends no payout for this job.",
     };
   }
 
@@ -282,7 +294,10 @@ export function buildPayoutRows(
         outstandingMinor: plus(
           sumMilestones(
             milestones,
-            (m) => m.status !== "released" && m.status !== "superseded",
+            (m) =>
+              m.status !== "released" &&
+              m.status !== "superseded" &&
+              !isCashCounterPickup(order),
           ),
           settlementSum("pending"),
         ),
@@ -363,6 +378,8 @@ export function shopEarnings(order: Order): ShopEarnings {
       split.supersededMinor += amount;
       continue;
     }
+    // Paid to the shop in cash at its own counter: GRIDGO never sends it.
+    if (milestone.status !== "released" && isCashCounterPickup(order)) continue;
     split.totalMinor += amount;
     split.lateDeductionMinor += milestone.productionDeductionMinor ?? 0;
     if (milestone.status === "released") {

@@ -97,6 +97,7 @@ describe("payoutProgress", () => {
       totalMinor: 100_000,
       outstandingMinor: 50_000,
       supersededCount: 0,
+      noPayoutDue: false,
     });
   });
 
@@ -391,6 +392,7 @@ describe("after a client refund settlement", () => {
       totalMinor: 60_000,
       outstandingMinor: 20_000,
       supersededCount: 2,
+      noPayoutDue: false,
     });
     expect(payoutProgress(settled({ status: "released" }))).toMatchObject({
       releasedMinor: 60_000,

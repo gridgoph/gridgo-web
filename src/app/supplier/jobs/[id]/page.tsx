@@ -21,7 +21,7 @@ import { ExpressChip } from "@/components/ui/ExpressChip";
 import { StatusChip } from "@/components/ui/StatusChip";
 import type { Order } from "@/lib/api/types";
 import { EXPRESS_JOB_NOTE, isExpressOrder } from "@/lib/express";
-import { isExpressCounterPickup, paymentLine } from "@/lib/express-shop";
+import { isCashCounterPickup, isExpressCounterPickup, paymentLine } from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
 import { ExpressJobCard } from "@/app/supplier/_components/express/ExpressJobCard";
 import { formatDateTime, formatPhp } from "@/lib/format";
@@ -404,7 +404,9 @@ function SupplierJob({
                 three stages and older ones four, so a hardcoded count is wrong
                 on one of them.
               */}
-              {job.payoutMilestones.length === 1
+              {isCashCounterPickup(job)
+                ? "The client pays you in cash at your counter, so GRIDGO sends no payout for this job."
+                : job.payoutMilestones.length === 1
                 ? "One release of your own price, paid by Operations once they have seen the proof."
                 : `${job.payoutMilestones.length} parts of your own price, each released by Operations once they have seen the proof for that stage.`}
             </p>

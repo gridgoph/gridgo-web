@@ -259,26 +259,28 @@ function PayoutRow({ order, holds }: { order: Order; holds: Claim[] }) {
           <p className="text-body text-text-secondary m-0">
             {payoutSummary(order, holds)}
           </p>
-          <div className="flex items-center gap-3">
-            <span
-              className="bg-surface-variant relative h-1 w-32 max-w-full overflow-hidden rounded-pill"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              aria-label="Share of the supplier's earnings released"
-            >
+          {progress.noPayoutDue ? null : (
+            <div className="flex items-center gap-3">
               <span
-                className="bg-success absolute inset-y-0 left-0 rounded-pill"
-                style={{ width: `${percent}%` }}
-              />
-            </span>
-            <span className="text-caption text-text-muted tabular-nums">
-              {progress.releasedMinor !== null && progress.totalMinor !== null
-                ? `${formatPhp(progress.releasedMinor)} of ${formatPhp(progress.totalMinor)} released`
-                : `${progress.releasedCount} of ${progress.count} shares released`}
-            </span>
-          </div>
+                className="bg-surface-variant relative h-1 w-32 max-w-full overflow-hidden rounded-pill"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+                aria-label="Share of the supplier's earnings released"
+              >
+                <span
+                  className="bg-success absolute inset-y-0 left-0 rounded-pill"
+                  style={{ width: `${percent}%` }}
+                />
+              </span>
+              <span className="text-caption text-text-muted tabular-nums">
+                {progress.releasedMinor !== null && progress.totalMinor !== null
+                  ? `${formatPhp(progress.releasedMinor)} of ${formatPhp(progress.totalMinor)} released`
+                  : `${progress.releasedCount} of ${progress.count} shares released`}
+              </span>
+            </div>
+          )}
         </div>
         <ChevronRight
           size={16}

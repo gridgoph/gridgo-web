@@ -6,7 +6,7 @@
 import { isDispatchOrder } from "@/app/ops/_lib/dispatch";
 import type { Claim, Issue, Order } from "@/lib/api/types";
 import { claimBlocksPayout } from "@/lib/api/constraints";
-import { isExpressCounterPickup } from "@/lib/express-shop";
+import { isCashCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { primaryOpsAction } from "@/lib/ops-actions";
 import { presentOrderState } from "@/lib/order-state";
 import { balanceNotRequired } from "@/lib/payments";
@@ -372,6 +372,7 @@ export function pickOverviewNextAction(
     (o) =>
       readyWindowShare(o) !== null ||
       (!o.payoutHold &&
+        !isCashCounterPickup(o) &&
         (o.payoutMilestones ?? []).some(
           (m) => m.status === "pof_attached" || m.pofFileIds.length > 0,
         ) &&
