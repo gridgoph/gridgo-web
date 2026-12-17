@@ -6,6 +6,7 @@ import type {
   ProductionItem,
 } from "@/lib/api/types";
 import { isApiError } from "@/lib/api/client";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 import type { StatePresentation } from "@/lib/order-state";
 
@@ -478,7 +479,12 @@ export function instructionsRowVisible(order: Order): boolean {
 // ---------------------------------------------------------------------------
 
 /** The final stage, which carries every paid change's extra. */
-export function finalPayoutStageCode(order: Pick<Order, "payoutPlanVersion">): string {
+export function finalPayoutStageCode(
+  order: Pick<Order, "payoutPlanVersion"> &
+    Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
+): string {
+  // An Express counter pickup has one share, and it carries the extras too.
+  if (order.payoutPlanVersion === 4 && isExpressCounterPickup(order)) return "delivered";
   return order.payoutPlanVersion === 2 ? "issue_window" : "retention";
 }
 
@@ -499,7 +505,8 @@ export function pendingChangeExtrasMinor(order: Pick<Order, "changeRequests">): 
  * carry the combined `amountMinor`, a reference and the receipt.
  */
 export function changeExtrasOnStage(
-  order: Pick<Order, "payoutPlanVersion" | "changeRequests">,
+  order: Pick<Order, "payoutPlanVersion" | "changeRequests"> &
+    Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
   milestone: Pick<PayoutMilestone, "code">,
 ): number {
   if (milestone.code !== finalPayoutStageCode(order)) return 0;

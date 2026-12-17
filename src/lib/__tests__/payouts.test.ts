@@ -97,6 +97,7 @@ describe("payoutProgress", () => {
       totalMinor: 100_000,
       outstandingMinor: 50_000,
       supersededCount: 0,
+      noPayoutDue: false,
     });
   });
 
@@ -391,6 +392,7 @@ describe("after a client refund settlement", () => {
       totalMinor: 60_000,
       outstandingMinor: 20_000,
       supersededCount: 2,
+      noPayoutDue: false,
     });
     expect(payoutProgress(settled({ status: "released" }))).toMatchObject({
       releasedMinor: 60_000,
@@ -458,7 +460,7 @@ describe("counter pickup payout wording", () => {
     expect(source).not.toMatch(/rider/i);
   });
 
-  it("says the client collected after handover with no deliveryEvidence, without changing readiness", () => {
+  it("is ready to release after the client collects, with no deliveryEvidence and no proof", () => {
     for (const state of [
       "delivered",
       "issue_window_open",
@@ -473,22 +475,20 @@ describe("counter pickup payout wording", () => {
         deliveryEvidence: null,
         payoutPlanVersion: 4,
         payoutMilestones: [expressDelivered],
+        payments: { downpayment: { status: "confirmed", amountMinor: 1_950 } } as Order["payments"],
       });
       const summary = payoutSummary(collected);
-      expect(summary).toBe("Client collected at the shop counter. Payout not released yet.");
+      expect(summary).toBe("Client collected at the shop counter. ₱12.00 is ready to release.");
       expect(summary).not.toMatch(/waiting|rider|for delivered/i);
 
-      const blocker = milestoneReleaseBlocker(collected, expressDelivered);
-      expect(blocker).toMatch(/collected at the shop counter/i);
-      expect(blocker).not.toMatch(/releases once|rider/i);
+      expect(milestoneReleaseBlocker(collected, expressDelivered)).toBeNull();
 
       const source = milestoneProofSource(expressDelivered, collected);
       expect(source).toMatch(/pickup code/i);
       expect(source).not.toMatch(/rider/i);
 
-      // Words only: money readiness stays unchanged (P1 is a separate task).
-      expect(milestoneReadiness(collected, expressDelivered)).toBe("waiting_proof");
-      expect(payoutQueueGroup(collected)).toBe("waiting");
+      expect(milestoneReadiness(collected, expressDelivered)).toBe("ready");
+      expect(payoutQueueGroup(collected)).toBe("ready");
     }
   });
 
@@ -509,7 +509,7 @@ describe("counter pickup payout wording", () => {
     expect(milestoneProofSource(expressDelivered, cancelled)).toBe(
       "Order cancelled before collection",
     );
-    expect(milestoneReadiness(cancelled, expressDelivered)).toBe("waiting_proof");
+    expect(milestoneReadiness(cancelled, expressDelivered)).toBe("not_reached");
   });
 
   it("keeps rider wording for Express delivery and regular hub pickup orders", () => {

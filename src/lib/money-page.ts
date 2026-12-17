@@ -20,14 +20,15 @@
 import { milestoneIsClosed, milestoneReleaseBlocker } from "@/lib/api/constraints";
 import type { Order, PayoutMilestone } from "@/lib/api/types";
 import { shopEarnings, unreleasedMinor } from "@/app/supplier/_lib/payouts";
-import { counterCashMinor } from "@/lib/express-shop";
+import { counterCashMinor, isCashCounterPickup } from "@/lib/express-shop";
+import { NO_PAYOUT_DUE } from "@/lib/payouts";
 import { formatPhp } from "@/lib/format";
 import {
   milestoneName,
   presentMilestoneStatus,
   type StatePresentation,
 } from "@/lib/order-state";
-import { shopProofNotStarted, stageNeedsProof } from "@/lib/payout-plan";
+import { isCounterPickupStage, shopProofNotStarted, stageNeedsProof } from "@/lib/payout-plan";
 import { boardHome } from "@/lib/shop-board";
 import { ticketEarningsMinor } from "@/lib/shop-board-ticket";
 import {
@@ -524,11 +525,14 @@ export function stageCells(order: Order): StageCell[] {
     const needsProof = stageNeedsProof(order, milestone);
     const blocker = milestoneReleaseBlocker(order, milestone);
     const status =
-      !needsProof && !milestoneIsClosed(milestone) && blocker === null
+      !milestoneIsClosed(milestone) && isCashCounterPickup(order)
+        ? NO_PAYOUT_DUE
+        : !needsProof && !milestoneIsClosed(milestone) && blocker === null
         ? WITH_GRIDGO
         : presentMilestoneStatus(milestone.status, {
             needsProof,
             reached: !shopProofNotStarted(order, milestone),
+            counterPickup: isCounterPickupStage(order, milestone),
           });
     return {
       code: milestone.code,

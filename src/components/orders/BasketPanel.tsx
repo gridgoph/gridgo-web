@@ -212,9 +212,11 @@ function GroupBlock({
         <dd className="text-body text-text-secondary m-0 tabular-nums">
           {payout.count === 0
             ? "No stages yet"
-            : payout.releasedMinor !== null && payout.totalMinor !== null
-              ? `${formatPhp(payout.releasedMinor)} of ${formatPhp(payout.totalMinor)}`
-              : `${payout.releasedCount} of ${payout.count} shares`}
+            : payout.noPayoutDue
+              ? "Cash at the counter"
+              : payout.releasedMinor !== null && payout.totalMinor !== null
+                ? `${formatPhp(payout.releasedMinor)} of ${formatPhp(payout.totalMinor)}`
+                : `${payout.releasedCount} of ${payout.count} shares`}
         </dd>
         <dt className="text-caption text-text-muted">Refund</dt>
         <dd className="m-0">

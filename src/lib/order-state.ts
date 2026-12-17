@@ -507,7 +507,16 @@ export function milestoneProofSource(
 
 export function presentMilestoneStatus(
   status: PayoutMilestone["status"],
-  { needsProof = true, reached = true }: { needsProof?: boolean; reached?: boolean } = {},
+  {
+    needsProof = true,
+    reached = true,
+    counterPickup = false,
+  }: {
+    needsProof?: boolean;
+    reached?: boolean;
+    /** The share waits on the client's pickup code, not a file or the window. */
+    counterPickup?: boolean;
+  } = {},
 ): StatePresentation {
   switch (status) {
     case "released":
@@ -519,6 +528,7 @@ export function presentMilestoneStatus(
       return { label: "Proof attached", tone: "info", icon: "circle-check" };
     case "pending_pof":
     case "pending":
+      if (counterPickup) return { label: "Not released yet", tone: "neutral", icon: "clock" };
       // A shop proof the job has not reached is not work the shop is behind on.
       if (needsProof && !reached) return { label: "Not started", tone: "neutral", icon: "clock" };
       // The share the complaint window pays waits on the clock, not a file.

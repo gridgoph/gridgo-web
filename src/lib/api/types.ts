@@ -1717,6 +1717,17 @@ export type Order = {
   /** Legacy roll-up summary. `payments` is the authoritative split. */
   paymentStatus: string;
   payments?: OrderPayments;
+  /**
+   * Which part of the money each installment carries. Ops / Super Admin and
+   * the assigned shop. `paymentCode` is the API's own name (`initial`,
+   * `final_online`); `gridgoFundedMinor` is the part a voucher pays.
+   */
+  paymentAllocations?: {
+    component: string;
+    paymentCode: string;
+    amountMinor: number;
+    gridgoFundedMinor?: number;
+  }[];
 
   /** True while an active claim hold exists on this order. */
   payoutHold?: boolean;

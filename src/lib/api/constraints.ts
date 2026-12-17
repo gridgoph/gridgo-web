@@ -16,9 +16,20 @@ import type {
   PaymentRecord,
   PayoutMilestone,
 } from "@/lib/api/types";
-import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
-import { balanceNotRequired, listedInstallments, paymentOf } from "@/lib/payments";
 import {
+  isCashCounterPickup,
+  isCollectedCounterPickup,
+  isDisputedCounterPickup,
+  isExpressCounterPickup,
+} from "@/lib/express-shop";
+import {
+  balanceNotRequired,
+  listedInstallments,
+  paymentOf,
+  portalInstallment,
+} from "@/lib/payments";
+import {
+  isCounterPickupStage,
   isLegacyStage,
   releaseRequirementOf,
   stageNeedsProof,
@@ -302,18 +313,24 @@ const WINDOW_CLOSED_STATES = new Set(["completed", "payout_released"]);
  */
 export function milestoneReleaseBlocker(
   order: Pick<Order, "payoutHold" | "payments" | "state" | "deliveryEvidence"> &
-    Partial<Pick<Order, "refundHold" | "orderType" | "fulfillmentMode">> &
+    Partial<Pick<Order, "refundHold">> &
+    CounterPickupFacts &
     PlanOrder,
   milestone: Pick<PayoutMilestone, "code" | "status" | "pofFileIds"> &
-    Partial<Pick<PayoutMilestone, "releaseRequires" | "label" | "sharePercent">>,
+    Partial<
+      Pick<PayoutMilestone, "releaseRequires" | "label" | "sharePercent" | "amountMinor">
+    >,
 ): string | null {
   if (milestoneIsReleased(milestone)) return null;
   if (milestoneIsSuperseded(milestone)) return SUPERSEDED_STAGE_COPY;
+  // Before any hold: lifting a hold must never make this payable.
+  if (isCashCounterPickup(order)) return cashCounterPickupCopy(order);
   if (orderHasRefundHold(order)) return REFUND_HOLD_COPY;
-  if (orderHasPayoutHold(order)) {
+  if (orderHasPayoutHold(order) || isDisputedCounterPickup(order)) {
     return PLATFORM_CONSTRAINT_COPY.payout_held.guidance;
   }
   if (isLegacyStage(order, milestone)) return legacyMilestoneBlocker(order, milestone);
+  if (isCounterPickupStage(order, milestone)) return counterPickupBlocker(order, milestone);
 
   const requirement = releaseRequirementOf(milestone);
   if (stageNeedsProof(order, milestone) && !milestoneHasProof(milestone)) {
@@ -348,6 +365,103 @@ export function milestoneReleaseBlocker(
       : "The last share releases once the job is delivered and the complaint window has closed with no claim open.";
   }
   return null;
+}
+
+/**
+ * Why a cash counter pickup never has a payout. The API's `releaseMilestone`
+ * does not refuse it yet, so this is the only thing between staff and paying
+ * the shop a second time.
+ */
+export function cashCounterPickupCopy(
+  order: Pick<Order, "state"> & Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
+): string {
+  if (order.state === "cancelled") {
+    return "Order cancelled before collection. GRIDGO owes no payout.";
+  }
+  return isCollectedCounterPickup(order)
+    ? "The client paid the shop in cash at the counter, so the shop already has its share. GRIDGO owes no payout."
+    : "The client pays the shop in cash at the counter, so the shop keeps its share there. GRIDGO owes no payout.";
+}
+
+/** What the API sends that can still stop a collected counter pickup's share. */
+type CounterPickupFacts = Partial<
+  Pick<
+    Order,
+    | "reviewData"
+    | "refundDisposition"
+    | "shopRecovery"
+    | "rescheduleRequest"
+    | "supplierPayoutAccount"
+    | "paymentAllocations"
+  >
+>;
+
+/**
+ * An Express counter pickup's one share, gated as the API's `releaseMilestone`
+ * gates it: no hold, the client has the job, and confirmed client money covers
+ * the shop's price. There is no proof to wait for. A pickup can be collected
+ * while GRIDGO still checks the QR receipt, so collected never means paid.
+ */
+function counterPickupBlocker(
+  order: Pick<Order, "payments" | "state"> & CounterPickupFacts & PlanOrder,
+  milestone: Partial<Pick<PayoutMilestone, "amountMinor">>,
+): string | null {
+  if (order.state === "cancelled") return "Order cancelled before collection.";
+  if (!isCollectedCounterPickup(order)) {
+    return "This share releases once the client's pickup code is verified at the counter.";
+  }
+  if (order.reviewData) {
+    return "This is a test order, so no real payout is released for it.";
+  }
+  if (order.refundDisposition && order.refundDisposition !== "delivery_adjustment") {
+    return "A client refund was settled on this order, so this share is not released.";
+  }
+  if (order.rescheduleRequest?.workHeld) {
+    return "The client collected the order, but a deadline request is still open. Resolve it before releasing this share.";
+  }
+  if (order.shopRecovery && order.shopRecovery.status !== "accepted") {
+    return "The client collected the order, but a shop change is still open. Resolve it before releasing this share.";
+  }
+  if (order.supplierPayoutAccount?.payoutStatus?.held) {
+    return "The client collected the order, but this shop's payouts are on hold until its payout account is ready.";
+  }
+  if (!clientMoneyCoversShare(order, milestone)) {
+    return "The client collected the order, but their payment is not confirmed yet. This share releases once it is.";
+  }
+  return null;
+}
+
+/**
+ * Mirrors the API's `supplier_principal_not_collected`: what is already
+ * released plus this share must fit in the shop's part of the confirmed
+ * installments. Without the allocations, every installment must be settled.
+ */
+function clientMoneyCoversShare(
+  order: Pick<Order, "payments"> &
+    Partial<Pick<Order, "paymentAllocations" | "payoutMilestones">>,
+  milestone: Partial<Pick<PayoutMilestone, "amountMinor">>,
+): boolean {
+  const statusOf = (code: string) => {
+    const installment = portalInstallment(code);
+    return installment ? paymentOf(order, installment)?.status : undefined;
+  };
+  const first = statusOf("initial");
+  if (!order.paymentAllocations || milestone.amountMinor === undefined) {
+    const balance = paymentOf(order, "balance");
+    return first === "confirmed" && (!balance || paymentIsSettled(balance));
+  }
+  const collected = order.paymentAllocations
+    .filter((row) => row.component === "supplier_principal")
+    .reduce((sum, row) => {
+      const status = statusOf(row.paymentCode);
+      const funded = row.gridgoFundedMinor ?? 0;
+      if (status === "confirmed") return sum + row.amountMinor + funded;
+      return status === "not_required" && first === "confirmed" ? sum + funded : sum;
+    }, 0);
+  const released = (order.payoutMilestones ?? [])
+    .filter(milestoneIsReleased)
+    .reduce((sum, stage) => sum + (stage.amountMinor ?? 0), 0);
+  return released + milestone.amountMinor <= collected;
 }
 
 /** The four legacy stages, gated and worded exactly as before the escrow plan. */

@@ -1804,6 +1804,7 @@ function payoutTrailing(order: Order): string {
   const progress = payoutProgress(order);
   if (progress.count === 0) return "";
   if (progress.releasedCount === progress.count) return "Done";
+  if (progress.noPayoutDue) return "No payout due";
   return releasableMilestones(order).length > 0
     ? "Your call"
     : `${progress.releasedCount} of ${progress.count} released`;
@@ -2999,7 +3000,9 @@ function SpecRail({
             <>
               <dt className="text-caption text-text-muted">To the shop</dt>
               <dd className="text-body text-text-secondary m-0 tabular-nums">
-                {payout.releasedMinor !== null && payout.totalMinor !== null
+                {payout.noPayoutDue
+                  ? "Cash at the counter"
+                  : payout.releasedMinor !== null && payout.totalMinor !== null
                   ? `${formatPhp(payout.releasedMinor)} of ${formatPhp(payout.totalMinor)}`
                   : `${payout.releasedCount} of ${payout.count} shares`}
               </dd>
