@@ -53,6 +53,7 @@ export type ForcedStepInput = { reasonCode: string; reason: string };
 export function CorrectProductionDialog({
   open,
   ridersPack,
+  counterPickup = false,
   photoMissing,
   reasonCodes,
   skippedChecks,
@@ -64,6 +65,8 @@ export function CorrectProductionDialog({
   open: boolean;
   /** The rider-packs handover: the shop does not pack, so the copy says so. */
   ridersPack: boolean;
+  /** Express counter pickup: the client collects at the shop counter with no rider. */
+  counterPickup?: boolean;
   /** The API's word on the gallery; the copy changes with it (older flow). */
   photoMissing: boolean;
   /** The codes this order's API accepts. */
@@ -93,14 +96,20 @@ export function CorrectProductionDialog({
       <AlertDialogContent className="data-[size=default]:sm:max-w-lg">
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {ridersPack ? "Force this job to ready for rider pickup?" : "Move this job to ready for dispatch?"}
+            {counterPickup
+              ? "Force this job to ready for counter pickup?"
+              : ridersPack
+                ? "Force this job to ready for rider pickup?"
+                : "Move this job to ready for dispatch?"}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {ridersPack
-              ? "Riders are offered the job straight away. The rider still checks the unpacked items, packs them in front of the shop and takes the shop's signature."
-              : photoMissing
-                ? "The shop has not sent a progress photo. Riders are offered the job straight away, and the client's order keeps saying it is waiting for a progress photo."
-                : "The shop has sent a progress photo but has not marked the job ready for dispatch. Riders are offered it straight away."}
+            {counterPickup
+              ? "The job moves to ready for counter pickup straight away so the client can collect it at the shop counter with their pickup code."
+              : ridersPack
+                ? "Riders are offered the job straight away. The rider still checks the unpacked items, packs them in front of the shop and takes the shop's signature."
+                : photoMissing
+                  ? "The shop has not sent a progress photo. Riders are offered the job straight away, and the client's order keeps saying it is waiting for a progress photo."
+                  : "The shop has sent a progress photo but has not marked the job ready for dispatch. Riders are offered it straight away."}
           </AlertDialogDescription>
         </AlertDialogHeader>
 

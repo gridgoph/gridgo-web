@@ -28,7 +28,7 @@ import {
   orderHasRefundHold,
 } from "@/lib/api/constraints";
 import type { EvidenceItem } from "@/lib/evidence";
-import { isExpressCounterPickup } from "@/lib/express-shop";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 import {
   milestoneName,
@@ -480,9 +480,12 @@ export function payoutSummary(
   if (stageNeedsProof(order, next) && !milestoneHasProof(next)) {
     const requirement = releaseRequirementOf(next);
     if (requirement === "delivery_proof" || requirement === "issue_window_closed") {
-      return isExpressCounterPickup(order)
-        ? `Waiting on the client's pickup PIN at the counter for ${name.toLowerCase()}.`
-        : `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`;
+      if (isExpressCounterPickup(order)) {
+        return isCollectedCounterPickup(order)
+          ? `Client collected at the shop counter for ${name.toLowerCase()}.`
+          : `Waiting on the client's pickup code at the counter for ${name.toLowerCase()}.`;
+      }
+      return `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`;
     }
     return `Waiting on the shop's proof for ${name.toLowerCase()}.`;
   }

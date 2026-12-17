@@ -16,7 +16,7 @@ import type {
   PaymentRecord,
   PayoutMilestone,
 } from "@/lib/api/types";
-import { isExpressCounterPickup } from "@/lib/express-shop";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { balanceNotRequired, listedInstallments, paymentOf } from "@/lib/payments";
 import {
   isLegacyStage,
@@ -318,9 +318,12 @@ export function milestoneReleaseBlocker(
   const requirement = releaseRequirementOf(milestone);
   if (stageNeedsProof(order, milestone) && !milestoneHasProof(milestone)) {
     if (requirement === "delivery_proof") {
-      return isExpressCounterPickup(order)
-        ? "This share releases once the client's pickup PIN is verified at the counter."
-        : "The delivered share releases once the rider has recorded the delivery photo or signature. It becomes this share's proof on its own.";
+      if (isExpressCounterPickup(order)) {
+        return isCollectedCounterPickup(order)
+          ? "Client collected at the shop counter with their pickup code."
+          : "This share releases once the client's pickup code is verified at the counter.";
+      }
+      return "The delivered share releases once the rider has recorded the delivery photo or signature. It becomes this share's proof on its own.";
     }
     if (requirement === "shop_proof") {
       return milestone.code === "production_started"
@@ -377,12 +380,12 @@ function deliveredBlocker(
 ): string | null {
   if (!DELIVERED_STATES.has(order.state)) {
     return isExpressCounterPickup(order)
-      ? "The delivered share releases once the client's pickup PIN is verified at the counter."
+      ? "The delivered share releases once the client's pickup code is verified at the counter."
       : "The delivered share releases once the client has the job, at their door or off the counter.";
   }
   if (!order.deliveryEvidence) {
     return isExpressCounterPickup(order)
-      ? "The delivered share releases once the client's pickup PIN is verified at the counter."
+      ? "Client collected at the shop counter with their pickup code."
       : "The delivered share releases once the rider has filed delivery evidence.";
   }
   const balance = paymentOf(order, "balance");

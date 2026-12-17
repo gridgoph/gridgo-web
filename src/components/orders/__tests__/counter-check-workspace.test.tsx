@@ -227,3 +227,75 @@ it("keeps the order on screen when the attempt history cannot be read", async ()
     within(section).getByRole("button", { name: "Give the rider an instruction" }),
   ).toBeEnabled();
 });
+
+it("describes counter pickup without a rider on ready and collected Express orders with handoverFlow rider_packs", async () => {
+  const basePickup = (): Order => ({
+    ...passedOrder(),
+    id: "order1",
+    title: "Express document print",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    handoverFlow: "rider_packs",
+    riderId: null,
+    pickupChecklist: undefined,
+    pickupCountItems: [],
+    deliveryEvidence: null,
+    payoutPlanVersion: 4,
+    payoutMilestones: [
+      {
+        code: "delivered",
+        label: "Express delivered",
+        sharePercent: 100,
+        amountMinor: 1_200,
+        status: "pending_pof",
+        releaseRequires: "delivery_proof",
+        pofFileIds: [],
+      },
+    ],
+  });
+
+  // 1. Ready at the shop counter
+  order = { ...basePickup(), state: "ready_for_dispatch" };
+  escalations = [];
+  render(<OrderWorkspace queueHref="/ops/orders" />);
+
+  expect(await screen.findByText("Ready for counter pickup")).toBeInTheDocument();
+  expect(screen.queryByText(/Ready for rider pickup/i)).not.toBeInTheDocument();
+  expect(screen.getByText("Opens once the client collects at the counter.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Client collects at the shop counter with their pickup code."),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Waiting on the client's pickup code at the counter for delivered."),
+  ).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: /Supplier payout/ }));
+  expect(
+    screen.getAllByText(/Confirmed when the client gives their pickup code at the shop counter/)
+      .length,
+  ).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText(/rider's delivery photo/i)).not.toBeInTheDocument();
+
+  cleanup();
+
+  // 2. Collected at the shop counter (issue_window_open, no deliveryEvidence)
+  order = {
+    ...basePickup(),
+    state: "issue_window_open",
+    issueWindowExpiresAt: "2026-12-17T08:15:00Z",
+  };
+  render(<OrderWorkspace queueHref="/ops/orders" />);
+
+  expect(await screen.findByText(/Client collected at the shop counter\. They can report an issue/)).toBeInTheDocument();
+  expect(screen.getByText("Client collected at the shop counter for delivered.")).toBeInTheDocument();
+  expect(screen.queryByText(/Waiting on the client's pickup/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Waiting at the shop counter/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/rider/i)).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: /Supplier payout/ }));
+  expect(
+    screen.getByText(/Confirmed by the client's pickup code at the shop counter/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/No proof on file yet/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/rider's delivery photo/i)).not.toBeInTheDocument();
+});

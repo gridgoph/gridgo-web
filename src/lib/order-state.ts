@@ -12,6 +12,7 @@ import type {
   ShopHandover,
 } from "@/lib/api/types";
 import { paymentIsSettled } from "@/lib/api/constraints";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import {
   LEGACY_PAYOUT_PLAN_VERSION,
   payoutPlanVersionOf,
@@ -81,7 +82,10 @@ export type StatePresentation = {
  */
 export function presentOrderState(
   state: string,
-  order?: PaymentSplitSource,
+  order?:
+    | (NonNullable<PaymentSplitSource> &
+        Partial<Pick<Order, "orderType" | "fulfillmentMode">>)
+    | null,
 ): StatePresentation {
   // A prohibited-item decision at the file check reads as itself wherever the
   // order's own current state is shown (ORDER_MATCH_API.md).
@@ -94,9 +98,27 @@ export function presentOrderState(
       return PROHIBITED_CANCELLED_STATE;
     }
   }
+  // Express counter pickups carry `handoverFlow: "rider_packs"` from the server,
+  // but no rider collects them: handle their counter states before rider_packs.
+  if (order && isExpressCounterPickup(order)) {
+    if (state === "supplier_self_qc") {
+      return { label: "Preparing for counter pickup", tone: "info", icon: "clock" };
+    }
+    if (state === "ready_for_dispatch") {
+      return { label: "Ready for counter pickup", tone: "success", icon: "circle-check" };
+    }
+    if (state === "delivered") {
+      return { label: "Collected at counter", tone: "success", icon: "circle-check" };
+    }
+  }
   // The rider-packs handover renames the two packing states
   // (`gridgo-api/docs/SHOP_HANDOVER_API.md`): nothing is packed at the shop.
-  if (order && "handoverFlow" in order && order.handoverFlow === "rider_packs") {
+  if (
+    order &&
+    !isExpressCounterPickup(order) &&
+    "handoverFlow" in order &&
+    order.handoverFlow === "rider_packs"
+  ) {
     if (state === "supplier_self_qc") {
       // The state alone does not say whose move it is: read the review.
       const handover = (order as { shopHandover?: ShopHandover | null }).shopHandover;
@@ -439,7 +461,7 @@ export function milestoneName(
  */
 export function milestoneProofSource(
   milestone: PlanStage,
-  order: PlanOrder = {},
+  order: PlanOrder & Partial<Pick<Order, "orderType" | "fulfillmentMode" | "state">> = {},
 ): string {
   // No plan known (a bare stage) reads as it always did.
   const version = payoutPlanVersionOf(order);
@@ -450,7 +472,9 @@ export function milestoneProofSource(
       case "packaging_qc":
         return "Supplier uploads the packed-job photo";
       case "delivered":
-        return "Rider uploads the proof at delivery";
+        return isExpressCounterPickup(order)
+          ? "Confirmed by the client's pickup code at the shop counter"
+          : "Rider uploads the proof at delivery";
       case "retention":
         return "Covered by the delivered proof";
       case "initial":
@@ -465,7 +489,11 @@ export function milestoneProofSource(
         ? "Supplier uploads a start-of-production photo"
         : "Supplier uploads the proof";
     case "delivery_proof":
-      return "The rider's delivery photo is the proof";
+      return isExpressCounterPickup(order)
+        ? isCollectedCounterPickup(order)
+          ? "Confirmed by the client's pickup code at the shop counter"
+          : "Confirmed when the client gives their pickup code at the shop counter"
+        : "The rider's delivery photo is the proof";
     case "issue_window_closed":
       return stageNeedsProof(order, milestone)
         ? "Covered by the delivered proof"

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { milestoneReleaseBlocker } from "@/lib/api/constraints";
 import type { Claim, Order, PayoutMilestone } from "@/lib/api/types";
+import { milestoneProofSource } from "@/lib/order-state";
 import {
   describeProof,
   milestoneProofs,
@@ -431,29 +432,71 @@ describe("counter pickup payout wording", () => {
     releaseRequires: "delivery_proof",
   });
 
-  it("names the client's pickup PIN at the counter for an Express counter pickup", () => {
+  it("names the client's pickup code at the counter before collection, even with handoverFlow rider_packs", () => {
     const pickup = order({
       orderType: "express",
       fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
       state: "ready_for_dispatch",
+      deliveryEvidence: null,
       payoutPlanVersion: 4,
       payoutMilestones: [expressDelivered],
     });
     const text = payoutSummary(pickup);
-    expect(text).toMatch(/pickup PIN/i);
+    expect(text).toMatch(/pickup code/i);
     expect(text).toMatch(/counter/i);
     expect(text).not.toMatch(/rider/i);
 
     const blocker = milestoneReleaseBlocker(pickup, expressDelivered);
-    expect(blocker).toMatch(/pickup PIN/i);
+    expect(blocker).toMatch(/pickup code/i);
     expect(blocker).toMatch(/counter/i);
     expect(blocker).not.toMatch(/rider/i);
+
+    const source = milestoneProofSource(expressDelivered, pickup);
+    expect(source).toMatch(/pickup code/i);
+    expect(source).toMatch(/counter/i);
+    expect(source).not.toMatch(/rider/i);
+  });
+
+  it("says the client collected after handover with no deliveryEvidence, without changing readiness", () => {
+    for (const state of [
+      "delivered",
+      "issue_window_open",
+      "completed",
+      "payout_released",
+    ] as const) {
+      const collected = order({
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+        state,
+        deliveryEvidence: null,
+        payoutPlanVersion: 4,
+        payoutMilestones: [expressDelivered],
+      });
+      const summary = payoutSummary(collected);
+      expect(summary).toMatch(/collected at the shop counter/i);
+      expect(summary).not.toMatch(/waiting|rider/i);
+
+      const blocker = milestoneReleaseBlocker(collected, expressDelivered);
+      expect(blocker).toMatch(/collected at the shop counter/i);
+      expect(blocker).not.toMatch(/releases once|rider/i);
+
+      const source = milestoneProofSource(expressDelivered, collected);
+      expect(source).toMatch(/pickup code/i);
+      expect(source).not.toMatch(/rider/i);
+
+      // Words only: money readiness stays unchanged (P1 is a separate task).
+      expect(milestoneReadiness(collected, expressDelivered)).toBe("waiting_proof");
+      expect(payoutQueueGroup(collected)).toBe("waiting");
+    }
   });
 
   it("keeps rider wording for Express delivery and regular hub pickup orders", () => {
     const expressDelivery = order({
       orderType: "express",
       fulfillmentMode: "delivery",
+      handoverFlow: "rider_packs",
       state: "ready_for_dispatch",
       payoutPlanVersion: 4,
       payoutMilestones: [expressDelivered],
@@ -461,6 +504,7 @@ describe("counter pickup payout wording", () => {
     const hubPickup = order({
       orderType: "standard",
       fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
       state: "ready_for_dispatch",
       payoutPlanVersion: 2,
       payoutMilestones: [
@@ -474,5 +518,7 @@ describe("counter pickup payout wording", () => {
     });
     expect(payoutSummary(expressDelivery)).toMatch(/rider's delivery photo/i);
     expect(payoutSummary(hubPickup)).toMatch(/rider's delivery photo/i);
+    expect(milestoneProofSource(expressDelivered, expressDelivery)).toMatch(/rider/i);
+    expect(milestoneProofSource(hubPickup.payoutMilestones![0], hubPickup)).toMatch(/rider/i);
   });
 });

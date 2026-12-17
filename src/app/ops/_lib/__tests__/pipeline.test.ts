@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { presentOrderState } from "@/lib/order-state";
 import type { Order } from "@/lib/api/types";
 import { escrowStages, legacyStages, proofOnFile } from "@/test/payout-plans";
 
@@ -233,35 +234,89 @@ describe("the shop's proofs on the production step", () => {
 });
 
 describe("counter pickup stage wording", () => {
-  it("names the client's pickup PIN at the counter for an Express counter pickup, never a rider", () => {
-    const pickup = order("production", {
-      orderType: "express",
-      fulfillmentMode: "pickup",
-    });
-    const lockedDelivery = stageSummary(pickup, "delivery", String, String);
-    expect(lockedDelivery).toMatch(/pickup PIN/i);
-    expect(lockedDelivery).toMatch(/counter/i);
-    expect(lockedDelivery).not.toMatch(/rider/i);
-
+  it("handles Express counter pickups before rider_packs in production, delivery and order badge", () => {
     const readyPickup = order("ready_for_dispatch", {
       orderType: "express",
       fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
     });
+    expect(presentOrderState(readyPickup.state, readyPickup).label).toBe(
+      "Ready for counter pickup",
+    );
     const readyProduction = stageSummary(readyPickup, "production", String, String);
-    expect(readyProduction).toMatch(/pickup PIN/i);
+    expect(readyProduction).toMatch(/pickup code/i);
     expect(readyProduction).toMatch(/counter/i);
     expect(readyProduction).not.toMatch(/rider/i);
+
+    const lockedDelivery = stageSummary(readyPickup, "delivery", String, String);
+    expect(lockedDelivery).toBe("Opens once the client collects at the counter.");
+    expect(lockedDelivery).not.toMatch(/rider|ready/i);
+
+    const printingPickup = order("production", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+    });
+    expect(stageSummary(printingPickup, "production", String, String)).toBe("Being printed now.");
+    expect(stageSummary(printingPickup, "delivery", String, String)).toBe(
+      "Opens once the client collects at the counter.",
+    );
+  });
+
+  it("says the client collected on delivery and production after counter handover with no deliveryEvidence", () => {
+    for (const state of [
+      "delivered",
+      "issue_window_open",
+      "completed",
+      "payout_released",
+    ] as const) {
+      const collected = order(state, {
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+        deliveryEvidence: null,
+        issueWindowExpiresAt: state === "issue_window_open" ? "2026-12-17T08:15:00Z" : null,
+      });
+      const deliveryLine = stageSummary(collected, "delivery", String, String);
+      expect(deliveryLine).toMatch(/collected at the shop counter/i);
+      expect(deliveryLine).not.toMatch(/waiting|rider/i);
+
+      const productionLine = stageSummary(collected, "production", String, String);
+      expect(productionLine).toMatch(/collected at the shop counter/i);
+      expect(productionLine).not.toMatch(/rider/i);
+    }
+
+    const delivered = order("delivered", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+    });
+    expect(presentOrderState(delivered.state, delivered).label).toBe("Collected at counter");
   });
 
   it("keeps rider wording for Express delivery and regular hub pickup orders", () => {
-    const expressDelivery = order("production", {
+    const expressDelivery = order("ready_for_dispatch", {
       orderType: "express",
       fulfillmentMode: "delivery",
+      handoverFlow: "rider_packs",
     });
-    const hubPickup = order("production", {
+    const hubPickup = order("ready_for_dispatch", {
       orderType: "standard",
       fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
     });
+    expect(presentOrderState(expressDelivery.state, expressDelivery).label).toBe(
+      "Ready for rider pickup",
+    );
+    expect(presentOrderState(hubPickup.state, hubPickup).label).toBe(
+      "Ready for rider pickup",
+    );
+    expect(stageSummary(expressDelivery, "production", String, String)).toMatch(
+      /Ready for rider pickup/i,
+    );
+    expect(stageSummary(hubPickup, "production", String, String)).toMatch(
+      /Ready for rider pickup/i,
+    );
     expect(stageSummary(expressDelivery, "delivery", String, String)).toBe(
       "Opens once the shop hands the job to a rider.",
     );

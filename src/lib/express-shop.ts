@@ -371,6 +371,23 @@ export function isExpressCounterPickup(
   return isExpressDocumentOrder(order) && order?.fulfillmentMode === "pickup";
 }
 
+const COUNTER_COLLECTED_STATES = new Set([
+  "delivered",
+  "issue_window_open",
+  "completed",
+  "payout_released",
+]);
+
+/** True once an Express counter pickup has been collected by the client at the shop counter. */
+export function isCollectedCounterPickup(
+  order: Partial<Pick<Order, "orderType" | "fulfillmentMode" | "state">> | null | undefined,
+): boolean {
+  return (
+    isExpressCounterPickup(order) &&
+    Boolean(order?.state && COUNTER_COLLECTED_STATES.has(order.state))
+  );
+}
+
 export const PAYMENT_NOT_CHOSEN = "Payment not chosen yet";
 
 const PAYMENT_LINE: Record<PaymentKind, string> = {

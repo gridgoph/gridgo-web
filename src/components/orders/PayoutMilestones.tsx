@@ -42,6 +42,7 @@ import type {
 } from "@/lib/api/types";
 import { milestoneIsClosed, milestoneReleaseBlocker } from "@/lib/api/constraints";
 import { formatDateTime, formatPhp } from "@/lib/format";
+import { isCollectedCounterPickup } from "@/lib/express-shop";
 import { milestoneName, milestoneProofSource } from "@/lib/order-state";
 import { changeExtrasOnStage } from "@/lib/order-changes";
 import { stageNeedsProof } from "@/lib/payout-plan";
@@ -221,7 +222,9 @@ export function PayoutMilestones({
                     </div>
                   ) : needsProof ? (
                     <p className="text-body text-text-secondary m-0">
-                      No proof on file yet. {milestoneProofSource(milestone, order)}.
+                      {isCollectedCounterPickup(order)
+                        ? "Client collected at the shop counter with their pickup code."
+                        : `No proof on file yet. ${milestoneProofSource(milestone, order)}.`}
                     </p>
                   ) : released ? null : (
                     <p className="text-body text-text-secondary m-0">

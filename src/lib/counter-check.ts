@@ -256,12 +256,12 @@ export function counterRow(
     if (isExpressCounterPickup(order)) {
       return order.state === "awaiting_collection"
         ? {
-            summary: "Waiting at the shop counter for the client's pickup PIN.",
+            summary: "Waiting at the shop counter for the client's pickup code.",
             trailing: "At the counter",
             marker: "current",
           }
         : {
-            summary: "Client collected at the shop counter with their pickup PIN.",
+            summary: "Client collected at the shop counter with their pickup code.",
             trailing: "Done",
             marker: "success",
           };
@@ -284,7 +284,7 @@ export function counterRow(
   }
   if (isExpressCounterPickup(order)) {
     return {
-      summary: "Client collects at the shop counter with their pickup PIN.",
+      summary: "Client collects at the shop counter with their pickup code.",
       trailing: "Locked",
       marker: "muted-lock",
     };

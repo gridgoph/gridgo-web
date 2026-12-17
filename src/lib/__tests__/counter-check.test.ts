@@ -123,26 +123,45 @@ describe("counterRow", () => {
     });
   });
 
-  it("names the client's pickup PIN at the counter for an Express counter pickup, never a rider", () => {
+  it("names the client's pickup code at the counter for an Express counter pickup, never a rider", () => {
     const pickup = order({
-      state: "production",
+      state: "ready_for_dispatch",
       orderType: "express",
       fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
     });
     const locked = counterRow(pickup, [], when);
-    expect(locked.summary).toMatch(/pickup PIN/i);
+    expect(locked.summary).toMatch(/pickup code/i);
     expect(locked.summary).toMatch(/counter/i);
     expect(locked.summary).not.toMatch(/rider/i);
+
+    const collected = counterRow(
+      order({
+        state: "issue_window_open",
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+      }),
+      [],
+      when,
+    );
+    expect(collected).toMatchObject({
+      summary: "Client collected at the shop counter with their pickup code.",
+      trailing: "Done",
+      marker: "success",
+    });
 
     const expressDelivery = order({
       state: "production",
       orderType: "express",
       fulfillmentMode: "delivery",
+      handoverFlow: "rider_packs",
     });
     const hubPickup = order({
       state: "production",
       orderType: "standard",
       fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
     });
     expect(counterRow(expressDelivery, [], when).summary).toBe(
       "Happens at the shop when a rider collects.",
