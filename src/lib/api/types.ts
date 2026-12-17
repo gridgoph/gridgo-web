@@ -2773,6 +2773,7 @@ export type WaitingShopResult = WaitingShopApproval | {
 
 export type PlatformSettings = OrderSwitches & {
   newOrderFlow?: { enabled: boolean };
+  oneOrderFlow?: { enabled: boolean };
   supplierOnboarding?: SupplierOnboardingSwitches;
   /**
    * The settings row's version, quoted back as `expectedVersion` on every
