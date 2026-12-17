@@ -16,6 +16,7 @@
 
 import type { OperatingHours, Order, PaymentInstallment } from "@/lib/api/types";
 import { paymentIsSettled } from "@/lib/api/constraints";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { addOpeningMs, isOpenAt, manilaWhenFrom } from "@/lib/operating-hours";
 import { balanceNotRequired, listedInstallments, paymentOf } from "@/lib/payments";
 import { shopProofFileIds } from "@/lib/payout-proofs";
@@ -436,7 +437,17 @@ export function stageSummary(
     | "readyAt"
     | "cancelledAt"
   > &
-    Partial<Pick<Order, "productionProgress" | "handoverFlow" | "shopHandover" | "supplierId">>,
+    Partial<
+      Pick<
+        Order,
+        | "productionProgress"
+        | "handoverFlow"
+        | "shopHandover"
+        | "supplierId"
+        | "orderType"
+        | "fulfillmentMode"
+      >
+    >,
   stage: Exclude<Stage, "done">,
   formatMoney: (minor: number) => string,
   formatWhen: (iso: string) => string,
@@ -511,6 +522,29 @@ export function stageSummary(
       return "Waiting for the shop to accept the job.";
     if (order.state === "payment_authorized")
       return "Shop has accepted. Printing starts next.";
+    // Express counter pickups carry `handoverFlow: "rider_packs"` and
+    // `productionProgress` from the server, but have no photo step and no rider.
+    if (isExpressCounterPickup(order)) {
+      if (order.state === "cancelled") {
+        return order.cancelledAt
+          ? `Cancelled ${formatWhen(order.cancelledAt)}.`
+          : "Order cancelled.";
+      }
+      const review = finishedReviewStatus(order);
+      if (review === "pending") return "Finished work is waiting for your review.";
+      if (review === "sent_back") return "Sent back to the shop. Waiting for new photos.";
+      if (order.state === "production") return "Being printed now.";
+      if (order.state === "supplier_self_qc") return "Being prepared for counter pickup.";
+      if (order.state === "ready_for_dispatch") {
+        return "Ready at the shop counter for the client's pickup code.";
+      }
+      if (isCollectedCounterPickup(order)) {
+        return order.readyAt
+          ? `Ready ${formatWhen(order.readyAt)}. Client collected at the shop counter.`
+          : "Client collected at the shop counter with their pickup code.";
+      }
+      return "With the shop.";
+    }
     // Rider-packs handover (SHOP_HANDOVER_API.md): GRIDGO reviews the
     // finished, unpacked work, and nothing is packed at the shop.
     if (order.handoverFlow === "rider_packs") {
@@ -546,7 +580,20 @@ export function stageSummary(
   }
 
   // delivery
-  if (status === "locked") return "Opens once the shop hands the job to a rider.";
+  if (isExpressCounterPickup(order) && order.state === "cancelled") {
+    return "Order cancelled before collection.";
+  }
+  if (status === "locked") {
+    return isExpressCounterPickup(order)
+      ? "Opens once the client collects at the counter."
+      : "Opens once the shop hands the job to a rider.";
+  }
+  if (isCollectedCounterPickup(order)) {
+    if (order.state === "issue_window_open" && order.issueWindowExpiresAt) {
+      return `Client collected at the shop counter. They can report an issue until ${formatWhen(order.issueWindowExpiresAt)}.`;
+    }
+    return "Client collected at the shop counter with their pickup code.";
+  }
   if (order.deliveryEvidence) {
     const when = formatWhen(order.deliveryEvidence.recordedAt);
     if (order.state === "issue_window_open" && order.issueWindowExpiresAt) {
@@ -564,8 +611,17 @@ export function stageSummary(
       ? "Picked up with all six checks passed. On its way."
       : "On its way.";
   }
-  if (order.state === "awaiting_collection")
-    return "Waiting at the counter for the client.";
-  if (status === "done") return "Delivered.";
-  return "Waiting on a rider.";
+  if (order.state === "awaiting_collection") {
+    return isExpressCounterPickup(order)
+      ? "Waiting at the shop counter for the client's pickup code."
+      : "Waiting at the counter for the client.";
+  }
+  if (status === "done") {
+    return isExpressCounterPickup(order)
+      ? "Client collected at the shop counter with their pickup code."
+      : "Delivered.";
+  }
+  return isExpressCounterPickup(order)
+    ? "Waiting at the shop counter for the client's pickup code."
+    : "Waiting on a rider.";
 }

@@ -28,6 +28,7 @@ import {
   orderHasRefundHold,
 } from "@/lib/api/constraints";
 import type { EvidenceItem } from "@/lib/evidence";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 import {
   milestoneName,
@@ -409,7 +410,12 @@ export function payoutSummary(
     | "supplierPriceMinor"
     | "supplierSettlement"
   > &
-    Partial<Pick<Order, "refundHold" | "supplierSettlementPayouts">> &
+    Partial<
+      Pick<
+        Order,
+        "refundHold" | "supplierSettlementPayouts" | "orderType" | "fulfillmentMode"
+      >
+    > &
     PlanOrder,
   holds: readonly Claim[] = [],
 ): string {
@@ -473,9 +479,18 @@ export function payoutSummary(
   const name = milestoneName(next);
   if (stageNeedsProof(order, next) && !milestoneHasProof(next)) {
     const requirement = releaseRequirementOf(next);
-    return requirement === "delivery_proof" || requirement === "issue_window_closed"
-      ? `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`
-      : `Waiting on the shop's proof for ${name.toLowerCase()}.`;
+    if (requirement === "delivery_proof" || requirement === "issue_window_closed") {
+      if (isExpressCounterPickup(order)) {
+        if (order.state === "cancelled") {
+          return "Order cancelled before collection.";
+        }
+        return isCollectedCounterPickup(order)
+          ? "Client collected at the shop counter. Payout not released yet."
+          : "Waiting on the client's pickup code at the shop counter.";
+      }
+      return `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`;
+    }
+    return `Waiting on the shop's proof for ${name.toLowerCase()}.`;
   }
   const blocker = milestoneReleaseBlocker(order, next);
   return blocker ?? `${name} is next.`;

@@ -530,12 +530,19 @@ describe("the shop's side of the finished work", () => {
   });
 });
 
-describe("shopTimelineState on an Express counter pickup (pre-release QA S4)", () => {
+describe("shopTimelineState and shopHandoverChip on an Express counter pickup", () => {
   it("says ready for the client, never for a rider, even with the rider-packs flow projected", () => {
-    const pickup = { orderType: "express", fulfillmentMode: "pickup", handoverFlow: "rider_packs" } as const;
+    const pickup = {
+      state: "ready_for_dispatch",
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+    } as const;
     expect(shopTimelineState(pickup, "ready_for_dispatch").label).toBe("Ready for the client");
+    expect(shopHandoverChip(pickup)?.label).toBe("Ready for the client");
     const delivery = { ...pickup, fulfillmentMode: "delivery" } as const;
     expect(shopTimelineState(delivery, "ready_for_dispatch").label).toBe("Ready for rider pickup");
+    expect(shopHandoverChip(delivery)?.label).toBe("Ready for rider pickup");
   });
 });
 

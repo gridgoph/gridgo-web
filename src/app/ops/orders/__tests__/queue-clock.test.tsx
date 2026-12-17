@@ -192,3 +192,26 @@ it("keeps a night-time order the API offers assignable", async () => {
   expect(within(await screen.findByRole("table", { name: "Needs action" })).getByRole("button", { name: "Assign rider" })).toBeVisible();
   await vi.waitFor(() => expect(rail()).toBe("1"));
 });
+
+it("shows Client at counter on a ready Express counter pickup left out of rider offers", async () => {
+  vi.setSystemTime(OPENS + 60 * 60_000);
+  const pickup: Order = {
+    ...snapshotted,
+    id: "ord_express_pickup",
+    title: "Express documents",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    handoverFlow: "rider_packs",
+  };
+  listOrders.mockResolvedValue([pickup]);
+  listDispatchOffers.mockResolvedValue([]);
+  render(
+    <LiveContext.Provider value={connected}>
+      <NavCountsProvider sources={["orders-waiting"]} pathname="/ops/orders">
+        <OpsOrdersPage />
+      </NavCountsProvider>
+    </LiveContext.Provider>,
+  );
+  expect((await screen.findAllByText("Client at counter")).length).toBeGreaterThan(0);
+  expect(screen.queryByText("Dispatch when the shop opens")).toBeNull();
+});

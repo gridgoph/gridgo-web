@@ -38,6 +38,7 @@ import {
 import {
   readAcceptedFormats,
   readAddProductsExpress,
+  readExpressOnlyListing,
   readHasExpressPricing,
   readListingPriceTable,
   readOptionAxes,
@@ -176,6 +177,8 @@ export type Listing = {
   table?: ListingPriceTable | null;
   /** Express-only classification stored on Add products Documents/Plans tables (`template.addProductsExpress`). */
   addProductsExpress?: AddProductsExpressKind | null;
+  /** True when the listing is Express-only (Ask-price or Add-products Express table) and never on the public client catalogue. */
+  expressOnly?: boolean;
   /** True when an Add products Documents/Plans table carries positive Express price rows (`expressPricing`, server S3). */
   hasExpressPricing?: boolean;
   /** Omitted by older live staff reads. An explicit empty table means no rates. */
@@ -507,6 +510,7 @@ export function normalizeListing(body: unknown, index = 0): Listing | null {
     minimumOrderPieces: num(pick(raw, "minimumOrderPieces", "minimum_order_pieces")),
     table: readListingPriceTable(pick(raw, "table")),
     addProductsExpress,
+    expressOnly: readExpressOnlyListing(raw),
     hasExpressPricing: readHasExpressPricing(raw, addProductsExpress),
     expressPricing:
       raw.expressPricing === null || isRecord(raw.expressPricing)

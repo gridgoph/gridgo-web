@@ -108,6 +108,10 @@ describe("readFeaturedCard", () => {
     expect(readFeaturedCard({ ...flyerCard, clientFromPriceMinor: null })).toBeNull();
   });
 
+  it("refuses an Express-only product", () => {
+    expect(readFeaturedCard({ item: { ...flyerCard, expressOnly: true } })).toBeNull();
+  });
+
   it("has no photo while signing is unavailable", () => {
     const card = readFeaturedCard({
       ...flyerCard,

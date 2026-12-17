@@ -95,7 +95,10 @@ export function FeaturedPrintsPicker({
       if (run !== generation.current) return;
       const pending: Candidate[] = page.rows.map(({ listing }) => ({
         id: listing.id,
-        state: "loading",
+        // Express-only listings (Ask-price or Add-products Express tables) are
+        // readable by staff for rate checks, but never appear on the public
+        // client catalogue and cannot be saved to Featured Prints.
+        state: listing.expressOnly ? "not_public" : "loading",
         draftName: listing.name,
         subcategoryCode: listing.subcategoryCode,
       }));
@@ -103,17 +106,19 @@ export function FeaturedPrintsPicker({
       setTotal(page.total);
       setNextCursor(page.nextCursor);
       await Promise.all(
-        page.rows.map(async ({ listing }) => {
-          const resolved = await approvedCandidate(
-            listing.id,
-            listing.name,
-            listing.subcategoryCode,
-          );
-          if (run !== generation.current) return;
-          setCandidates((current) =>
-            current.map((row) => (row.id === resolved.id ? resolved : row)),
-          );
-        }),
+        page.rows
+          .filter(({ listing }) => !listing.expressOnly)
+          .map(async ({ listing }) => {
+            const resolved = await approvedCandidate(
+              listing.id,
+              listing.name,
+              listing.subcategoryCode,
+            );
+            if (run !== generation.current) return;
+            setCandidates((current) =>
+              current.map((row) => (row.id === resolved.id ? resolved : row)),
+            );
+          }),
       );
     },
     [],
