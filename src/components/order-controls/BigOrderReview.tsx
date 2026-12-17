@@ -171,7 +171,9 @@ function ReviewActions({
   const test = useTestOperations();
   const [people, setPeople] = useState<Record<string, string>>({});
   const [assignee, setAssignee] = useState("self");
-  const { busy, save, alert, setError } = useSave();
+  const { busy, save, alert, setError } = useSave({
+    big_order_closed: "This review is closed and can no longer be changed.",
+  });
   const [original, setOriginal] = useState(row.bigOrder);
   const [status, setStatus] = useState<BigOrderStatus>(original.status);
   const [reason, setReason] = useState("");
@@ -230,7 +232,7 @@ function ReviewActions({
         reset(result.bigOrder.bigOrder);
         await refresh("Review saved.");
       },
-      () => void refresh("Check the latest review before saving."),
+      () => void refresh("This review changed. Check the latest status."),
     );
   }
   const editingNotes = !!note.trim() || changed;

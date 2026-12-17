@@ -864,7 +864,7 @@ it("uses the queue version to close an intake and warns that it ends the client 
     deal: { ...deal, status: "declined" },
   });
   click("Close client request");
-  await screen.findByText("Declined");
+  await screen.findByText("Declined or cancelled");
   expect(api.updateBigOrder).toHaveBeenCalledWith("req/1", 8, {
     action: "status",
     status: "closed",
@@ -993,4 +993,468 @@ it("revalidates a confirmed ready time that passed while the quote was idle", as
   } finally {
     now.mockRestore();
   }
+});
+
+// Real server shapes from gridgo-api PR #697 (src/big-orders.js queueSummary/queueDetail,
+// src/order-flow.js deal/routeOrderFlow, tests/order-flow-postgres.test.js).
+const bannerAt = "2026-12-08T12:30:00Z";
+const pr697QueueRow = {
+  orderId: null,
+  requestId: "ofr_banner_1",
+  requestVersion: 1,
+  invoiceNumber: null,
+  orderState: "waiting" as const,
+  orderType: "regular",
+  fulfillmentMode: null,
+  createdAt: bannerAt,
+  totalMinor: null,
+  lineCount: 0,
+  client: { id: "client-1", name: "Client A", email: "client@example.test" },
+  supplier: null,
+  bigOrder: {
+    version: 1,
+    status: "pending_review" as const,
+    flaggedAt: bannerAt,
+    updatedAt: bannerAt,
+    triggers: [
+      {
+        serviceId: "ap_tarpaulins_banners",
+        serviceName: "Tarpaulins & outdoor banners",
+        orderedQuantity: 10,
+        limitQuantity: 10,
+        limitUnit: "pcs",
+      },
+    ],
+    assignedAdmin: { id: "staff-1", name: "Staff A" },
+    assignedAt: bannerAt,
+    noteCount: 0,
+    shopNotes: null,
+    decision: null,
+    notes: [],
+    history: [],
+  },
+  lines: [],
+  order: null,
+  request: {
+    serviceId: "listing_tarpaulin_ft",
+    specs: { box: "opt_1" },
+    quantity: 10,
+    measurement: { width: 4000, height: 6000, unit: "ft" },
+    sizeOverrideFileIds: ["art"],
+    target: "admin",
+    date: "2099-11-03",
+    need: "Event banners",
+  },
+};
+const pr697RequestDetail = {
+  deal: {
+    id: pr697QueueRow.requestId,
+    version: 1,
+    supplierId: null,
+    status: "discussing" as const,
+    priceMode: "negotiable",
+    fileChecked: true,
+    readyAt: null,
+    agreedMinor: null,
+    expiresAt: "2099-11-01T00:00:00Z",
+    events: [
+      {
+        id: "off_1",
+        kind: "price" as const,
+        status: "open" as const,
+        totalMinor: 200000,
+        readyAt: "2099-11-03T06:00:00.000Z",
+        deliveryAddress: null,
+        pickup: "office" as const,
+        note: "Ready after lunch",
+      },
+    ],
+  },
+  request: {
+    job: {
+      service: {
+        name: "Outdoor banner",
+        express: null,
+        quantityUnit: "pcs",
+        controls: [
+          {
+            key: "box",
+            label: "Finish",
+            options: [{ id: "opt_1", label: "Standard" }],
+          },
+        ],
+      },
+      quantity: 10,
+      specs: { box: "opt_1" },
+      files: [
+        {
+          file: {
+            fileId: "art",
+            originalFilename: "banner.pdf",
+            downloadUrl: "https://files.invalid/art?X-Amz-Signature=sig",
+            detected: { pageCount: 1 },
+          },
+        },
+      ],
+      links: [],
+    },
+    date: "2099-11-03",
+    need: "Event banners",
+    fulfillmentMode: null,
+    selection: null,
+    destinations: [{ addressId: "addr_1", label: "Work" }],
+  },
+};
+const pr697CancelledQueueRow = {
+  ...pr697QueueRow,
+  requestVersion: 2,
+  orderState: "declined" as const,
+  bigOrder: {
+    ...pr697QueueRow.bigOrder,
+    version: 2,
+    status: "closed" as const,
+    decision: null,
+  },
+};
+const pr697CancelledRequestDetail = {
+  deal: {
+    ...pr697RequestDetail.deal,
+    version: 2,
+    status: "declined" as const,
+    events: pr697RequestDetail.deal.events.map((event) => ({
+      ...event,
+      status: "superseded" as const,
+    })),
+  },
+  request: {
+    ...pr697RequestDetail.request,
+    destinations: undefined,
+    job: {
+      ...pr697RequestDetail.request.job,
+      files: [],
+      links: [],
+    },
+  },
+};
+
+const switchMatrix: Array<
+  [string, { newOrderFlow: boolean; oneOrderFlow: boolean; bigOrders: boolean }, boolean]
+> = [
+  ["none", { newOrderFlow: false, oneOrderFlow: false, bigOrders: false }, false],
+  [
+    "bigOrders (production)",
+    { newOrderFlow: false, oneOrderFlow: false, bigOrders: true },
+    false,
+  ],
+  ["oneOrderFlow", { newOrderFlow: false, oneOrderFlow: true, bigOrders: false }, false],
+  [
+    "oneOrderFlow,bigOrders",
+    { newOrderFlow: false, oneOrderFlow: true, bigOrders: true },
+    true,
+  ],
+  ["newOrderFlow", { newOrderFlow: true, oneOrderFlow: false, bigOrders: false }, false],
+  [
+    "newOrderFlow,bigOrders",
+    { newOrderFlow: true, oneOrderFlow: false, bigOrders: true },
+    true,
+  ],
+  [
+    "newOrderFlow,oneOrderFlow",
+    { newOrderFlow: true, oneOrderFlow: true, bigOrders: false },
+    false,
+  ],
+  [
+    "newOrderFlow,oneOrderFlow,bigOrders",
+    { newOrderFlow: true, oneOrderFlow: true, bigOrders: true },
+    true,
+  ],
+];
+
+it.each(switchMatrix)(
+  "applies the shared large-order request condition across list, review, limits and switches for %s",
+  async (_label, flags, open) => {
+    const settings: PlatformSettings = {
+      version: 12,
+      issueWindowHours: 24,
+      serviceFeeRateBps: 1000,
+      deliveryFeeBands: [],
+      hubPickupEnabled: true,
+      newOrderFlow: { enabled: flags.newOrderFlow },
+      oneOrderFlow: { enabled: flags.oneOrderFlow },
+      bigOrders: { enabled: flags.bigOrders },
+    };
+
+    api.getSettings.mockResolvedValue(settings);
+    api.listBigOrders.mockResolvedValue({
+      items: [pr697QueueRow, row],
+      counts: { total: 2, open: 2, pending_review: 2 },
+    });
+    api.listBigOrderLimits.mockResolvedValue({
+      enabled: flags.bigOrders,
+      limits: [service],
+    });
+    api.getBigOrder.mockResolvedValue({ bigOrder: pr697QueueRow });
+    api.getBigOrderRequest.mockResolvedValue(pr697RequestDetail);
+    api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+
+    render(<BigOrders tree="ops" />);
+    expect((await screen.findAllByText("GG-01"))[0]).toBeVisible();
+    if (open) {
+      expect(screen.getAllByText("Request · banner_1")[0]).toBeVisible();
+      expect(screen.getByText(/Review requests before checkout/)).toBeVisible();
+    } else {
+      expect(screen.queryByText("Request · banner_1")).toBeNull();
+      expect(screen.getByText(/At or above the product limit at checkout/)).toBeVisible();
+    }
+    cleanup();
+
+    render(<BigOrderReview tree="ops" id={pr697QueueRow.requestId} />);
+    if (open) {
+      expect(await screen.findByText("Event banners")).toBeVisible();
+      expect(api.getBigOrderRequest).toHaveBeenCalledWith(pr697QueueRow.requestId);
+    } else {
+      expect(await screen.findByText("Currently unavailable")).toBeVisible();
+      expect(api.getBigOrderRequest).not.toHaveBeenCalled();
+    }
+    cleanup();
+
+    render(<BigOrderLimits tree="admin" />);
+    if (open) {
+      expect(
+        await screen.findByText(/clients can request a quote before checkout/),
+      ).toBeVisible();
+    } else {
+      expect(
+        await screen.findByText(
+          flags.bigOrders
+            ? /The queue is on\. When on, it includes orders/
+            : /The queue is off\. When on, it includes orders/,
+        ),
+      ).toBeVisible();
+    }
+    cleanup();
+
+    render(
+      <OrderSwitches
+        settings={settings}
+        disabled={false}
+        onSaved={vi.fn()}
+        onConflict={vi.fn()}
+      />,
+    );
+    const hasFlow = flags.newOrderFlow || flags.oneOrderFlow;
+    if (hasFlow) {
+      expect(
+        screen.getByText(
+          /clients can request a quote before checkout.*hides the queue and open requests without cancelling them/,
+        ),
+      ).toBeVisible();
+    } else {
+      expect(
+        screen.getByText(
+          /clients see a notice and staff receive the order for review\. Turning this off hides the queue\./,
+        ),
+      ).toBeVisible();
+    }
+    fireEvent.click(screen.getByRole("switch"));
+    if (flags.bigOrders) {
+      expect(
+        await screen.findByText(
+          hasFlow
+            ? /open large-order requests will be hidden without being cancelled, and their deadlines keep running/
+            : /The notice and queue will be hidden\. Express pricing keeps its own switch\./,
+        ),
+      ).toBeVisible();
+    } else {
+      expect(await screen.findByText(/Turn on Big order queue\?/)).toBeVisible();
+    }
+  },
+);
+
+it("shows a client-cancelled request accurately in the list and review under oneOrderFlow", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listBigOrderLimits.mockResolvedValue({ enabled: true, limits: [service] });
+  api.listBigOrders.mockResolvedValue({
+    items: [pr697CancelledQueueRow],
+    counts: { total: 1, open: 0, pending_review: 0 },
+  });
+  api.getBigOrder.mockResolvedValue({ bigOrder: pr697CancelledQueueRow });
+  api.getBigOrderRequest.mockResolvedValue(pr697CancelledRequestDetail);
+
+  render(<BigOrders tree="ops" />);
+  expect((await screen.findAllByText("Request · banner_1"))[0]).toBeVisible();
+  expect(screen.getAllByText("Declined or cancelled")[0]).toBeVisible();
+  expect(screen.getAllByText("Closed")[0]).toBeVisible();
+  cleanup();
+
+  render(<BigOrderReview tree="ops" id={pr697CancelledQueueRow.requestId} />);
+  expect(await screen.findByText("Event banners")).toBeVisible();
+  expect(screen.getByText("Declined or cancelled")).toBeVisible();
+  expect(screen.getByText("This review is closed.")).toBeVisible();
+  expect(screen.getByText(/Quote · No longer open/)).toBeVisible();
+  expect(screen.queryByText("banner.pdf")).toBeNull();
+  expect(screen.queryByLabelText("Message to client")).toBeNull();
+  expect(screen.queryByLabelText("Shop")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save assignment" })).toBeNull();
+});
+
+it("recovers from a server refusal when a client cancels while a reply form is open", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+  api.getBigOrder
+    .mockResolvedValueOnce({ bigOrder: pr697QueueRow })
+    .mockResolvedValue({ bigOrder: pr697CancelledQueueRow });
+  api.getBigOrderRequest
+    .mockResolvedValueOnce(pr697RequestDetail)
+    .mockResolvedValue(pr697CancelledRequestDetail);
+  api.replyBigOrderRequest.mockRejectedValueOnce(
+    new ApiError(409, { error: "request_version_conflict" }),
+  );
+
+  render(<BigOrderReview tree="ops" id={pr697QueueRow.requestId} />);
+  await screen.findByLabelText("Message to client");
+  type("Message to client", "Checking with print shops now");
+  click("Send message");
+
+  expect(
+    await screen.findByText("This request changed. Review the latest status."),
+  ).toBeVisible();
+  expect(await screen.findByText("Declined or cancelled")).toBeVisible();
+  expect(screen.getByText("This review is closed.")).toBeVisible();
+  expect(screen.queryByText(/before trying again/i)).toBeNull();
+  expect(screen.queryByLabelText("Message to client")).toBeNull();
+  expect(screen.queryByText("banner.pdf")).toBeNull();
+});
+
+it("recovers from a request_version_conflict refusal by reloading and letting staff resend at the new version", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  const counteredDetail = {
+    ...pr697RequestDetail,
+    deal: {
+      ...pr697RequestDetail.deal,
+      version: 2,
+      events: [
+        ...pr697RequestDetail.deal.events,
+        {
+          id: "msg_counter",
+          kind: "message" as const,
+          mine: false,
+          counterMinor: 190000,
+          date: "2099-11-03",
+          sentAt: bannerAt,
+        },
+      ],
+    },
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+  api.getBigOrder.mockResolvedValue({ bigOrder: pr697QueueRow });
+  api.getBigOrderRequest
+    .mockResolvedValueOnce(pr697RequestDetail)
+    .mockResolvedValue(counteredDetail);
+  api.replyBigOrderRequest
+    .mockRejectedValueOnce(new ApiError(409, { error: "request_version_conflict" }))
+    .mockResolvedValueOnce({ deal: { ...counteredDetail.deal, version: 3 } });
+
+  render(<BigOrderReview tree="ops" id={pr697QueueRow.requestId} />);
+  await screen.findByLabelText("Message to client");
+  type("Message to client", "We can match that timeline");
+  click("Send message");
+
+  expect(
+    await screen.findByText("This request changed. Review the latest status."),
+  ).toBeVisible();
+  expect(await screen.findByText(/Client proposal · ₱1,900\.00/)).toBeVisible();
+  expect(screen.getByLabelText("Message to client")).toHaveValue(
+    "We can match that timeline",
+  );
+
+  click("Send message");
+  await waitFor(() => expect(api.replyBigOrderRequest).toHaveBeenCalledTimes(2));
+  expect(api.replyBigOrderRequest.mock.calls[0][1]).toBe(1);
+  expect(api.replyBigOrderRequest.mock.calls[1][1]).toBe(2);
+  expect(api.replyBigOrderRequest.mock.calls[1][3]).not.toBe(
+    api.replyBigOrderRequest.mock.calls[0][3],
+  );
+  await waitFor(() => expect(screen.getByLabelText("Message to client")).toHaveValue(""));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("does not tell staff to save again when a queue action collides with a client cancel", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+  api.getBigOrder
+    .mockResolvedValueOnce({ bigOrder: pr697QueueRow })
+    .mockResolvedValue({ bigOrder: pr697CancelledQueueRow });
+  api.getBigOrderRequest
+    .mockResolvedValueOnce(pr697RequestDetail)
+    .mockResolvedValue(pr697CancelledRequestDetail);
+  api.updateBigOrder.mockRejectedValueOnce(
+    new ApiError(409, { error: "big_order_version_conflict", version: 2 }),
+  );
+
+  render(<BigOrderReview tree="ops" id={pr697QueueRow.requestId} />);
+  await screen.findByRole("button", { name: "Save assignment" });
+  click("Save assignment");
+
+  expect(
+    await screen.findByText("This review changed. Check the latest status."),
+  ).toBeVisible();
+  expect(await screen.findByText("This review is closed.")).toBeVisible();
+  expect(screen.queryByText(/before saving/i)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save assignment" })).toBeNull();
+});
+
+it("explains request_closed refusal and reloads into the closed state", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+  api.getBigOrder
+    .mockResolvedValueOnce({ bigOrder: pr697QueueRow })
+    .mockResolvedValue({ bigOrder: pr697CancelledQueueRow });
+  api.getBigOrderRequest
+    .mockResolvedValueOnce(pr697RequestDetail)
+    .mockResolvedValue(pr697CancelledRequestDetail);
+  api.replyBigOrderRequest.mockRejectedValueOnce(
+    new ApiError(409, { error: "request_closed" }),
+  );
+
+  render(<BigOrderReview tree="ops" id={pr697QueueRow.requestId} />);
+  await screen.findByLabelText("Message to client");
+  type("Message to client", "Following up");
+  click("Send message");
+
+  expect(
+    await screen.findByText("This request is closed and can no longer be updated."),
+  ).toBeVisible();
+  expect(await screen.findByText("Declined or cancelled")).toBeVisible();
+  expect(screen.queryByLabelText("Message to client")).toBeNull();
 });

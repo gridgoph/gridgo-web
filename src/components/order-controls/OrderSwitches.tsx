@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { updateSettings } from "@/lib/api/client";
 import type { OrderSwitch, PlatformSettings } from "@/lib/api/types";
+import { largeOrderRequestsOpen } from "./requestSettings";
 import { linkStyle, useSave } from "./shared";
 import { ORDER_SWITCH_CHANGE } from "./useOrderDesks";
 
@@ -57,6 +58,15 @@ export function OrderSwitches({
   const [reason, setReason] = useState("");
   const { save, alert, busy, setError } = useSave();
   const available = keys.filter((key) => typeof settings[key]?.enabled === "boolean");
+  const requestsWithBigOrders = largeOrderRequestsOpen({
+    ...settings,
+    bigOrders: { enabled: true },
+  });
+  const bigOrdersDescription = requestsWithBigOrders
+    ? "At or above a product’s limit, clients can request a quote before checkout, and placed orders at or above it enter the queue for review. Turning this off hides the queue and open requests without cancelling them."
+    : switches.bigOrders.description;
+  const descriptionFor = (key: OrderSwitch) =>
+    key === "bigOrders" ? bigOrdersDescription : switches[key].description;
   useEffect(() => {
     if (window.location.hash === "#order-rules")
       document.getElementById("order-rules")?.scrollIntoView?.();
@@ -112,7 +122,7 @@ export function OrderSwitches({
               <FieldLabel htmlFor={key} className="min-h-11">
                 {switches[key].name} · {settings[key]?.enabled ? "On" : "Off"}
               </FieldLabel>
-              <FieldDescription>{switches[key].description}</FieldDescription>
+              <FieldDescription>{descriptionFor(key)}</FieldDescription>
             </div>
           </Field>
         ))}
@@ -140,9 +150,11 @@ export function OrderSwitches({
               </DialogTitle>
               <DialogDescription>
                 {target.enabled
-                  ? switches[target.key].description
+                  ? descriptionFor(target.key)
                   : target.key === "bigOrders"
-                    ? "The notice and queue will be hidden. Express pricing keeps its own switch."
+                    ? requestsWithBigOrders
+                      ? "The queue and open large-order requests will be hidden without being cancelled, and their deadlines keep running. Express pricing keeps its own switch."
+                      : "The notice and queue will be hidden. Express pricing keeps its own switch."
                     : "New orders will use the previous rules."}{" "}
                 Existing orders keep their rules.
               </DialogDescription>

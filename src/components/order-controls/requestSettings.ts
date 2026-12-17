@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import { getSettings, isApiError } from "@/lib/api/client";
-import type { RequestStatus } from "@/lib/api/types";
+import type { PlatformSettings, RequestStatus } from "@/lib/api/types";
 import { useDesk } from "./shared";
 
 export const requestLabels: Record<RequestStatus, string> = {
@@ -8,8 +8,20 @@ export const requestLabels: Record<RequestStatus, string> = {
   discussing: "In discussion",
   agreed: "Agreed · awaiting checkout",
   expired: "Expired",
-  declined: "Declined",
+  declined: "Declined or cancelled",
 };
+
+export function largeOrderRequestsOpen(
+  settings:
+    | Pick<PlatformSettings, "bigOrders" | "newOrderFlow" | "oneOrderFlow">
+    | null
+    | undefined,
+): boolean {
+  return (
+    settings?.bigOrders?.enabled === true &&
+    (settings.newOrderFlow?.enabled === true || settings.oneOrderFlow?.enabled === true)
+  );
+}
 
 export function requestReference(id: string) {
   return "Request · " + id.slice(-8);
@@ -25,8 +37,7 @@ export function useReadRequestSettings() {
     try {
       const settings = await getSettings();
       const flags = {
-        enabled:
-          settings.newOrderFlow?.enabled === true && settings.bigOrders?.enabled === true,
+        enabled: largeOrderRequestsOpen(settings),
         officePickup: settings.hubPickupEnabled === true,
       };
       if (turn === generation.current) last.current = flags;
