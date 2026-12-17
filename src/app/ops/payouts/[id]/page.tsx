@@ -44,7 +44,7 @@ import { artworkSource } from "@/lib/design-links";
 import { useLiveReload } from "@/lib/live/useLiveReload";
 import { formatDateTime, formatPhp } from "@/lib/format";
 import { presentOrderState } from "@/lib/order-state";
-import { windowStageOf } from "@/lib/payout-plan";
+import { isCounterPickupStage, windowStageOf } from "@/lib/payout-plan";
 import { activeHolds, payoutProgress, payoutSummary, sharesHeading } from "@/lib/payouts";
 import { describeQuantity } from "@/lib/quantity";
 import { deliveryPositionLabel } from "@/lib/baskets";
@@ -262,7 +262,9 @@ export default function OpsPayoutReviewPage() {
             <p className="text-caption text-text-muted m-0 mb-3">
               {windowStageOf(order)
                 ? "The first shares release against the picture behind them, the last once the complaint window has closed with no claim open. Open a share to check it before you release it."
-                : "Each one releases only against the picture behind it. Open a share to check the proof before you release it."}
+                : order.payoutMilestones?.some((stage) => isCounterPickupStage(order, stage))
+                  ? "The client collects this order at the shop counter, so there is no proof photo. It releases once their pickup code is verified and their payment is confirmed."
+                  : "Each one releases only against the picture behind it. Open a share to check the proof before you release it."}
             </p>
             <PayoutMilestones
               order={order}

@@ -3,8 +3,9 @@
  *
  * A shop is paid in shares of its own price, as many as the order's payout plan
  * has (`@/lib/payout-plan`). Each releases against what it waits on: the shop's
- * proof, the rider's delivery evidence, or — for the escrow plan's last share —
- * the complaint window closing with no claim open. These helpers answer, per
+ * proof, the rider's delivery evidence, the client's pickup code at the counter
+ * on an Express pickup, or — for the escrow plan's last share — the complaint
+ * window closing with no claim open. These helpers answer, per
  * order and per share, the three questions the payout desk asks: how much has
  * gone out, which share is next, and what is stopping it. Pure functions — no
  * React, no fetch.
@@ -36,6 +37,7 @@ import {
   type StatePresentation,
 } from "@/lib/order-state";
 import {
+  isCounterPickupStage,
   isWindowStage,
   releaseRequirementOf,
   stageNeedsProof,
@@ -467,6 +469,11 @@ export function payoutSummary(
           ? `${closed} is ready to release, ${sum}.`
           : `${closed} is ready to release.`;
       }
+      if (isCounterPickupStage(order, ready[0])) {
+        return sum
+          ? `Client collected at the shop counter. ${sum} is ready to release.`
+          : "Client collected at the shop counter. The payout is ready to release.";
+      }
       const name = milestoneName(ready[0]);
       return sum ? `${name} ready to release, ${sum}.` : `${name} ready to release.`;
     }
@@ -477,6 +484,13 @@ export function payoutSummary(
   const next = nextMilestone(order);
   if (!next) return "Nothing to release yet.";
   const name = milestoneName(next);
+  if (
+    isCounterPickupStage(order, next) &&
+    order.state !== "cancelled" &&
+    !isCollectedCounterPickup(order)
+  ) {
+    return "Waiting on the client's pickup code at the shop counter.";
+  }
   if (stageNeedsProof(order, next) && !milestoneHasProof(next)) {
     const requirement = releaseRequirementOf(next);
     if (requirement === "delivery_proof" || requirement === "issue_window_closed") {

@@ -6,6 +6,7 @@
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
 import { isApiError } from "@/lib/api/client";
 import type { Order, User } from "@/lib/api/types";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 
 /**
  * Delivery-related states Operations monitors on the dispatch board.
@@ -23,8 +24,14 @@ export const DISPATCH_STATES = new Set([
   "awaiting_collection",
 ]);
 
-export function isDispatchOrder(order: Pick<Order, "state">): boolean {
-  return DISPATCH_STATES.has(order.state);
+/**
+ * An Express counter pickup is never here: the client collects it at the shop,
+ * and the API refuses a rider on it (`409 express_pickup_code_required`).
+ */
+export function isDispatchOrder(
+  order: Pick<Order, "state"> & Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
+): boolean {
+  return DISPATCH_STATES.has(order.state) && !isExpressCounterPickup(order);
 }
 
 export function filterDispatchOrders(orders: Order[]): Order[] {

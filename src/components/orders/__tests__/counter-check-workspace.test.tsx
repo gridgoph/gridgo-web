@@ -296,9 +296,8 @@ it("describes counter pickup without a rider on ready, forced, collected and can
 
   await userEvent.click(screen.getByRole("button", { name: /Supplier payout/ }));
   expect(
-    screen.getAllByText(/Confirmed when the client gives their pickup code at the shop counter/)
-      .length,
-  ).toBeGreaterThanOrEqual(2);
+    screen.getByText(/Confirmed when the client gives their pickup code at the shop counter/),
+  ).toBeInTheDocument();
   expect(screen.queryByText(/rider's delivery photo/i)).not.toBeInTheDocument();
 
   cleanup();
@@ -308,19 +307,21 @@ it("describes counter pickup without a rider on ready, forced, collected and can
     ...basePickup(),
     state: "issue_window_open",
     issueWindowExpiresAt: "2026-12-17T08:15:00Z",
+    payments: { downpayment: { status: "confirmed", amountMinor: 1_950 } } as Order["payments"],
   };
   render(<OrderWorkspace queueHref="/ops/orders" />);
 
   expect(await screen.findByText(/Client collected at the shop counter\. They can report an issue/)).toBeInTheDocument();
   expect(
-    screen.getByText("Client collected at the shop counter. Payout not released yet."),
+    screen.getByText(/^Client collected at the shop counter\. ₱[\d,.]+ is ready to release\.$/),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Moved on with no progress photo/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/Waiting on the client's pickup/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/Waiting at the shop counter/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/rider/i)).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("button", { name: /Supplier payout/ }));
+  // A share that can be released opens its section on its own.
+  expect(screen.getByRole("button", { name: /^Release ₱/ })).toBeEnabled();
   expect(
     screen.getByText(/Confirmed by the client's pickup code at the shop counter/),
   ).toBeInTheDocument();

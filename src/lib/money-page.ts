@@ -27,7 +27,7 @@ import {
   presentMilestoneStatus,
   type StatePresentation,
 } from "@/lib/order-state";
-import { shopProofNotStarted, stageNeedsProof } from "@/lib/payout-plan";
+import { isCounterPickupStage, shopProofNotStarted, stageNeedsProof } from "@/lib/payout-plan";
 import { boardHome } from "@/lib/shop-board";
 import { ticketEarningsMinor } from "@/lib/shop-board-ticket";
 import {
@@ -529,6 +529,7 @@ export function stageCells(order: Order): StageCell[] {
         : presentMilestoneStatus(milestone.status, {
             needsProof,
             reached: !shopProofNotStarted(order, milestone),
+            counterPickup: isCounterPickupStage(order, milestone),
           });
     return {
       code: milestone.code,
