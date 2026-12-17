@@ -116,7 +116,40 @@ describe("failureHeadline", () => {
 describe("counterRow", () => {
   it("is locked before a rider is assigned", () => {
     const row = counterRow(order({ state: "production" }), [], when);
-    expect(row).toMatchObject({ trailing: "Locked", marker: "muted-lock" });
+    expect(row).toMatchObject({
+      summary: "Happens at the shop when a rider collects.",
+      trailing: "Locked",
+      marker: "muted-lock",
+    });
+  });
+
+  it("names the client's pickup PIN at the counter for an Express counter pickup, never a rider", () => {
+    const pickup = order({
+      state: "production",
+      orderType: "express",
+      fulfillmentMode: "pickup",
+    });
+    const locked = counterRow(pickup, [], when);
+    expect(locked.summary).toMatch(/pickup PIN/i);
+    expect(locked.summary).toMatch(/counter/i);
+    expect(locked.summary).not.toMatch(/rider/i);
+
+    const expressDelivery = order({
+      state: "production",
+      orderType: "express",
+      fulfillmentMode: "delivery",
+    });
+    const hubPickup = order({
+      state: "production",
+      orderType: "standard",
+      fulfillmentMode: "pickup",
+    });
+    expect(counterRow(expressDelivery, [], when).summary).toBe(
+      "Happens at the shop when a rider collects.",
+    );
+    expect(counterRow(hubPickup, [], when).summary).toBe(
+      "Happens at the shop when a rider collects.",
+    );
   });
 
   it("asks Operations to answer while the rider is blocked", () => {

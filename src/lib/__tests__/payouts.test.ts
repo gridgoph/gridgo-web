@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { milestoneReleaseBlocker } from "@/lib/api/constraints";
 import type { Claim, Order, PayoutMilestone } from "@/lib/api/types";
 import {
   describeProof,
@@ -418,5 +419,60 @@ describe("after a client refund settlement", () => {
     expect(milestoneReadiness(paused, paused.payoutMilestones![0])).toBe("held");
     expect(payoutQueueGroup(paused)).toBe("held");
     expect(payoutSummary(paused)).toMatch(/^Paused for a client refund request/);
+  });
+});
+
+describe("counter pickup payout wording", () => {
+  const expressDelivered = milestone("delivered", {
+    label: "Express delivered",
+    sharePercent: 100,
+    amountMinor: 1_200,
+    status: "pending_pof",
+    releaseRequires: "delivery_proof",
+  });
+
+  it("names the client's pickup PIN at the counter for an Express counter pickup", () => {
+    const pickup = order({
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      state: "ready_for_dispatch",
+      payoutPlanVersion: 4,
+      payoutMilestones: [expressDelivered],
+    });
+    const text = payoutSummary(pickup);
+    expect(text).toMatch(/pickup PIN/i);
+    expect(text).toMatch(/counter/i);
+    expect(text).not.toMatch(/rider/i);
+
+    const blocker = milestoneReleaseBlocker(pickup, expressDelivered);
+    expect(blocker).toMatch(/pickup PIN/i);
+    expect(blocker).toMatch(/counter/i);
+    expect(blocker).not.toMatch(/rider/i);
+  });
+
+  it("keeps rider wording for Express delivery and regular hub pickup orders", () => {
+    const expressDelivery = order({
+      orderType: "express",
+      fulfillmentMode: "delivery",
+      state: "ready_for_dispatch",
+      payoutPlanVersion: 4,
+      payoutMilestones: [expressDelivered],
+    });
+    const hubPickup = order({
+      orderType: "standard",
+      fulfillmentMode: "pickup",
+      state: "ready_for_dispatch",
+      payoutPlanVersion: 2,
+      payoutMilestones: [
+        milestone("delivered", {
+          sharePercent: 35,
+          amountMinor: 35_000,
+          status: "pending_pof",
+          releaseRequires: "delivery_proof",
+        }),
+      ],
+    });
+    expect(payoutSummary(expressDelivery)).toMatch(/rider's delivery photo/i);
+    expect(payoutSummary(hubPickup)).toMatch(/rider's delivery photo/i);
   });
 });

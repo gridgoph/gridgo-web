@@ -144,6 +144,7 @@ import { installmentsAwaitingConfirmation } from "@/lib/api/constraints";
 import { deliveryReminderOf } from "@/lib/api/sharing-reminders";
 import { counterRow, counterStep } from "@/lib/counter-check";
 import { deliveryEvidenceItems, packagePhotoEvidence } from "@/lib/evidence";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import {
   pinPaymentAwaitingOperations,
   pinPaymentCollectedMinor,
@@ -2679,7 +2680,13 @@ function DeliveryStep({ order, hint }: { order: Order; hint?: string }) {
   const packagePhoto = packagePhotoEvidence(order);
 
   if (delivery.length === 0 && packagePhoto.length === 0) {
-    return <p className="text-body text-text-secondary m-0">{hint}</p>;
+    return (
+      <p className="text-body text-text-secondary m-0">
+        {isExpressCounterPickup(order)
+          ? "The client collects at the shop counter with their pickup PIN."
+          : hint}
+      </p>
+    );
   }
 
   return (

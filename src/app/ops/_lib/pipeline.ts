@@ -16,6 +16,7 @@
 
 import type { OperatingHours, Order, PaymentInstallment } from "@/lib/api/types";
 import { paymentIsSettled } from "@/lib/api/constraints";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import { addOpeningMs, isOpenAt, manilaWhenFrom } from "@/lib/operating-hours";
 import { balanceNotRequired, listedInstallments, paymentOf } from "@/lib/payments";
 import { shopProofFileIds } from "@/lib/payout-proofs";
@@ -436,7 +437,17 @@ export function stageSummary(
     | "readyAt"
     | "cancelledAt"
   > &
-    Partial<Pick<Order, "productionProgress" | "handoverFlow" | "shopHandover" | "supplierId">>,
+    Partial<
+      Pick<
+        Order,
+        | "productionProgress"
+        | "handoverFlow"
+        | "shopHandover"
+        | "supplierId"
+        | "orderType"
+        | "fulfillmentMode"
+      >
+    >,
   stage: Exclude<Stage, "done">,
   formatMoney: (minor: number) => string,
   formatWhen: (iso: string) => string,
@@ -531,12 +542,16 @@ export function stageSummary(
     if (order.state === "ready_for_dispatch")
       return (
         filed ??
-        "Packed and waiting for a rider. Supplier and rider check it together at pickup."
+        (isExpressCounterPickup(order)
+          ? "Ready at the shop counter for the client's pickup PIN."
+          : "Packed and waiting for a rider. Supplier and rider check it together at pickup.")
       );
     if (status === "done") {
       const handed = order.readyAt
         ? `Handed over ${formatWhen(order.readyAt)}.`
-        : "Handed over to a rider.";
+        : isExpressCounterPickup(order)
+          ? "Collected at the shop counter with the client's pickup PIN."
+          : "Handed over to a rider.";
       if (progress && productionPhotoMissing(order)) {
         return `${handed} No progress photo was sent.`;
       }
@@ -546,7 +561,11 @@ export function stageSummary(
   }
 
   // delivery
-  if (status === "locked") return "Opens once the shop hands the job to a rider.";
+  if (status === "locked") {
+    return isExpressCounterPickup(order)
+      ? "Opens once the job is ready for the client's pickup PIN at the counter."
+      : "Opens once the shop hands the job to a rider.";
+  }
   if (order.deliveryEvidence) {
     const when = formatWhen(order.deliveryEvidence.recordedAt);
     if (order.state === "issue_window_open" && order.issueWindowExpiresAt) {
@@ -564,8 +583,15 @@ export function stageSummary(
       ? "Picked up with all six checks passed. On its way."
       : "On its way.";
   }
-  if (order.state === "awaiting_collection")
-    return "Waiting at the counter for the client.";
-  if (status === "done") return "Delivered.";
-  return "Waiting on a rider.";
+  if (order.state === "awaiting_collection") {
+    return isExpressCounterPickup(order)
+      ? "Waiting at the shop counter for the client's pickup PIN."
+      : "Waiting at the counter for the client.";
+  }
+  if (status === "done") {
+    return isExpressCounterPickup(order) ? "Collected at the shop counter." : "Delivered.";
+  }
+  return isExpressCounterPickup(order)
+    ? "Waiting at the shop counter for the client's pickup PIN."
+    : "Waiting on a rider.";
 }

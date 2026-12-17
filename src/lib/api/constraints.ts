@@ -16,6 +16,7 @@ import type {
   PaymentRecord,
   PayoutMilestone,
 } from "@/lib/api/types";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import { balanceNotRequired, listedInstallments, paymentOf } from "@/lib/payments";
 import {
   isLegacyStage,
@@ -301,7 +302,7 @@ const WINDOW_CLOSED_STATES = new Set(["completed", "payout_released"]);
  */
 export function milestoneReleaseBlocker(
   order: Pick<Order, "payoutHold" | "payments" | "state" | "deliveryEvidence"> &
-    Partial<Pick<Order, "refundHold">> &
+    Partial<Pick<Order, "refundHold" | "orderType" | "fulfillmentMode">> &
     PlanOrder,
   milestone: Pick<PayoutMilestone, "code" | "status" | "pofFileIds"> &
     Partial<Pick<PayoutMilestone, "releaseRequires" | "label" | "sharePercent">>,
@@ -317,7 +318,9 @@ export function milestoneReleaseBlocker(
   const requirement = releaseRequirementOf(milestone);
   if (stageNeedsProof(order, milestone) && !milestoneHasProof(milestone)) {
     if (requirement === "delivery_proof") {
-      return "The delivered share releases once the rider has recorded the delivery photo or signature. It becomes this share's proof on its own.";
+      return isExpressCounterPickup(order)
+        ? "This share releases once the client's pickup PIN is verified at the counter."
+        : "The delivered share releases once the rider has recorded the delivery photo or signature. It becomes this share's proof on its own.";
     }
     if (requirement === "shop_proof") {
       return milestone.code === "production_started"
@@ -369,13 +372,18 @@ function legacyMilestoneBlocker(
 
 /** The client has the job, the rider's evidence is on file, and the money is in. */
 function deliveredBlocker(
-  order: Pick<Order, "payments" | "state" | "deliveryEvidence">,
+  order: Pick<Order, "payments" | "state" | "deliveryEvidence"> &
+    Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
 ): string | null {
   if (!DELIVERED_STATES.has(order.state)) {
-    return "The delivered share releases once the client has the job, at their door or off the counter.";
+    return isExpressCounterPickup(order)
+      ? "The delivered share releases once the client's pickup PIN is verified at the counter."
+      : "The delivered share releases once the client has the job, at their door or off the counter.";
   }
   if (!order.deliveryEvidence) {
-    return "The delivered share releases once the rider has filed delivery evidence.";
+    return isExpressCounterPickup(order)
+      ? "The delivered share releases once the client's pickup PIN is verified at the counter."
+      : "The delivered share releases once the rider has filed delivery evidence.";
   }
   const balance = paymentOf(order, "balance");
   if (balance && !paymentIsSettled(balance)) {

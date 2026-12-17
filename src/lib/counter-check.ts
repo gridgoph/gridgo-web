@@ -14,6 +14,7 @@ import type {
   PickupCount,
   PickupCountItem,
 } from "@/lib/api/types";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import { PICKUP_CHECKS } from "@/lib/order-state";
 
 export type CountVerdict = "match" | "short" | "extra" | "not_recorded";
@@ -196,7 +197,8 @@ export type CounterRow = {
  * the rider is blocked.
  */
 export function counterRow(
-  order: Pick<Order, "state" | "pickupChecklist" | "pickupCountItems" | "title">,
+  order: Pick<Order, "state" | "pickupChecklist" | "pickupCountItems" | "title"> &
+    Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
   escalations: readonly Escalation[],
   formatWhen: (iso: string) => string,
 ): CounterRow {
@@ -251,6 +253,19 @@ export function counterRow(
     };
   }
   if (step === "done") {
+    if (isExpressCounterPickup(order)) {
+      return order.state === "awaiting_collection"
+        ? {
+            summary: "Waiting at the shop counter for the client's pickup PIN.",
+            trailing: "At the counter",
+            marker: "current",
+          }
+        : {
+            summary: "Client collected at the shop counter with their pickup PIN.",
+            trailing: "Done",
+            marker: "success",
+          };
+    }
     return {
       summary: "No counter check on record.",
       trailing: "Not recorded",
@@ -265,6 +280,13 @@ export function counterRow(
           : "Rider on the way. They check and count everything at the shop.",
       trailing: "At the counter",
       marker: "current",
+    };
+  }
+  if (isExpressCounterPickup(order)) {
+    return {
+      summary: "Client collects at the shop counter with their pickup PIN.",
+      trailing: "Locked",
+      marker: "muted-lock",
     };
   }
   return {

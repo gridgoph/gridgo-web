@@ -95,7 +95,7 @@ function readPhoto(value: unknown): FeaturedPhoto | null {
  */
 export function readFeaturedCard(body: unknown): FeaturedCard | null {
   const raw = isRecord(body) && isRecord(body.item) ? body.item : body;
-  if (!isRecord(raw)) return null;
+  if (!isRecord(raw) || raw.expressOnly === true) return null;
   const id = str(raw.id);
   const name = str(raw.name);
   const price = int(raw.clientFromPriceMinor);

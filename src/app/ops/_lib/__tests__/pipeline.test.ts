@@ -231,3 +231,42 @@ describe("the shop's proofs on the production step", () => {
     );
   });
 });
+
+describe("counter pickup stage wording", () => {
+  it("names the client's pickup PIN at the counter for an Express counter pickup, never a rider", () => {
+    const pickup = order("production", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+    });
+    const lockedDelivery = stageSummary(pickup, "delivery", String, String);
+    expect(lockedDelivery).toMatch(/pickup PIN/i);
+    expect(lockedDelivery).toMatch(/counter/i);
+    expect(lockedDelivery).not.toMatch(/rider/i);
+
+    const readyPickup = order("ready_for_dispatch", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+    });
+    const readyProduction = stageSummary(readyPickup, "production", String, String);
+    expect(readyProduction).toMatch(/pickup PIN/i);
+    expect(readyProduction).toMatch(/counter/i);
+    expect(readyProduction).not.toMatch(/rider/i);
+  });
+
+  it("keeps rider wording for Express delivery and regular hub pickup orders", () => {
+    const expressDelivery = order("production", {
+      orderType: "express",
+      fulfillmentMode: "delivery",
+    });
+    const hubPickup = order("production", {
+      orderType: "standard",
+      fulfillmentMode: "pickup",
+    });
+    expect(stageSummary(expressDelivery, "delivery", String, String)).toBe(
+      "Opens once the shop hands the job to a rider.",
+    );
+    expect(stageSummary(hubPickup, "delivery", String, String)).toBe(
+      "Opens once the shop hands the job to a rider.",
+    );
+  });
+});
