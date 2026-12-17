@@ -234,19 +234,21 @@ describe("the shop's proofs on the production step", () => {
 });
 
 describe("counter pickup stage wording", () => {
-  it("handles Express counter pickups before rider_packs in production, delivery and order badge", () => {
+  const waitingPhoto = { status: "waiting_for_photo", photos: [] };
+
+  it("handles Express counter pickups before rider_packs and ignores missing progress photos", () => {
     const readyPickup = order("ready_for_dispatch", {
       orderType: "express",
       fulfillmentMode: "pickup",
       handoverFlow: "rider_packs",
+      productionProgress: waitingPhoto,
     });
     expect(presentOrderState(readyPickup.state, readyPickup).label).toBe(
       "Ready for counter pickup",
     );
     const readyProduction = stageSummary(readyPickup, "production", String, String);
-    expect(readyProduction).toMatch(/pickup code/i);
-    expect(readyProduction).toMatch(/counter/i);
-    expect(readyProduction).not.toMatch(/rider/i);
+    expect(readyProduction).toBe("Ready at the shop counter for the client's pickup code.");
+    expect(readyProduction).not.toMatch(/rider|progress photo/i);
 
     const lockedDelivery = stageSummary(readyPickup, "delivery", String, String);
     expect(lockedDelivery).toBe("Opens once the client collects at the counter.");
@@ -256,10 +258,51 @@ describe("counter pickup stage wording", () => {
       orderType: "express",
       fulfillmentMode: "pickup",
       handoverFlow: "rider_packs",
+      productionProgress: waitingPhoto,
     });
     expect(stageSummary(printingPickup, "production", String, String)).toBe("Being printed now.");
     expect(stageSummary(printingPickup, "delivery", String, String)).toBe(
       "Opens once the client collects at the counter.",
+    );
+
+    const pendingReview = order("supplier_self_qc", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      productionProgress: waitingPhoto,
+      shopHandover: {
+        finished: { at: "2026-12-16T08:10:00Z", photoFileIds: ["file_1"] },
+        review: null,
+        attempts: [],
+      },
+    });
+    expect(stageSummary(pendingReview, "production", String, String)).toBe(
+      "Finished work is waiting for your review.",
+    );
+
+    const sentBack = order("production", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      productionProgress: waitingPhoto,
+      shopHandover: {
+        finished: null,
+        review: null,
+        attempts: [
+          {
+            finished: { at: "2026-12-16T08:10:00Z", photoFileIds: ["file_1"] },
+            review: {
+              at: "2026-12-16T08:12:00Z",
+              by: "ops_1",
+              decision: "rejected",
+              note: "Blurry photo",
+            },
+          },
+        ],
+      },
+    });
+    expect(stageSummary(sentBack, "production", String, String)).toBe(
+      "Sent back to the shop. Waiting for new photos.",
     );
   });
 
@@ -274,6 +317,7 @@ describe("counter pickup stage wording", () => {
         orderType: "express",
         fulfillmentMode: "pickup",
         handoverFlow: "rider_packs",
+        productionProgress: waitingPhoto,
         deliveryEvidence: null,
         issueWindowExpiresAt: state === "issue_window_open" ? "2026-12-17T08:15:00Z" : null,
       });
@@ -283,7 +327,7 @@ describe("counter pickup stage wording", () => {
 
       const productionLine = stageSummary(collected, "production", String, String);
       expect(productionLine).toMatch(/collected at the shop counter/i);
-      expect(productionLine).not.toMatch(/rider/i);
+      expect(productionLine).not.toMatch(/rider|progress photo/i);
     }
 
     const delivered = order("delivered", {
@@ -292,6 +336,22 @@ describe("counter pickup stage wording", () => {
       handoverFlow: "rider_packs",
     });
     expect(presentOrderState(delivered.state, delivered).label).toBe("Collected at counter");
+  });
+
+  it("gives cancelled counter pickups neutral copy, never collected or waiting for a code", () => {
+    const cancelled = order("cancelled", {
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      productionProgress: waitingPhoto,
+      deliveryEvidence: null,
+    });
+    const prod = stageSummary(cancelled, "production", String, String);
+    const deliv = stageSummary(cancelled, "delivery", String, String);
+    expect(prod).toBe("Order cancelled.");
+    expect(deliv).toBe("Order cancelled before collection.");
+    expect(prod).not.toMatch(/collected|pickup code|rider|progress photo/i);
+    expect(deliv).not.toMatch(/collected|pickup code|rider|waiting/i);
   });
 
   it("keeps rider wording for Express delivery and regular hub pickup orders", () => {

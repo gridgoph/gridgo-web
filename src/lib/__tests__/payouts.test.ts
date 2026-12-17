@@ -475,8 +475,8 @@ describe("counter pickup payout wording", () => {
         payoutMilestones: [expressDelivered],
       });
       const summary = payoutSummary(collected);
-      expect(summary).toMatch(/collected at the shop counter/i);
-      expect(summary).not.toMatch(/waiting|rider/i);
+      expect(summary).toBe("Client collected at the shop counter. Payout not released yet.");
+      expect(summary).not.toMatch(/waiting|rider|for delivered/i);
 
       const blocker = milestoneReleaseBlocker(collected, expressDelivered);
       expect(blocker).toMatch(/collected at the shop counter/i);
@@ -490,6 +490,26 @@ describe("counter pickup payout wording", () => {
       expect(milestoneReadiness(collected, expressDelivered)).toBe("waiting_proof");
       expect(payoutQueueGroup(collected)).toBe("waiting");
     }
+  });
+
+  it("never says collected or waiting for a code on a cancelled counter pickup", () => {
+    const cancelled = order({
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      state: "cancelled",
+      deliveryEvidence: null,
+      payoutPlanVersion: 4,
+      payoutMilestones: [expressDelivered],
+    });
+    expect(payoutSummary(cancelled)).toBe("Order cancelled before collection.");
+    expect(milestoneReleaseBlocker(cancelled, expressDelivered)).toBe(
+      "Order cancelled before collection.",
+    );
+    expect(milestoneProofSource(expressDelivered, cancelled)).toBe(
+      "Order cancelled before collection",
+    );
+    expect(milestoneReadiness(cancelled, expressDelivered)).toBe("waiting_proof");
   });
 
   it("keeps rider wording for Express delivery and regular hub pickup orders", () => {

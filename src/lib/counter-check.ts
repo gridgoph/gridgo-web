@@ -282,6 +282,13 @@ export function counterRow(
       marker: "current",
     };
   }
+  if (isExpressCounterPickup(order) && order.state === "cancelled") {
+    return {
+      summary: "Order cancelled before collection.",
+      trailing: "Cancelled",
+      marker: "muted",
+    };
+  }
   if (isExpressCounterPickup(order)) {
     return {
       summary: "Client collects at the shop counter with their pickup code.",

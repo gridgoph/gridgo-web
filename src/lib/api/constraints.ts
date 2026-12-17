@@ -319,6 +319,9 @@ export function milestoneReleaseBlocker(
   if (stageNeedsProof(order, milestone) && !milestoneHasProof(milestone)) {
     if (requirement === "delivery_proof") {
       if (isExpressCounterPickup(order)) {
+        if (order.state === "cancelled") {
+          return "Order cancelled before collection.";
+        }
         return isCollectedCounterPickup(order)
           ? "Client collected at the shop counter with their pickup code."
           : "This share releases once the client's pickup code is verified at the counter.";
@@ -379,9 +382,12 @@ function deliveredBlocker(
     Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
 ): string | null {
   if (!DELIVERED_STATES.has(order.state)) {
-    return isExpressCounterPickup(order)
-      ? "The delivered share releases once the client's pickup code is verified at the counter."
-      : "The delivered share releases once the client has the job, at their door or off the counter.";
+    if (isExpressCounterPickup(order)) {
+      return order.state === "cancelled"
+        ? "Order cancelled before collection."
+        : "The delivered share releases once the client's pickup code is verified at the counter.";
+    }
+    return "The delivered share releases once the client has the job, at their door or off the counter.";
   }
   if (!order.deliveryEvidence) {
     return isExpressCounterPickup(order)

@@ -522,21 +522,28 @@ export function stageSummary(
       return "Waiting for the shop to accept the job.";
     if (order.state === "payment_authorized")
       return "Shop has accepted. Printing starts next.";
-    // Express counter pickups carry `handoverFlow: "rider_packs"` from the server,
-    // but the client collects at the shop counter with no rider.
+    // Express counter pickups carry `handoverFlow: "rider_packs"` and
+    // `productionProgress` from the server, but have no photo step and no rider.
     if (isExpressCounterPickup(order)) {
-      if (order.state === "production") return filed ?? "Being printed now.";
-      if (order.state === "supplier_self_qc") return filed ?? "Being prepared for counter pickup.";
-      if (order.state === "ready_for_dispatch") {
-        return filed ?? "Ready at the shop counter for the client's pickup code.";
+      if (order.state === "cancelled") {
+        return order.cancelledAt
+          ? `Cancelled ${formatWhen(order.cancelledAt)}.`
+          : "Order cancelled.";
       }
-      if (status === "done") {
-        const collected = order.readyAt
+      const review = finishedReviewStatus(order);
+      if (review === "pending") return "Finished work is waiting for your review.";
+      if (review === "sent_back") return "Sent back to the shop. Waiting for new photos.";
+      if (order.state === "production") return "Being printed now.";
+      if (order.state === "supplier_self_qc") return "Being prepared for counter pickup.";
+      if (order.state === "ready_for_dispatch") {
+        return "Ready at the shop counter for the client's pickup code.";
+      }
+      if (isCollectedCounterPickup(order)) {
+        return order.readyAt
           ? `Ready ${formatWhen(order.readyAt)}. Client collected at the shop counter.`
           : "Client collected at the shop counter with their pickup code.";
-        return filed ? `${collected} ${filed}` : collected;
       }
-      return filed ?? "With the shop.";
+      return "With the shop.";
     }
     // Rider-packs handover (SHOP_HANDOVER_API.md): GRIDGO reviews the
     // finished, unpacked work, and nothing is packed at the shop.
@@ -573,6 +580,9 @@ export function stageSummary(
   }
 
   // delivery
+  if (isExpressCounterPickup(order) && order.state === "cancelled") {
+    return "Order cancelled before collection.";
+  }
   if (status === "locked") {
     return isExpressCounterPickup(order)
       ? "Opens once the client collects at the counter."

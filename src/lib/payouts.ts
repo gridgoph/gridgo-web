@@ -481,9 +481,12 @@ export function payoutSummary(
     const requirement = releaseRequirementOf(next);
     if (requirement === "delivery_proof" || requirement === "issue_window_closed") {
       if (isExpressCounterPickup(order)) {
+        if (order.state === "cancelled") {
+          return "Order cancelled before collection.";
+        }
         return isCollectedCounterPickup(order)
-          ? `Client collected at the shop counter for ${name.toLowerCase()}.`
-          : `Waiting on the client's pickup code at the counter for ${name.toLowerCase()}.`;
+          ? "Client collected at the shop counter. Payout not released yet."
+          : "Waiting on the client's pickup code at the shop counter.";
       }
       return `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`;
     }

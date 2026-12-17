@@ -490,9 +490,11 @@ export function milestoneProofSource(
         : "Supplier uploads the proof";
     case "delivery_proof":
       return isExpressCounterPickup(order)
-        ? isCollectedCounterPickup(order)
-          ? "Confirmed by the client's pickup code at the shop counter"
-          : "Confirmed when the client gives their pickup code at the shop counter"
+        ? order.state === "cancelled"
+          ? "Order cancelled before collection"
+          : isCollectedCounterPickup(order)
+            ? "Confirmed by the client's pickup code at the shop counter"
+            : "Confirmed when the client gives their pickup code at the shop counter"
         : "The rider's delivery photo is the proof";
     case "issue_window_closed":
       return stageNeedsProof(order, milestone)

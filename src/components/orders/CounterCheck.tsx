@@ -220,9 +220,11 @@ function BeforeCount({ order }: { order: Order }) {
   if (isExpressCounterPickup(order)) {
     return (
       <p className="text-body text-text-secondary m-0">
-        {isCollectedCounterPickup(order)
-          ? "No rider collected this order. The client collected it at the shop counter with their pickup code."
-          : "No rider collects this order. The client collects it at the shop counter with their pickup code."}
+        {order.state === "cancelled"
+          ? "Order cancelled before collection."
+          : isCollectedCounterPickup(order)
+            ? "No rider collected this order. The client collected it at the shop counter with their pickup code."
+            : "No rider collects this order. The client collects it at the shop counter with their pickup code."}
       </p>
     );
   }

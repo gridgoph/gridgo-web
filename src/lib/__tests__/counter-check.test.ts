@@ -151,6 +151,22 @@ describe("counterRow", () => {
       marker: "success",
     });
 
+    const cancelled = counterRow(
+      order({
+        state: "cancelled",
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+      }),
+      [],
+      when,
+    );
+    expect(cancelled).toMatchObject({
+      summary: "Order cancelled before collection.",
+      trailing: "Cancelled",
+      marker: "muted",
+    });
+
     const expressDelivery = order({
       state: "production",
       orderType: "express",

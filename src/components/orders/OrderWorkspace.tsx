@@ -1649,6 +1649,7 @@ function CounterRow({
 /** The Handover row's closed line, in the order's own flow. */
 function handoverSummary(order: Order): string {
   if (isExpressCounterPickup(order)) {
+    if (order.state === "cancelled") return "Order cancelled before collection.";
     return isCollectedCounterPickup(order)
       ? "Client collected at the shop counter with their pickup code."
       : order.state === "ready_for_dispatch"
@@ -1702,16 +1703,16 @@ function HandoverPanel({
   names: Record<string, string>;
 }) {
   const reviews = order.shopHandover?.attempts ?? [];
-  if (isExpressCounterPickup(order) && reviews.length === 0 && corrections.length === 0) {
-    return (
-      <p className="text-body text-text-secondary m-0 max-w-prose">
-        {handoverSummary(order)}
-      </p>
-    );
-  }
+  const counterPickup = isExpressCounterPickup(order);
   return (
     <div className="flex flex-col gap-4">
-      <HandoverTimeline order={order} />
+      {counterPickup ? (
+        <p className="text-body text-text-secondary m-0 max-w-prose">
+          {handoverSummary(order)}
+        </p>
+      ) : (
+        <HandoverTimeline order={order} />
+      )}
       {reviews.length ? (
         <section aria-label="Finished-work reviews" className="flex flex-col gap-2">
           <h3 className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-medium)" }}>
@@ -2418,23 +2419,29 @@ function ProductionStep({
     .map((milestone) => ({ milestone, count: stageProofIds(milestone).length }))
     .filter((entry) => entry.count > 0);
 
-  const finishedWork =
-    riderPacks && !(counterPickup && finishedReviewStatus(order) === "not_submitted") ? (
-      <FinishedWorkStep
-        order={order}
-        names={names}
-        busy={busy}
-        reviewing={reviewing}
-        reviewError={reviewError}
-        onApprove={onApproveFinished}
-        onSendBack={onSendBackFinished}
-      />
-    ) : null;
+  const reviewStatus = finishedReviewStatus(order);
+  const showFinishedWork =
+    riderPacks &&
+    (!counterPickup ||
+      reviewStatus === "pending" ||
+      reviewStatus === "sent_back" ||
+      (reviewStatus === "approved" && order.state === "supplier_self_qc"));
+  const finishedWork = showFinishedWork ? (
+    <FinishedWorkStep
+      order={order}
+      names={names}
+      busy={busy}
+      reviewing={reviewing}
+      reviewError={reviewError}
+      onApprove={onApproveFinished}
+      onSendBack={onSendBackFinished}
+    />
+  ) : null;
 
   if (
     !finishedWork &&
     !showProgress &&
-    !order.packingProgress &&
+    (!order.packingProgress || counterPickup) &&
     filed.length === 0 &&
     corrections.length === 0 &&
     !correctable
@@ -2442,11 +2449,13 @@ function ProductionStep({
     return (
       <p className="text-body text-text-secondary m-0">
         {counterPickup
-          ? isCollectedCounterPickup(order)
-            ? "Client collected at the shop counter with their pickup code."
-            : order.state === "ready_for_dispatch"
-              ? "Ready at the shop counter for the client's pickup code."
-              : "Accepted and being printed. The client collects at the shop counter with their pickup code."
+          ? order.state === "cancelled"
+            ? "Order cancelled before collection."
+            : isCollectedCounterPickup(order)
+              ? "Client collected at the shop counter with their pickup code."
+              : order.state === "ready_for_dispatch"
+                ? "Ready at the shop counter for the client's pickup code."
+                : "Accepted and being printed. The client collects at the shop counter with their pickup code."
           : hint}
       </p>
     );
@@ -2718,9 +2727,11 @@ function DeliveryStep({ order, hint }: { order: Order; hint?: string }) {
     return (
       <p className="text-body text-text-secondary m-0">
         {isExpressCounterPickup(order)
-          ? isCollectedCounterPickup(order)
-            ? "Client collected at the shop counter with their pickup code."
-            : "The client collects at the shop counter with their pickup code."
+          ? order.state === "cancelled"
+            ? "Order cancelled before collection."
+            : isCollectedCounterPickup(order)
+              ? "Client collected at the shop counter with their pickup code."
+              : "The client collects at the shop counter with their pickup code."
           : hint}
       </p>
     );

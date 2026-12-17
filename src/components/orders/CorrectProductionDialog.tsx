@@ -182,7 +182,9 @@ export function CorrectProductionDialog({
             <FieldDescription>
               {left <= 200
                 ? `${left} characters left.`
-                : "Kept in the audit log with your name. The shop and rider see it; the client sees only the tag."}
+                : counterPickup
+                  ? "Kept in the audit log with your name. The shop sees it; the client sees only the tag."
+                  : "Kept in the audit log with your name. The shop and rider see it; the client sees only the tag."}
             </FieldDescription>
           </Field>
         </FieldGroup>

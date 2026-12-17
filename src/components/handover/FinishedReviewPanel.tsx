@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/field";
 import type { Order, ProductionItem } from "@/lib/api/types";
 import { coverRecordLabel, isGiven, NOT_GIVEN, spineSummaryOf } from "@/lib/cover-spine";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import { artworkSource } from "@/lib/design-links";
 import { formatDateTime } from "@/lib/format";
 import { isKnownLayout, layoutSpec, ticketLayoutLine } from "@/lib/print-layout";
@@ -213,9 +214,9 @@ export function FinishedReviewPanel({
         </Button>
       </div>
       <p className="text-caption text-text-muted m-0 max-w-prose">
-        Approving lets the shop call a rider. The shop gets packing materials ready but
-        does not pack: the rider checks the unpacked items first. The shop&rsquo;s
-        production clock stays paused until you decide.
+        {isExpressCounterPickup(order)
+          ? "Approving lets the shop mark the job ready for counter pickup. The shop’s production clock stays paused until you decide."
+          : "Approving lets the shop call a rider. The shop gets packing materials ready but does not pack: the rider checks the unpacked items first. The shop’s production clock stays paused until you decide."}
       </p>
 
       <SendBackDialog
