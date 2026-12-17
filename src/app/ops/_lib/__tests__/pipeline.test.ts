@@ -234,7 +234,7 @@ describe("the shop's proofs on the production step", () => {
 });
 
 describe("counter pickup stage wording", () => {
-  const waitingPhoto = { status: "waiting_for_photo", photos: [] };
+  const waitingPhoto = { status: "waiting_for_photo" as const, photos: [] };
 
   it("handles Express counter pickups before rider_packs and ignores missing progress photos", () => {
     const readyPickup = order("ready_for_dispatch", {
@@ -271,7 +271,7 @@ describe("counter pickup stage wording", () => {
       handoverFlow: "rider_packs",
       productionProgress: waitingPhoto,
       shopHandover: {
-        finished: { at: "2026-12-16T08:10:00Z", photoFileIds: ["file_1"] },
+        finished: { at: "2026-12-16T08:10:00Z", by: "shop_1", supplierId: "shop_1", photoFileIds: ["file_1"] },
         review: null,
         attempts: [],
       },
@@ -290,7 +290,7 @@ describe("counter pickup stage wording", () => {
         review: null,
         attempts: [
           {
-            finished: { at: "2026-12-16T08:10:00Z", photoFileIds: ["file_1"] },
+            finished: { at: "2026-12-16T08:10:00Z", by: "shop_1", supplierId: "shop_1", photoFileIds: ["file_1"] },
             review: {
               at: "2026-12-16T08:12:00Z",
               by: "ops_1",
