@@ -37,6 +37,8 @@ export const LEGACY_PAYOUT_PLAN_VERSION = 1;
 export const ESCROW_PAYOUT_PLAN_VERSION = 2;
 /** Express: one 100% share, released once the client has the job. */
 export const EXPRESS_PAYOUT_PLAN_VERSION = 4;
+/** Cash on delivery: one share, paid to the shop in cash by the rider. */
+export const CASH_PAYOUT_PLAN_VERSION = 3;
 
 export type PlanOrder = Partial<Pick<Order, "payoutPlanVersion" | "payoutMilestones">> &
   CounterPickupPaymentFacts;

@@ -11,7 +11,11 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { listBigOrders, listBigOrderLimits } from "@/lib/api/client";
 import type { BigOrderRow, BigOrderStatus } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
-import { requestLabels, requestReference, useRequestSettings } from "./requestSettings";
+import {
+  requestReference,
+  requestStatusLabel,
+  useRequestSettings,
+} from "./requestSettings";
 import { Choice, linkStyle, useDesk, type Tree } from "./shared";
 
 export const stages: Record<BigOrderStatus, string> = {
@@ -195,7 +199,7 @@ export function BigOrders({ tree }: { tree: Tree }) {
                         ? requestReference(row.requestId)
                         : row.invoiceNumber || row.orderId}
                     </Link>
-                    {row.orderId === null && <span>{requestLabels[row.orderState]}</span>}
+                    {row.orderId === null && <span>{requestStatusLabel(row)}</span>}
                     <span className="text-caption text-text-secondary">
                       {formatDateTime(row.bigOrder.flaggedAt)}
                     </span>

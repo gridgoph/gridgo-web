@@ -2001,8 +2001,12 @@ export type OrderChangePayout = {
   status: "pending" | "released" | "superseded";
   amountMinor: number;
   releaseRequires?: string;
-  reference?: string;
+  reference?: string | null;
+  /** When the extra was paid to the shop. */
   createdAt?: string;
+  /** The change it pays, on a released extra. */
+  changeId?: string;
+  receiptFileId?: string | null;
 };
 
 /**
@@ -6137,6 +6141,13 @@ export type BigOrderRow = QueueIdentity & {
     assignedAdmin: StaffSummary | null;
     noteCount: number;
     shopNotes: string | null;
+    /** The last staff decision. A client's own cancel records none. */
+    decision?: {
+      action: "ready_for_standard_flow" | "closed";
+      reason: string | null;
+      at: string;
+      actor: StaffSummary | null;
+    } | null;
     triggers: {
       serviceId: string;
       serviceName: string;

@@ -3,6 +3,22 @@ import { SHOP_HOURS_NOTICE } from "@/lib/shop-hours";
 import { clientTransferNotice } from "@/lib/shop-notices";
 
 /**
+ * Titles gridgo-api `order-flow-notices.js` sends to the staff handling a
+ * large-order request. "Print request updated" is left out on purpose: it also
+ * reports requests sent straight to a shop, which staff cannot open.
+ */
+const REQUEST_TEAM_NOTICES = new Set([
+  "Request cancelled",
+  "New request message",
+  "Client counter",
+  "Offer accepted",
+  "Print request expired",
+]);
+
+const requestNoticeTitle = (title: string | undefined) =>
+  (title ?? "").replace(/^\[Review data\]\s*/, "").trim();
+
+/**
  * Where the inbox row should land.
  *
  * Super Admin stays inside `/admin` — RoleGate bounces `/ops/*` — so order,
@@ -31,9 +47,16 @@ export function notificationHref(role: Role, notification: Notification): string
       const target = notification.orderId ?? notification.orderFlowRequestId;
       return `/${tree}/big-orders` + (target ? `/${encodeURIComponent(target)}` : "");
     }
-    // Staff also receive this event for requests sent directly to shops.
-    // Only an explicit big order notice identifies a staff queue entry.
-    if (type === "order_flow_update") return `/${tree}/big-orders`;
+    // Staff also receive this event for requests sent directly to shops,
+    // which are not in the staff queue. Only the notices the server sends to
+    // the request's own team name a queue entry, so those open the request
+    // (a cancelled one is not on the list's first view) and the rest the list.
+    if (type === "order_flow_update") {
+      const request = notification.orderFlowRequestId;
+      return request && REQUEST_TEAM_NOTICES.has(requestNoticeTitle(notification.title))
+        ? `/${tree}/big-orders/${encodeURIComponent(request)}`
+        : `/${tree}/big-orders`;
+    }
   }
 
   // These events carry no current shop ownership. The former shop loses order

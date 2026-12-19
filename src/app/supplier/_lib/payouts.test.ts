@@ -6,6 +6,7 @@ import {
   isPayoutRelevant,
   presentSettlement,
   releaseMonths,
+  changeExtraPayable,
   releaseLines,
   settlementContrast,
   shopEarnings,
@@ -13,6 +14,7 @@ import {
 } from "./payouts";
 import { shopProofNotStarted } from "@/lib/payout-plan";
 import type { Issue, Order, OrderChangeRequest, PayoutMilestone } from "@/lib/api/types";
+import { counterPickup } from "@/test/counter-pickup";
 import { escrowStages, released } from "@/test/payout-plans";
 
 /** The four milestones as the server sends them to a supplier. */
@@ -441,6 +443,148 @@ describe("shop earnings ledger", () => {
     expect(final.label).toMatch(/including changes/);
     expect(final.receiptFileId).toBe("receipt");
     expect(releaseMonths(lines)[0].totalMinor).toBe(102000);
+  });
+
+  describe("a change extra on an order paid from handover", () => {
+    const extra = (
+      status: "pending" | "released",
+      more: Partial<NonNullable<OrderChangeRequest["payout"]>> = {},
+    ): OrderChangeRequest => ({
+      id: "change_1",
+      lineItemId: null,
+      status: "applied",
+      version: 2,
+      reason: "Lamination added",
+      proposedSpec: "Laminated",
+      createdAt: "2026-12-10T01:00:00Z",
+      appliedAt: "2026-12-10T02:00:00Z",
+      extraPrincipalMinor: 2000,
+      payout: { status, amountMinor: 2000, ...more },
+    });
+    /** Cash on delivery: the rider paid the shop its base, GRIDGO owes only the extra. */
+    const cashDelivery = (state: string, changeRequests: OrderChangeRequest[]) =>
+      job({
+        id: "cod",
+        state,
+        totalMinor: 52000,
+        payoutPlanVersion: 3,
+        cash: { method: "cash", version: 1, status: "collected" },
+        payoutMilestones: [
+          {
+            code: "cash_shop",
+            sharePercent: 100,
+            amountMinor: 50000,
+            status: "pending_pof",
+            pofFileIds: [],
+          },
+        ],
+        changeRequests,
+      });
+
+    it.each(["delivered", "issue_window_open", "completed"])(
+      "is awaiting release on a cash delivery once the client has the job (%s)",
+      (state) => {
+        const split = shopEarnings(cashDelivery(state, [extra("pending")]));
+        const without = shopEarnings(cashDelivery(state, []));
+        expect(split.awaitingReleaseMinor - without.awaitingReleaseMinor).toBe(2000);
+        expect(split.laterMinor).toBe(without.laterMinor);
+      },
+    );
+
+    it("is still later on a cash delivery before the handover", () => {
+      for (const state of ["production", "out_for_delivery"]) {
+        const split = shopEarnings(cashDelivery(state, [extra("pending")]));
+        const without = shopEarnings(cashDelivery(state, []));
+        expect(split.awaitingReleaseMinor).toBe(without.awaitingReleaseMinor);
+        expect(split.laterMinor - without.laterMinor).toBe(2000);
+      }
+    });
+
+    it("is awaiting release on an Express counter pickup the client has collected", () => {
+      const collected = counterPickup({ changeRequests: [extra("pending")] });
+      expect(collected.state).toBe("issue_window_open");
+      expect(
+        shopEarnings(collected).awaitingReleaseMinor -
+          shopEarnings({ ...collected, changeRequests: [] }).awaitingReleaseMinor,
+      ).toBe(2000);
+      const waiting = { ...collected, state: "awaiting_collection" };
+      expect(
+        shopEarnings(waiting).laterMinor -
+          shopEarnings({ ...waiting, changeRequests: [] }).laterMinor,
+      ).toBe(2000);
+      // Paid in cash at the counter: the base is the shop's already, the extra is not.
+      const cash = { ...collected, paymentMethod: "counter_cash" };
+      expect(changeExtraPayable(cash)).toBe(true);
+      expect(shopEarnings(cash).awaitingReleaseMinor).toBe(2000);
+      expect(shopEarnings(cash).totalMinor).toBe(2000);
+    });
+
+    it("keeps a regular order's extra waiting for its closed complaint window", () => {
+      for (const version of [1, 2]) {
+        const order = job({
+          id: "regular",
+          state: "issue_window_open",
+          totalMinor: 100000,
+          payoutPlanVersion: version,
+          payoutMilestones: version === 1 ? milestones() : escrowStages(),
+          changeRequests: [extra("pending")],
+        });
+        expect(changeExtraPayable(order)).toBe(false);
+        expect(changeExtraPayable({ ...order, state: "completed" })).toBe(true);
+      }
+    });
+
+    it("lists a paid extra in the release history though no base stage is ever released", () => {
+      const paid = cashDelivery("completed", [
+        extra("released", {
+          createdAt: "2026-12-12T03:00:00Z",
+          reference: "GC-778",
+          receiptFileId: "file_receipt",
+        }),
+      ]);
+      const lines = releaseLines([paid]);
+      expect(lines).toEqual([
+        {
+          key: "cod-change-change_1",
+          orderId: "cod",
+          title: "Job",
+          label: "Paid change extra",
+          amountMinor: 2000,
+          releasedAt: "2026-12-12T03:00:00Z",
+          reference: "GC-778",
+          receiptFileId: "file_receipt",
+        },
+      ]);
+      expect(releaseMonths(lines)).toEqual([
+        expect.objectContaining({ key: "2026-12", totalMinor: 2000, releaseCount: 1 }),
+      ]);
+      // An older server sends no payout date: the change's own applied time stands in.
+      expect(
+        releaseLines([cashDelivery("completed", [extra("released")])])[0].releasedAt,
+      ).toBe("2026-12-10T02:00:00Z");
+      // An extra not paid yet is not history.
+      expect(releaseLines([cashDelivery("completed", [extra("pending")])])).toEqual([]);
+    });
+
+    it("never lists the extra twice when it went out with the final stage", () => {
+      const order = job({
+        id: "escrow",
+        state: "completed",
+        totalMinor: 100000,
+        payoutPlanVersion: 2,
+        payoutMilestones: escrowStages().map((m) => ({
+          ...m,
+          status: "released" as const,
+          releasedAt: "2026-12-11T00:00:00Z",
+        })),
+        changeRequests: [extra("released", { createdAt: "2026-12-11T00:00:00Z" })],
+      });
+      const lines = releaseLines([order]);
+      expect(lines.some((line) => line.label === "Paid change extra")).toBe(false);
+      expect(lines.reduce((sum, line) => sum + line.amountMinor, 0)).toBe(
+        shopEarnings(order).releasedMinor,
+      );
+    });
   });
 
   it("retains a cancelled refund job whose agreed amount was already released", () => {

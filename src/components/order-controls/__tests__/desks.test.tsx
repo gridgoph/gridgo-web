@@ -19,6 +19,7 @@ import { TestOperationsProvider } from "@/lib/auth/test-operations";
 import { BigOrderLimits } from "../BigOrderLimits";
 import { BigOrderReview } from "../BigOrderReview";
 import { BigOrders } from "../BigOrders";
+import { requestClosure } from "../requestSettings";
 import { HeldPayments } from "../HeldPayments";
 import { OrderSwitches } from "../OrderSwitches";
 import { releaseText } from "../PaymentStatus";
@@ -419,12 +420,47 @@ it("keeps the original version on a stale review, reloads and requires a fresh d
   await screen.findByLabelText("Add internal note");
   type("Add internal note", "Old draft");
   click("Save notes");
-  await screen.findByText("Discard draft and reload");
+  await screen.findByText("Show latest");
+  expect(screen.getByText(/Your notes are kept\./)).toBeVisible();
   expect(screen.getByLabelText("Add internal note")).toHaveValue("Old draft");
   expect(screen.getByRole("button", { name: "Save notes" })).toBeDisabled();
-  click("Discard draft and reload");
+  click("Show latest");
+  // The other person's Shop coordination arrives; the typed note stays.
   expect(screen.getByLabelText("Shop coordination")).toHaveValue("New information");
+  expect(screen.getByLabelText("Add internal note")).toHaveValue("Old draft");
   expect(api.updateBigOrder).toHaveBeenCalledOnce();
+  api.updateBigOrder.mockResolvedValue({ bigOrder: row });
+  click("Save notes");
+  await waitFor(() =>
+    expect(api.updateBigOrder).toHaveBeenLastCalledWith("order-1", 9, {
+      action: "notes",
+      note: "Old draft",
+      shopNotes: undefined,
+    }),
+  );
+});
+
+it("gives way on Shop coordination only when someone else rewrote it", async () => {
+  const latest = {
+    ...row,
+    bigOrder: { ...row.bigOrder, version: 9, shopNotes: "Their text" },
+  };
+  api.getBigOrder.mockResolvedValueOnce({ bigOrder: row }).mockResolvedValue({
+    bigOrder: latest,
+  });
+  api.updateBigOrder.mockRejectedValueOnce(
+    new ApiError(409, { error: "big_order_version_conflict" }),
+  );
+  render(<BigOrderReview tree="ops" id="order-1" />);
+  await screen.findByLabelText("Shop coordination");
+  type("Shop coordination", "My text");
+  type("Add internal note", "My note");
+  click("Save notes");
+  await screen.findByText("Show latest");
+  expect(screen.getByText(/someone else's text, which replaces yours/)).toBeVisible();
+  click("Show latest");
+  expect(screen.getByLabelText("Shop coordination")).toHaveValue("Their text");
+  expect(screen.getByLabelText("Add internal note")).toHaveValue("My note");
 });
 
 it("restores offset zero on a status filter, and never calls a no-cash outcome a transfer", async () => {
@@ -1289,19 +1325,129 @@ it("shows a client-cancelled request accurately in the list and review under one
 
   render(<BigOrders tree="ops" />);
   expect((await screen.findAllByText("Request · banner_1"))[0]).toBeVisible();
-  expect(screen.getAllByText("Declined or cancelled")[0]).toBeVisible();
+  expect(screen.getAllByText("Cancelled by client")[0]).toBeVisible();
+  expect(screen.queryByText("Declined or cancelled")).toBeNull();
   expect(screen.getAllByText("Closed")[0]).toBeVisible();
   cleanup();
 
+  api.listUsers.mockClear();
   render(<BigOrderReview tree="ops" id={pr697CancelledQueueRow.requestId} />);
   expect(await screen.findByText("Event banners")).toBeVisible();
-  expect(screen.getByText("Declined or cancelled")).toBeVisible();
-  expect(screen.getByText("This review is closed.")).toBeVisible();
+  // A closed review hides the assignee list, so it never reads the directory.
+  expect(api.listUsers).not.toHaveBeenCalled();
+  expect(screen.getByText("Cancelled by client")).toBeVisible();
+  expect(screen.queryByText("Declined or cancelled")).toBeNull();
+  expect(
+    screen.getByText("The client cancelled this request. No work is needed."),
+  ).toBeVisible();
+  // Notes stay open on a closed review; assignment and status do not.
+  expect(screen.getByLabelText("Add internal note")).toBeEnabled();
+  expect(screen.queryByLabelText("New status")).toBeNull();
   expect(screen.getByText(/Quote · No longer open/)).toBeVisible();
   expect(screen.queryByText("banner.pdf")).toBeNull();
   expect(screen.queryByLabelText("Message to client")).toBeNull();
   expect(screen.queryByLabelText("Shop")).toBeNull();
   expect(screen.queryByRole("button", { name: "Save assignment" })).toBeNull();
+});
+
+it("keeps an unsaved staff note when the client cancels, and still saves it", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listShopHours.mockResolvedValue([{ supplierId: "shop", shopName: "Shop A" }]);
+  api.getBigOrder
+    .mockResolvedValueOnce({ bigOrder: pr697QueueRow })
+    .mockResolvedValue({ bigOrder: pr697CancelledQueueRow });
+  api.getBigOrderRequest
+    .mockResolvedValueOnce(pr697RequestDetail)
+    .mockResolvedValue(pr697CancelledRequestDetail);
+  api.updateBigOrder.mockResolvedValue({ bigOrder: pr697CancelledQueueRow });
+
+  render(<BigOrderReview tree="ops" id={pr697QueueRow.requestId} />);
+  await screen.findByLabelText("Add internal note");
+  type("Add internal note", "Client phoned: wants it in January");
+  // The client cancels and the live update reloads the page.
+  click("Refresh request");
+
+  expect(
+    await screen.findByText("The client cancelled this request. No work is needed."),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Add internal note")).toHaveValue(
+    "Client phoned: wants it in January",
+  );
+  expect(screen.getByText(/Your notes are kept\./)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Save assignment" })).toBeNull();
+  click("Show latest");
+  click("Save notes");
+  await waitFor(() =>
+    expect(api.updateBigOrder).toHaveBeenCalledWith(pr697QueueRow.requestId, 2, {
+      action: "notes",
+      note: "Client phoned: wants it in January",
+      shopNotes: undefined,
+    }),
+  );
+});
+
+it("names a staff close apart from a client cancel, and stays vague for an older server", async () => {
+  const oneFlowSettings = {
+    newOrderFlow: { enabled: false },
+    oneOrderFlow: { enabled: true },
+    bigOrders: { enabled: true },
+    hubPickupEnabled: true,
+  };
+  const staffClosed = {
+    ...pr697CancelledQueueRow,
+    requestId: "ofr_banner_2",
+    bigOrder: {
+      ...pr697CancelledQueueRow.bigOrder,
+      decision: { action: "closed" as const, reason: "Too large", at, actor: null },
+    },
+  };
+  // A server from before `decision`, whose list rows carry no history either.
+  const olderBigOrder: Record<string, unknown> = { ...pr697CancelledQueueRow.bigOrder };
+  delete olderBigOrder.decision;
+  delete olderBigOrder.history;
+  const older = {
+    ...pr697CancelledQueueRow,
+    requestId: "ofr_banner_3",
+    bigOrder: olderBigOrder,
+  };
+  api.getSettings.mockResolvedValue(oneFlowSettings);
+  api.listBigOrderLimits.mockResolvedValue({ enabled: true, limits: [service] });
+  api.listBigOrders.mockResolvedValue({
+    items: [pr697CancelledQueueRow, staffClosed, older],
+    counts: { total: 3, open: 0, pending_review: 0 },
+  });
+  render(<BigOrders tree="ops" />);
+  expect((await screen.findAllByText("Cancelled by client"))[0]).toBeVisible();
+  expect(screen.getAllByText("Closed by GRIDGO")[0]).toBeVisible();
+  expect(screen.getAllByText("Declined or cancelled")[0]).toBeVisible();
+
+  expect(requestClosure(pr697QueueRow)).toBeNull();
+  expect(requestClosure(pr697CancelledQueueRow)).toBe("client");
+  expect(requestClosure(staffClosed)).toBe("staff");
+  expect(requestClosure(older)).toBeNull();
+  // The review page also has the history, which settles an older server's row.
+  expect(requestClosure({ ...older, bigOrder: { ...older.bigOrder, history: [] } })).toBe(
+    "client",
+  );
+  expect(
+    requestClosure({
+      ...older,
+      bigOrder: {
+        ...older.bigOrder,
+        history: [{ to: "closed" }],
+      },
+    }),
+  ).toBe("staff");
+  // A placed order is never a cancelled request, whatever its state reads.
+  expect(
+    requestClosure({ orderId: "order-1", orderState: "declined", bigOrder: {} }),
+  ).toBeNull();
 });
 
 it("recovers from a server refusal when a client cancels while a reply form is open", async () => {
@@ -1331,8 +1477,10 @@ it("recovers from a server refusal when a client cancels while a reply form is o
   expect(
     await screen.findByText("This request changed. Review the latest status."),
   ).toBeVisible();
-  expect(await screen.findByText("Declined or cancelled")).toBeVisible();
-  expect(screen.getByText("This review is closed.")).toBeVisible();
+  expect(await screen.findByText("Cancelled by client")).toBeVisible();
+  expect(
+    screen.getByText("The client cancelled this request. No work is needed."),
+  ).toBeVisible();
   expect(screen.queryByText(/before trying again/i)).toBeNull();
   expect(screen.queryByLabelText("Message to client")).toBeNull();
   expect(screen.queryByText("banner.pdf")).toBeNull();
@@ -1423,7 +1571,9 @@ it("does not tell staff to save again when a queue action collides with a client
   expect(
     await screen.findByText("This review changed. Check the latest status."),
   ).toBeVisible();
-  expect(await screen.findByText("This review is closed.")).toBeVisible();
+  expect(
+    await screen.findByText("The client cancelled this request. No work is needed."),
+  ).toBeVisible();
   expect(screen.queryByText(/before saving/i)).toBeNull();
   expect(screen.queryByRole("button", { name: "Save assignment" })).toBeNull();
 });
@@ -1455,6 +1605,6 @@ it("explains request_closed refusal and reloads into the closed state", async ()
   expect(
     await screen.findByText("This request is closed and can no longer be updated."),
   ).toBeVisible();
-  expect(await screen.findByText("Declined or cancelled")).toBeVisible();
+  expect(await screen.findByText("Cancelled by client")).toBeVisible();
   expect(screen.queryByLabelText("Message to client")).toBeNull();
 });

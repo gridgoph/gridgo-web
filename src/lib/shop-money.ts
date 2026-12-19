@@ -237,6 +237,7 @@ const HELD_COPY: Record<string, string> = {
   milestone_not_reached: "The job has not reached this stage",
   delivery_required: "Waiting for delivery",
   issue_window_open: "The complaint window is still open",
+  cash_supplier_verification_required: "Shop not verified for cash deliveries yet",
   verification_payout_cap: "Over the unverified shop's payout cap",
   verification_open_jobs: "Too many open regular jobs before verification",
   verification_transfer_unknown: "An earlier transfer's outcome is unknown",
