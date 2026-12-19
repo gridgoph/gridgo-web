@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import { getSettings, isApiError } from "@/lib/api/client";
-import type { PlatformSettings, RequestStatus } from "@/lib/api/types";
+import type { BigOrderRow, PlatformSettings, RequestStatus } from "@/lib/api/types";
 import { useDesk } from "./shared";
 
 export const requestLabels: Record<RequestStatus, string> = {
@@ -10,6 +10,42 @@ export const requestLabels: Record<RequestStatus, string> = {
   expired: "Expired",
   declined: "Declined or cancelled",
 };
+
+export type RequestClosure = "client" | "staff";
+
+/**
+ * Who ended a request. The server sends `declined` for both, and only a staff
+ * close records a decision and a history entry (gridgo-api `big-orders.js`),
+ * so a closed request without either was cancelled by its client. Null while
+ * the request is open, and when an older API sends neither field.
+ */
+export function requestClosure(row: {
+  orderId: string | null;
+  orderState?: string;
+  bigOrder: {
+    decision?: BigOrderRow["bigOrder"]["decision"];
+    history?: { to: string }[];
+  };
+}): RequestClosure | null {
+  if (row.orderId !== null || row.orderState !== "declined") return null;
+  const { decision, history } = row.bigOrder;
+  if (decision?.action === "closed" || history?.some((entry) => entry.to === "closed"))
+    return "staff";
+  return decision === undefined && history === undefined ? null : "client";
+}
+
+const closureLabels: Record<RequestClosure, string> = {
+  client: "Cancelled by client",
+  staff: "Closed by GRIDGO",
+};
+
+/** The request's state in words, naming who ended it when the server says so. */
+export function requestStatusLabel(
+  row: Parameters<typeof requestClosure>[0] & { orderState: RequestStatus },
+): string {
+  const closure = requestClosure(row);
+  return closure ? closureLabels[closure] : requestLabels[row.orderState];
+}
 
 export function largeOrderRequestsOpen(
   settings:

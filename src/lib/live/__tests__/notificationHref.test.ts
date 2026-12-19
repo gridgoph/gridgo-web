@@ -16,6 +16,48 @@ function note(partial: Partial<Notification>): Notification {
 }
 
 describe("notificationHref", () => {
+  it("opens the large-order request a team notice names, in the staff member's own tree", () => {
+    const cancelled = note({
+      type: "order_flow_update",
+      orderFlowRequestId: "ofr/1",
+      title: "Request cancelled",
+    });
+    expect(notificationHref("ops_admin", cancelled)).toBe("/ops/big-orders/ofr%2F1");
+    expect(notificationHref("super_admin", cancelled)).toBe("/admin/big-orders/ofr%2F1");
+    for (const title of [
+      "New request message",
+      "Client counter",
+      "Offer accepted",
+      "Print request expired",
+      "[Review data] Request cancelled",
+    ]) {
+      expect(
+        notificationHref("ops_admin", note({ ...cancelled, title })),
+      ).toBe("/ops/big-orders/ofr%2F1");
+    }
+  });
+
+  it("keeps the list for request notices that may not be in the staff queue", () => {
+    // Sent for requests that went straight to a shop too, which staff cannot open.
+    const status = note({
+      type: "order_flow_update",
+      orderFlowRequestId: "ofr_1",
+      title: "Print request updated",
+    });
+    expect(notificationHref("ops_admin", status)).toBe("/ops/big-orders");
+    expect(notificationHref("super_admin", status)).toBe("/admin/big-orders");
+    expect(
+      notificationHref("ops_admin", note({ ...status, title: "Print request replaced" })),
+    ).toBe("/ops/big-orders");
+    // No request named: nothing to open but the list.
+    expect(
+      notificationHref(
+        "ops_admin",
+        note({ type: "order_flow_update", title: "Request cancelled" }),
+      ),
+    ).toBe("/ops/big-orders");
+  });
+
   it("opens Listing reviews in the staff member's tree for an Ask price awaiting review", () => {
     const row = note({ type: "express_price_pending_review", orderId: "o1" });
     expect(notificationHref("ops_admin", row)).toBe("/ops/listing-reviews");

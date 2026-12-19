@@ -15,7 +15,10 @@ import { changeRequestsOf, finalPayoutStageCode } from "@/lib/order-changes";
 import type { Issue, Order, PayoutMilestone } from "@/lib/api/types";
 import { milestoneName, type StatusIconName, type StatusTone } from "@/lib/order-state";
 import {
+  CASH_PAYOUT_PLAN_VERSION,
+  EXPRESS_PAYOUT_PLAN_VERSION,
   isLegacyPayoutPlan,
+  payoutPlanVersionOf,
   releaseRequirementOf,
   shopProofStages,
   shopProofNotStarted,
@@ -330,6 +333,31 @@ const PRODUCING = new Set([
 
 const WINDOW_CLOSED = new Set(["completed", "payout_released"]);
 
+/** The client has the job, at the door or off the shop counter. */
+const HANDED_OVER = new Set([
+  "delivered",
+  "issue_window_open",
+  "completed",
+  "payout_released",
+]);
+
+/**
+ * Whether a paid change extra can go into the next GRIDGO payout. It waits
+ * for the plan's last share (gridgo-api `docs/SHOP_MONEY_API.md`, "Extras the
+ * client paid online"): the closed complaint window on plans 1 and 2, and the
+ * handover on Express and on an order the shop was paid for in cash.
+ */
+export function changeExtraPayable(order: Order): boolean {
+  if (WINDOW_CLOSED.has(order.state)) return true;
+  const version = payoutPlanVersionOf(order);
+  const fromHandover =
+    version === EXPRESS_PAYOUT_PLAN_VERSION ||
+    version === CASH_PAYOUT_PLAN_VERSION ||
+    Boolean(order.cash) ||
+    isCashCounterPickup(order);
+  return fromHandover && HANDED_OVER.has(order.state);
+}
+
 export type ShopEarnings = {
   totalMinor: number;
   releasedMinor: number;
@@ -427,7 +455,7 @@ export function shopEarnings(order: Order): ShopEarnings {
     if (payout.status === "released") split.releasedMinor += payout.amountMinor;
     else if (hold === "claim") split.heldMinor += payout.amountMinor;
     else if (hold === "refund") split.pausedMinor += payout.amountMinor;
-    else if (WINDOW_CLOSED.has(order.state)) split.awaitingReleaseMinor += payout.amountMinor;
+    else if (changeExtraPayable(order)) split.awaitingReleaseMinor += payout.amountMinor;
     else split.laterMinor += payout.amountMinor;
   }
   return split;
@@ -518,6 +546,9 @@ export function statementMonthLabel(key: string): string {
   }).format(new Date(Date.UTC(year, month - 1, 15)));
 }
 
+/** A change extra paid on its own, in the words the transfer slip uses. */
+export const CHANGE_EXTRA_LABEL = "Paid change extra";
+
 export function releaseLines(jobs: Order[]): ReleaseLine[] {
   const lines: ReleaseLine[] = [];
   for (const job of jobs) {
@@ -528,9 +559,35 @@ export function releaseLines(jobs: Order[]): ReleaseLine[] {
           : sum,
       0,
     );
+    const finalCode = finalPayoutStageCode(job);
+    // A cash order's base is never released, so its extra is paid alone.
+    const paidWithFinalStage = (job.payoutMilestones ?? []).some(
+      (milestone) =>
+        milestone.code === finalCode &&
+        milestone.status === "released" &&
+        Boolean(milestone.releasedAt),
+    );
+    if (!paidWithFinalStage) {
+      for (const request of changeRequestsOf(job)) {
+        const payout = request.payout;
+        const releasedAt = payout?.createdAt ?? request.appliedAt;
+        if (request.status !== "applied" || payout?.status !== "released" || !releasedAt)
+          continue;
+        lines.push({
+          key: `${job.id}-change-${request.id}`,
+          orderId: job.id,
+          title: job.title,
+          label: CHANGE_EXTRA_LABEL,
+          amountMinor: payout.amountMinor,
+          releasedAt,
+          reference: payout.reference ?? null,
+          receiptFileId: payout.receiptFileId ?? null,
+        });
+      }
+    }
     for (const milestone of job.payoutMilestones ?? []) {
       if (milestone.status !== "released" || !milestone.releasedAt) continue;
-      const extras = milestone.code === finalPayoutStageCode(job) ? releasedExtras : 0;
+      const extras = milestone.code === finalCode ? releasedExtras : 0;
       lines.push({
         key: `${job.id}-${milestone.code}`,
         orderId: job.id,

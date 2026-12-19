@@ -105,7 +105,7 @@ function SlipRow({
           className={cn(
             "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-pill border",
             reminder && unread
-              ? "border-warning bg-warning text-text-primary"
+              ? "border-warning bg-warning text-surface"
               : unread
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-outline-subtle bg-surface text-text-muted",

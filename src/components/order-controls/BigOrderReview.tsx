@@ -18,7 +18,12 @@ import {
 import type { BigOrderAction, BigOrderDetail, BigOrderStatus } from "@/lib/api/types";
 import { useTestOperations } from "@/lib/auth/test-operations";
 import { formatDateTime } from "@/lib/format";
-import { requestReference, useReadRequestSettings } from "./requestSettings";
+import {
+  requestClosure,
+  requestReference,
+  requestStatusLabel,
+  useReadRequestSettings,
+} from "./requestSettings";
 import { RequestPanel } from "./RequestPanel";
 import { BigOrderSummary, stages } from "./BigOrders";
 import { Choice, linkStyle, useDesk, useSave, type Tree } from "./shared";
@@ -72,6 +77,8 @@ export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
   }
   if (!row) return fallback;
   const b = row.bigOrder;
+  const closure = requestClosure(row);
+  const closed = b.status === "closed";
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap justify-between gap-2">
@@ -120,24 +127,30 @@ export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
           {...data.detail}
           assigned={b.assignedAdmin?.id}
           officePickup={data.officePickup}
+          closedLabel={
+            closure && row.orderId === null ? requestStatusLabel(row) : undefined
+          }
           reload={reload}
         />
       )}
       {message && <p role="status">{message}</p>}
-      {b.status !== "closed" ? (
-        <ReviewActions
-          key={id}
-          row={row}
-          refresh={async (text) => {
-            setMessage(text);
-            await reload();
-          }}
-        />
-      ) : (
-        <p>
-          This review is closed. {b.shopNotes && `Shop coordination · ${b.shopNotes}`}
+      {closed && (
+        <p role="status">
+          {closure === "client"
+            ? "The client cancelled this request. No work is needed."
+            : "This review is closed."}
         </p>
       )}
+      {/* Mounted through a close, so a note typed before it is still here. */}
+      <ReviewActions
+        key={id}
+        row={row}
+        closed={closed}
+        refresh={async (text) => {
+          setMessage(text);
+          await reload();
+        }}
+      />
       <section className="gg-card flex flex-col gap-2 p-4">
         <h2 className="text-h3">Notes and review history</h2>
         {!b.notes.length && !b.history.length && <p>No updates yet.</p>}
@@ -163,9 +176,12 @@ export function BigOrderReview({ tree, id }: { tree: Tree; id: string }) {
 
 function ReviewActions({
   row,
+  closed,
   refresh,
 }: {
   row: BigOrderDetail;
+  /** A closed review takes notes only: no assignment and no status. */
+  closed: boolean;
   refresh: (message: string) => Promise<void>;
 }) {
   const test = useTestOperations();
@@ -186,9 +202,12 @@ function ReviewActions({
     original.status === "ready_for_standard_flow";
   const changed = (shop.trim() || null) !== original.shopNotes;
   const full = original.notes.length >= 100;
+  // Someone else rewrote Shop coordination while this draft was open.
+  const shopClash = changed && row.bigOrder.shopNotes !== original.shopNotes;
 
   useEffect(() => {
-    if (test) return;
+    // The directory only feeds the assignee list, which a closed review hides.
+    if (test || closed) return;
     let active = true;
     Promise.all([listUsers("ops_admin"), listUsers("super_admin")])
       .then((groups) => {
@@ -208,7 +227,7 @@ function ReviewActions({
     return () => {
       active = false;
     };
-  }, [test]);
+  }, [test, closed]);
 
   function reset(b: BigOrderDetail["bigOrder"]) {
     setError("");
@@ -218,6 +237,17 @@ function ReviewActions({
     setNote("");
     setShop(b.shopNotes ?? "");
     setAssignee("self");
+  }
+
+  // Take the latest review and keep what was typed under Staff notes. Only a
+  // Shop coordination edit that someone else also changed gives way.
+  function rebase(b: BigOrderDetail["bigOrder"]) {
+    setError("");
+    setOriginal(b);
+    setStatus(b.status);
+    setReason("");
+    setAssignee("self");
+    if (b.shopNotes !== original.shopNotes) setShop(b.shopNotes ?? "");
   }
 
   function submit(action: BigOrderAction) {
@@ -241,88 +271,102 @@ function ReviewActions({
     <>
       {alert}
       {stale && !busy && (
-        <div role="alert">
-          This review has changed.{" "}
-          <Button variant="secondary" onClick={() => reset(row.bigOrder)}>
-            Discard draft and reload
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            This review changed.{" "}
+            {shopClash
+              ? "Shop coordination now has someone else's text, which replaces yours."
+              : editingNotes
+                ? "Your notes are kept."
+                : ""}
+          </span>
+          <Button variant="secondary" onClick={() => rebase(row.bigOrder)}>
+            Show latest
           </Button>
         </div>
       )}
-      <fieldset disabled={busy || stale} className="grid min-w-0 gap-3 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-3">
-          <section className="gg-card flex flex-col gap-3 p-4">
-            <h2 className="text-h3">Assignment</h2>
-            <div className="flex flex-wrap gap-2">
-              <Choice<string>
-                label="Assignee"
-                value={assignee}
-                change={setAssignee}
-                options={{
-                  self: "Assign to me",
-                  ...people,
-                  ...(original.assignedAdmin ? { none: "Unassign" } : {}),
-                }}
+      <fieldset
+        disabled={busy || stale}
+        className={closed ? "grid min-w-0 gap-3" : "grid min-w-0 gap-3 lg:grid-cols-2"}
+      >
+        {!closed && (
+          <div className="flex min-w-0 flex-col gap-3">
+            <section className="gg-card flex flex-col gap-3 p-4">
+              <h2 className="text-h3">Assignment</h2>
+              <div className="flex flex-wrap gap-2">
+                <Choice<string>
+                  label="Assignee"
+                  value={assignee}
+                  change={setAssignee}
+                  options={{
+                    self: "Assign to me",
+                    ...people,
+                    ...(original.assignedAdmin ? { none: "Unassign" } : {}),
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  disabled={editingNotes || editingStatus}
+                  onClick={() =>
+                    submit({
+                      action: "assign",
+                      assigneeId:
+                        assignee === "self"
+                          ? undefined
+                          : assignee === "none"
+                            ? null
+                            : assignee,
+                    })
+                  }
+                >
+                  Save assignment
+                </Button>
+              </div>
+            </section>
+            <section className="gg-card flex flex-col items-start gap-3 p-4">
+              <h2 className="text-h3">Review status</h2>
+              <p className="text-caption text-text-secondary">
+                {row.orderId === null
+                  ? "Closing ends the request and tells the client. This is final."
+                  : "Only this queue changes. Closing a review is final."}
+              </p>
+              <Choice
+                label="New status"
+                value={status}
+                options={stages}
+                change={setStatus}
               />
+              {editingStatus && (
+                <Field>
+                  <FieldLabel htmlFor="reason">
+                    Reason {needsReason ? "(required)" : "(optional)"}
+                  </FieldLabel>
+                  <Textarea
+                    id="reason"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    maxLength={500}
+                  />
+                </Field>
+              )}
               <Button
-                variant="secondary"
-                disabled={editingNotes || editingStatus}
+                variant={status === "closed" ? "destructive" : "secondary"}
+                disabled={
+                  !editingStatus || editingNotes || (needsReason && !reason.trim())
+                }
                 onClick={() =>
-                  submit({
-                    action: "assign",
-                    assigneeId:
-                      assignee === "self"
-                        ? undefined
-                        : assignee === "none"
-                          ? null
-                          : assignee,
-                  })
+                  submit({ action: "status", status, reason: reason.trim() || undefined })
                 }
               >
-                Save assignment
+                {status === "closed"
+                  ? row.orderId === null
+                    ? "Close client request"
+                    : "Close review permanently"
+                  : "Save status"}
               </Button>
-            </div>
-          </section>
-          <section className="gg-card flex flex-col items-start gap-3 p-4">
-            <h2 className="text-h3">Review status</h2>
-            <p className="text-caption text-text-secondary">
-              {row.orderId === null
-                ? "Closing ends the request and tells the client. This is final."
-                : "Only this queue changes. Closing a review is final."}
-            </p>
-            <Choice
-              label="New status"
-              value={status}
-              options={stages}
-              change={setStatus}
-            />
-            {editingStatus && (
-              <Field>
-                <FieldLabel htmlFor="reason">
-                  Reason {needsReason ? "(required)" : "(optional)"}
-                </FieldLabel>
-                <Textarea
-                  id="reason"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  maxLength={500}
-                />
-              </Field>
-            )}
-            <Button
-              variant={status === "closed" ? "destructive" : "secondary"}
-              disabled={!editingStatus || editingNotes || (needsReason && !reason.trim())}
-              onClick={() =>
-                submit({ action: "status", status, reason: reason.trim() || undefined })
-              }
-            >
-              {status === "closed"
-                ? row.orderId === null
-                  ? "Close client request"
-                  : "Close review permanently"
-                : "Save status"}
-            </Button>
-          </section>
-        </div>
+            </section>
+          </div>
+        )}
         <section className="gg-card flex min-w-0 flex-col items-start gap-3 p-4">
           <h2 className="text-h3">Staff notes</h2>
           <p className="text-caption text-text-secondary">

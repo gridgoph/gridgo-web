@@ -200,7 +200,11 @@
   /* Semantic state — always icon + label */
   --color-success: #2e7d32;
   --color-error: #c62828;
-  --color-warning: #f57f17;
+  /* Warning ink, 40% toward text-primary: the mobile pair's #f57f17 reads
+     2.5:1 on the canvas, under AA for the chip labels and captions it carries
+     here. Mixed from two existing colours, so there is no new hex; 5.2:1 on
+     the canvas, 5.5:1 on a card, 4.8:1 on surface-variant. Dark keeps its own. */
+  --color-warning: color-mix(in srgb, #1a1a1a 40%, #f57f17);
   --color-info: #1565c0;
 
   --color-overlay-hover: rgb(0 0 0 / 0.04);
