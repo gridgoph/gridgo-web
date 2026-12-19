@@ -77,7 +77,11 @@ const account = {
   updatedAt: "2026-11-20T00:00:00Z",
   shopName: "Shop A",
 };
-const todayManila = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+/** Tuesday 24 Nov 2026, 12:00 Manila: midday on the fixture run date, before the 4 PM cutoff. */
+const MANILA_NOON = new Date("2026-11-24T12:00:00+08:00");
+/** Same evening, 23:30 Manila: one hour later crosses midnight into 25 Nov. */
+const MANILA_LATE_NIGHT = new Date("2026-11-24T23:30:00+08:00");
+const todayManila = "2026-11-24";
 
 function desk(over: Partial<Desk> = {}): Desk {
   return {
@@ -159,6 +163,8 @@ function openShop(id: string) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(MANILA_NOON);
   for (const fn of Object.values(api)) fn.mockReset();
   nav.params = new URLSearchParams();
   nav.replace.mockReset();
@@ -172,7 +178,10 @@ beforeEach(() => {
   api.getShopMoneyDesk.mockResolvedValue(desk());
   api.getShopMoneyShop.mockResolvedValue(shop());
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("ShopMoneyDesk: the daily run", () => {
   it("lists shops by what they need: ready to prepare, then below the minimum", async () => {
@@ -191,6 +200,16 @@ describe("ShopMoneyDesk: the daily run", () => {
     render(<ShopMoneyDesk base="/ops" superAdmin={false} />);
     expect(await screen.findByText(/Today’s run starts/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Get today's run" })).toBeNull();
+  });
+
+  it("rolls over to Next payout when a payout an hour away crosses midnight Manila", async () => {
+    vi.setSystemTime(MANILA_LATE_NIGHT);
+    const afterMidnight = new Date(Date.now() + 3600_000).toISOString();
+    api.getShopMoneyDesk.mockResolvedValue(desk({ runs: [], shops: [{ supplierId: "shop_a", ...balances, nextPayoutAt: afterMidnight }] }));
+    render(<ShopMoneyDesk base="/ops" superAdmin={false} />);
+    expect(await screen.findByText(/Next payout:.*25.*12:30\s*AM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Today’s run starts/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Get today's run" })).toBeInTheDocument();
   });
 
   it("asks for a late run and says so when none is due", async () => {
