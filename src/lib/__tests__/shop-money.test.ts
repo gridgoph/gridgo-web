@@ -166,6 +166,9 @@ describe("items and holds", () => {
   it("groups holds by reason in plain words", () => {
     expect(heldReason("verification_payout_cap")).toMatch(/payout cap/);
     expect(heldReason("something_new")).toBe("Waiting on another check");
+    expect(heldReason("cash_supplier_verification_required")).toBe(
+      "Shop not verified for cash deliveries yet",
+    );
     expect(
       heldSummary([
         { reason: "delivery_required" },

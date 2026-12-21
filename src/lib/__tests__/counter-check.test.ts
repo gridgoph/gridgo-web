@@ -116,7 +116,75 @@ describe("failureHeadline", () => {
 describe("counterRow", () => {
   it("is locked before a rider is assigned", () => {
     const row = counterRow(order({ state: "production" }), [], when);
-    expect(row).toMatchObject({ trailing: "Locked", marker: "muted-lock" });
+    expect(row).toMatchObject({
+      summary: "Happens at the shop when a rider collects.",
+      trailing: "Locked",
+      marker: "muted-lock",
+    });
+  });
+
+  it("names the client's pickup code at the counter for an Express counter pickup, never a rider", () => {
+    const pickup = order({
+      state: "ready_for_dispatch",
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+    });
+    const locked = counterRow(pickup, [], when);
+    expect(locked.summary).toMatch(/pickup code/i);
+    expect(locked.summary).toMatch(/counter/i);
+    expect(locked.summary).not.toMatch(/rider/i);
+
+    const collected = counterRow(
+      order({
+        state: "issue_window_open",
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+      }),
+      [],
+      when,
+    );
+    expect(collected).toMatchObject({
+      summary: "Client collected at the shop counter with their pickup code.",
+      trailing: "Done",
+      marker: "success",
+    });
+
+    const cancelled = counterRow(
+      order({
+        state: "cancelled",
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+      }),
+      [],
+      when,
+    );
+    expect(cancelled).toMatchObject({
+      summary: "Order cancelled before collection.",
+      trailing: "Cancelled",
+      marker: "muted",
+    });
+
+    const expressDelivery = order({
+      state: "production",
+      orderType: "express",
+      fulfillmentMode: "delivery",
+      handoverFlow: "rider_packs",
+    });
+    const hubPickup = order({
+      state: "production",
+      orderType: "standard",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+    });
+    expect(counterRow(expressDelivery, [], when).summary).toBe(
+      "Happens at the shop when a rider collects.",
+    );
+    expect(counterRow(hubPickup, [], when).summary).toBe(
+      "Happens at the shop when a rider collects.",
+    );
   });
 
   it("asks Operations to answer while the rider is blocked", () => {

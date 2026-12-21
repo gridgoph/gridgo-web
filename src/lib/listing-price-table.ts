@@ -185,6 +185,20 @@ export function readAddProductsExpress(rawItem: Raw): AddProductsExpressKind | n
 }
 
 /**
+ * True when a listing is Express-only and cannot appear on the public client
+ * catalogue (`gridgo-api/src/supplier-catalog.js` `express_only` blocker):
+ * Ask-price listings (`template.expressAskPrice`), Add-products Express
+ * tables (`template.addProductsExpress`), or an explicit `expressOnly: true`.
+ */
+export function readExpressOnlyListing(rawItem: Raw): boolean {
+  if (rawItem.expressOnly === true) return true;
+  if (readAddProductsExpress(rawItem)) return true;
+  const template = isRecord(rawItem.template) ? rawItem.template : null;
+  if (!template) return false;
+  return Boolean(str(template.expressAskPrice) || template.expressAskPrice === true);
+}
+
+/**
  * Mirrors `tableExpressPriced` in `gridgo-api/src/add-products-express.js` (S3):
  * true when an Add products Documents/Plans listing carries at least one
  * positive Express price row in `expressPricing`.

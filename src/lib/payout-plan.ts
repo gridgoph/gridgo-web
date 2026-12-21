@@ -16,6 +16,11 @@
  * adds stages without a screen change. The shares themselves are the API's
  * (`sharePercent`, `amountMinor`); nothing here knows a percentage.
  *
+ * Express orders use plan 4: one share, released after delivery. The API asks
+ * for no proof file on it (`requiresProof: false`) but still sends
+ * `releaseRequires: "delivery_proof"`, so a counter pickup, which never has a
+ * rider's proof, is recognised here by its plan and its fulfilment.
+ *
  * Only Operations and Super Admin release a stage, on every plan.
  *
  * Contract: gridgo-api `docs/OPERATIONAL_MODEL_V2_API.md#supplier-payout-milestones`.
@@ -23,11 +28,20 @@
  */
 
 import type { Order, PayoutMilestone, PayoutReleaseRequirement } from "@/lib/api/types";
+import {
+  isExpressCounterPickup,
+  type CounterPickupPaymentFacts,
+} from "@/lib/express-shop";
 
 export const LEGACY_PAYOUT_PLAN_VERSION = 1;
 export const ESCROW_PAYOUT_PLAN_VERSION = 2;
+/** Express: one 100% share, released once the client has the job. */
+export const EXPRESS_PAYOUT_PLAN_VERSION = 4;
+/** Cash on delivery: one share, paid to the shop in cash by the rider. */
+export const CASH_PAYOUT_PLAN_VERSION = 3;
 
-export type PlanOrder = Partial<Pick<Order, "payoutPlanVersion" | "payoutMilestones">>;
+export type PlanOrder = Partial<Pick<Order, "payoutPlanVersion" | "payoutMilestones">> &
+  CounterPickupPaymentFacts;
 export type PlanStage = Pick<PayoutMilestone, "code"> &
   Partial<Pick<PayoutMilestone, "releaseRequires" | "label" | "sharePercent">>;
 
@@ -93,13 +107,6 @@ export function releaseRequirementOf(stage: PlanStage): PayoutReleaseRequirement
   return REQUIREMENT_BY_CODE[stage.code] ?? null;
 }
 
-/**
- * Whether release refuses this stage without a Proof of Fulfilment on it.
- *
- * Every stage does, except the escrow plan's last share: it waits on the
- * complaint window, never on a file. Legacy retention still needs the
- * delivered proof it inherits, so it keeps the old rule.
- */
 const PRODUCING = new Set([
   "production",
   "supplier_self_qc",
@@ -129,7 +136,29 @@ export function shopProofNotStarted(
   );
 }
 
+/**
+ * The one share of an Express order the client collects at the shop counter.
+ * It waits on the client's pickup code, which moves the order on; nobody files
+ * a proof for it. Express delivery keeps waiting on the rider's.
+ */
+export function isCounterPickupStage(order: PlanOrder, stage: PlanStage): boolean {
+  return (
+    payoutPlanVersionOf(order) === EXPRESS_PAYOUT_PLAN_VERSION &&
+    releaseRequirementOf(stage) === "delivery_proof" &&
+    isExpressCounterPickup(order)
+  );
+}
+
+/**
+ * Whether release refuses this stage without a Proof of Fulfilment on it.
+ *
+ * Every stage does, except two: the escrow plan's last share, which waits on
+ * the complaint window, and an Express counter pickup's share, which waits on
+ * the client's pickup code. Legacy retention still needs the delivered proof
+ * it inherits, so it keeps the old rule.
+ */
 export function stageNeedsProof(order: PlanOrder, stage: PlanStage): boolean {
+  if (isCounterPickupStage(order, stage)) return false;
   if (releaseRequirementOf(stage) !== "issue_window_closed") return true;
   return isLegacyStage(order, stage);
 }

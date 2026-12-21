@@ -126,12 +126,15 @@ export function RequestPanel({
   deal,
   assigned,
   officePickup,
+  closedLabel,
   reload,
 }: {
   request: BigOrderRequest;
   deal: BigOrderDeal;
   assigned?: string;
   officePickup: boolean;
+  /** Who ended the request, when the queue entry says so. */
+  closedLabel?: string;
   reload: () => Promise<void>;
 }) {
   const { busy, save, alert } = useSave({
@@ -143,6 +146,8 @@ export function RequestPanel({
     shop_confirmation_required: "Check the assignment and confirm the job with the shop.",
     payment_unavailable: "No payment method is available for this selection.",
     invalid_ready_time: "Choose a future ready time in Manila.",
+    request_version_conflict: "This request changed. Review the latest status.",
+    request_closed: "This request is closed and can no longer be updated.",
   });
   const { keyFor } = useCommandKeys();
   const [text, setText] = useState("");
@@ -236,8 +241,16 @@ export function RequestPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-h3">Client quote</h2>
             <StatusChip
-              label={requestLabels[status]}
-              icon={status === "agreed" ? "circle-check" : "clock"}
+              label={
+                status === "declined" && closedLabel ? closedLabel : requestLabels[status]
+              }
+              icon={
+                status === "agreed"
+                  ? "circle-check"
+                  : status === "declined"
+                    ? "ban"
+                    : "clock"
+              }
               tone={status === "agreed" ? "success" : "neutral"}
             />
           </div>

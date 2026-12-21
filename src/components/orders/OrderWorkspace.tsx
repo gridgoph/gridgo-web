@@ -144,6 +144,7 @@ import { installmentsAwaitingConfirmation } from "@/lib/api/constraints";
 import { deliveryReminderOf } from "@/lib/api/sharing-reminders";
 import { counterRow, counterStep } from "@/lib/counter-check";
 import { deliveryEvidenceItems, packagePhotoEvidence } from "@/lib/evidence";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import {
   pinPaymentAwaitingOperations,
   pinPaymentCollectedMinor,
@@ -1519,6 +1520,7 @@ export function OrderWorkspace({
       <CorrectProductionDialog
         open={correcting}
         ridersPack={ridersPack(order)}
+        counterPickup={isExpressCounterPickup(order)}
         reasonCodes={forcedReasonCodes(order)}
         skippedChecks={checksAForceSkips(order)}
         photoMissing={productionPhotoMissing(order)}
@@ -1646,6 +1648,14 @@ function CounterRow({
 
 /** The Handover row's closed line, in the order's own flow. */
 function handoverSummary(order: Order): string {
+  if (isExpressCounterPickup(order)) {
+    if (order.state === "cancelled") return "Order cancelled before collection.";
+    return isCollectedCounterPickup(order)
+      ? "Client collected at the shop counter with their pickup code."
+      : order.state === "ready_for_dispatch"
+        ? "Ready at the shop counter for the client's pickup code."
+        : "Client collects at the shop counter with their pickup code once printing is done.";
+  }
   const status = finishedReviewStatus(order);
   if (status === "pending") {
     return "The shop's photos of the finished, unpacked work are waiting for your review under With the shop.";
@@ -1693,9 +1703,16 @@ function HandoverPanel({
   names: Record<string, string>;
 }) {
   const reviews = order.shopHandover?.attempts ?? [];
+  const counterPickup = isExpressCounterPickup(order);
   return (
     <div className="flex flex-col gap-4">
-      <HandoverTimeline order={order} />
+      {counterPickup ? (
+        <p className="text-body text-text-secondary m-0 max-w-prose">
+          {handoverSummary(order)}
+        </p>
+      ) : (
+        <HandoverTimeline order={order} />
+      )}
       {reviews.length ? (
         <section aria-label="Finished-work reviews" className="flex flex-col gap-2">
           <h3 className="text-body text-text-primary m-0" style={{ fontFamily: "var(--font-medium)" }}>
@@ -1787,6 +1804,7 @@ function payoutTrailing(order: Order): string {
   const progress = payoutProgress(order);
   if (progress.count === 0) return "";
   if (progress.releasedCount === progress.count) return "Done";
+  if (progress.noPayoutDue) return "No payout due";
   return releasableMilestones(order).length > 0
     ? "Your call"
     : `${progress.releasedCount} of ${progress.count} released`;
@@ -2377,6 +2395,7 @@ function ProductionStep({
   onSendBackFinished: (reason: string) => void;
 }) {
   const progress = productionProgressOf(order);
+  const counterPickup = isExpressCounterPickup(order);
   const riderPacks = ridersPack(order);
   const pending = awaitingFinishedReview(order);
   // The photos under review are shown large in the review; not twice.
@@ -2401,7 +2420,14 @@ function ProductionStep({
     .map((milestone) => ({ milestone, count: stageProofIds(milestone).length }))
     .filter((entry) => entry.count > 0);
 
-  const finishedWork = riderPacks ? (
+  const reviewStatus = finishedReviewStatus(order);
+  const showFinishedWork =
+    riderPacks &&
+    (!counterPickup ||
+      reviewStatus === "pending" ||
+      reviewStatus === "sent_back" ||
+      (reviewStatus === "approved" && order.state === "supplier_self_qc"));
+  const finishedWork = showFinishedWork ? (
     <FinishedWorkStep
       order={order}
       names={names}
@@ -2416,12 +2442,24 @@ function ProductionStep({
   if (
     !finishedWork &&
     !showProgress &&
-    !order.packingProgress &&
+    (!order.packingProgress || counterPickup) &&
     filed.length === 0 &&
     corrections.length === 0 &&
     !correctable
   ) {
-    return <p className="text-body text-text-secondary m-0">{hint}</p>;
+    return (
+      <p className="text-body text-text-secondary m-0">
+        {counterPickup
+          ? order.state === "cancelled"
+            ? "Order cancelled before collection."
+            : isCollectedCounterPickup(order)
+              ? "Client collected at the shop counter with their pickup code."
+              : order.state === "ready_for_dispatch"
+                ? "Ready at the shop counter for the client's pickup code."
+                : "Accepted and being printed. The client collects at the shop counter with their pickup code."
+          : hint}
+      </p>
+    );
   }
 
   return (
@@ -2478,15 +2516,21 @@ function ProductionStep({
       {correctable ? (
         <div className="border-outline-subtle flex flex-col items-start gap-2 border-t pt-3">
           <p className="text-caption text-text-muted m-0 max-w-prose">
-            {riderPacks
+            {counterPickup
               ? pending
-                ? "Only if the photos cannot reach you: force this job past the review to ready for rider pickup. You will be asked why, and the order shows it was forced."
+                ? "Only if the photos cannot reach you: force this job past the review to ready for counter pickup. You will be asked why, and the order shows it was forced."
                 : finishedReviewStatus(order) === "approved"
-                  ? "Only if the shop cannot mark it ready itself: force this job to ready for rider pickup. You will be asked why, and the order shows it was forced."
-                  : "Only if the shop cannot send photos and you have checked the finished work yourself: force this job to ready for rider pickup. You will be asked why, and the order shows it was forced."
-              : photoMissing
-                ? "If you have seen the finished job yourself, you can move it on without the photo. You will be asked why."
-                : "The shop has not marked this job ready for dispatch yet. You can move it on for them. You will be asked why."}
+                  ? "Only if the shop cannot mark it ready itself: force this job to ready for counter pickup. You will be asked why, and the order shows it was forced."
+                  : "Only if the shop cannot mark it ready itself and you have checked the finished work: force this job to ready for counter pickup. You will be asked why, and the order shows it was forced."
+              : riderPacks
+                ? pending
+                  ? "Only if the photos cannot reach you: force this job past the review to ready for rider pickup. You will be asked why, and the order shows it was forced."
+                  : finishedReviewStatus(order) === "approved"
+                    ? "Only if the shop cannot mark it ready itself: force this job to ready for rider pickup. You will be asked why, and the order shows it was forced."
+                    : "Only if the shop cannot send photos and you have checked the finished work yourself: force this job to ready for rider pickup. You will be asked why, and the order shows it was forced."
+                : photoMissing
+                  ? "If you have seen the finished job yourself, you can move it on without the photo. You will be asked why."
+                  : "The shop has not marked this job ready for dispatch yet. You can move it on for them. You will be asked why."}
           </p>
           <Button variant="secondary" disabled={busy} onClick={onCorrect}>
             {riderPacks ? "Force to ready for pickup" : "Move to ready for dispatch"}
@@ -2590,7 +2634,9 @@ function FinishedWorkStep({
         {review
           ? `Finished work approved by ${who}, ${formatDateTime(review.at)}. `
           : "Finished work approved. "}
-        The shop marks it ready for rider pickup next.
+        {isExpressCounterPickup(order)
+          ? "The shop marks it ready for counter pickup next."
+          : "The shop marks it ready for rider pickup next."}
       </p>
     );
   }
@@ -2679,7 +2725,17 @@ function DeliveryStep({ order, hint }: { order: Order; hint?: string }) {
   const packagePhoto = packagePhotoEvidence(order);
 
   if (delivery.length === 0 && packagePhoto.length === 0) {
-    return <p className="text-body text-text-secondary m-0">{hint}</p>;
+    return (
+      <p className="text-body text-text-secondary m-0">
+        {isExpressCounterPickup(order)
+          ? order.state === "cancelled"
+            ? "Order cancelled before collection."
+            : isCollectedCounterPickup(order)
+              ? "Client collected at the shop counter with their pickup code."
+              : "The client collects at the shop counter with their pickup code."
+          : hint}
+      </p>
+    );
   }
 
   return (
@@ -2944,7 +3000,9 @@ function SpecRail({
             <>
               <dt className="text-caption text-text-muted">To the shop</dt>
               <dd className="text-body text-text-secondary m-0 tabular-nums">
-                {payout.releasedMinor !== null && payout.totalMinor !== null
+                {payout.noPayoutDue
+                  ? "Cash at the counter"
+                  : payout.releasedMinor !== null && payout.totalMinor !== null
                   ? `${formatPhp(payout.releasedMinor)} of ${formatPhp(payout.totalMinor)}`
                   : `${payout.releasedCount} of ${payout.count} shares`}
               </dd>

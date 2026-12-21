@@ -42,9 +42,10 @@ import type {
 } from "@/lib/api/types";
 import { milestoneIsClosed, milestoneReleaseBlocker } from "@/lib/api/constraints";
 import { formatDateTime, formatPhp } from "@/lib/format";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { milestoneName, milestoneProofSource } from "@/lib/order-state";
 import { changeExtrasOnStage } from "@/lib/order-changes";
-import { stageNeedsProof } from "@/lib/payout-plan";
+import { isCounterPickupStage, stageNeedsProof } from "@/lib/payout-plan";
 import { proofCountLabel } from "@/lib/payout-proofs";
 import {
   describeProof,
@@ -136,7 +137,10 @@ export function PayoutMilestones({
           const name = milestoneName(milestone);
           const needsProof = stageNeedsProof(order, milestone);
           // Agreed change extras ride on the final share as one transfer.
-          const extrasMinor = released || superseded ? 0 : changeExtrasOnStage(order, milestone);
+          const extrasMinor =
+            released || superseded || readiness === "no_payout_due"
+              ? 0
+              : changeExtrasOnStage(order, milestone);
 
           return (
             <AccordionItem key={milestone.code} value={milestone.code}>
@@ -219,11 +223,22 @@ export function PayoutMilestones({
                         deletable
                       />
                     </div>
-                  ) : needsProof ? (
+                  ) : needsProof && readiness !== "no_payout_due" ? (
                     <p className="text-body text-text-secondary m-0">
-                      No proof on file yet. {milestoneProofSource(milestone, order)}.
+                      {isExpressCounterPickup(order) && order.state === "cancelled"
+                        ? "Order cancelled before collection."
+                        : isCollectedCounterPickup(order)
+                          ? "Client collected at the shop counter with their pickup code."
+                          : `No proof on file yet. ${milestoneProofSource(milestone, order)}.`}
                     </p>
-                  ) : released ? null : (
+                  ) : released || readiness === "no_payout_due" ? null : isCounterPickupStage(order, milestone) ? (
+                    blocker === null ? (
+                      <p className="text-body text-text-secondary m-0">
+                        Client collected at the shop counter with their pickup code. No proof
+                        photo is needed.
+                      </p>
+                    ) : null
+                  ) : (
                     <p className="text-body text-text-secondary m-0">
                       Nothing to file for this share. It waits on the client&rsquo;s
                       complaint window closing with no claim open.
@@ -257,7 +272,7 @@ export function PayoutMilestones({
                     <p className="text-caption text-text-secondary m-0">
                       Ready. Release it with the action above the shares.
                     </p>
-                  ) : onRelease && !released && !superseded ? (
+                  ) : onRelease && !released && !superseded && readiness !== "no_payout_due" ? (
                     <div>
                       <Button
                         variant="secondary"
@@ -388,7 +403,7 @@ function Marker({ index, readiness }: { index: number; readiness: MilestoneReadi
       </span>
     );
   }
-  if (readiness === "superseded") {
+  if (readiness === "superseded" || readiness === "no_payout_due") {
     return (
       <span
         className={cn(base, "border-dashed border-outline text-text-muted")}

@@ -53,6 +53,7 @@ import { receiptScanMarkValue } from "@/lib/receipt-scan";
 import { formatDateTime, formatPhp } from "@/lib/format";
 import { basketShopCounts } from "@/lib/baskets";
 import { isExpressOrder, ORDER_SPEED_OPTIONS, orderSpeed } from "@/lib/express";
+import { isExpressCounterPickup } from "@/lib/express-shop";
 import { presentOrderState } from "@/lib/order-state";
 import { finishedReviewWaitingCount } from "@/lib/shop-handover";
 
@@ -225,6 +226,8 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
             );
           }
           const hold = action ? null : workHoldOf(order, context);
+          const counterPickupReady =
+            isExpressCounterPickup(order) && order.state === "ready_for_dispatch";
           return (
             <span
               className="text-body whitespace-nowrap"
@@ -236,8 +239,10 @@ export function OrdersQueue({ tree }: { tree: "ops" | "admin" }) {
               {action
                 ? OPERATIONS_ACTION_LABEL[action]
                 : hold
-                  ? workHoldLabel(hold, context)
-                  : waitingOn(order.state)}
+                  ? hold === "not_offered" && counterPickupReady
+                    ? "Client at counter"
+                    : workHoldLabel(hold, context)
+                  : waitingOn(order)}
             </span>
           );
         },
@@ -529,8 +534,10 @@ const SPEED_FACETS: DataTableFacet[] = [
 ];
 
 /** Whose move it is, when it is not Operations'. */
-function waitingOn(state: string): string {
-  switch (state) {
+function waitingOn(
+  order: Pick<Order, "state"> & Partial<Pick<Order, "orderType" | "fulfillmentMode">>,
+): string {
+  switch (order.state) {
     case "client_correction":
     case "awaiting_initial_payment":
     case "awaiting_downpayment":
@@ -541,7 +548,7 @@ function waitingOn(state: string): string {
     case "supplier_self_qc":
       return "Shop";
     case "ready_for_dispatch":
-      return "Assign rider";
+      return isExpressCounterPickup(order) ? "Client at counter" : "Assign rider";
     case "rider_assigned":
     case "picked_up":
     case "out_for_delivery":

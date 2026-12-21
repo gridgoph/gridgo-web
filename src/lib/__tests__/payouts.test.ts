@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { milestoneReleaseBlocker } from "@/lib/api/constraints";
 import type { Claim, Order, PayoutMilestone } from "@/lib/api/types";
+import { milestoneProofSource } from "@/lib/order-state";
 import {
   describeProof,
   milestoneProofs,
@@ -95,6 +97,7 @@ describe("payoutProgress", () => {
       totalMinor: 100_000,
       outstandingMinor: 50_000,
       supersededCount: 0,
+      noPayoutDue: false,
     });
   });
 
@@ -389,6 +392,7 @@ describe("after a client refund settlement", () => {
       totalMinor: 60_000,
       outstandingMinor: 20_000,
       supersededCount: 2,
+      noPayoutDue: false,
     });
     expect(payoutProgress(settled({ status: "released" }))).toMatchObject({
       releasedMinor: 60_000,
@@ -418,5 +422,123 @@ describe("after a client refund settlement", () => {
     expect(milestoneReadiness(paused, paused.payoutMilestones![0])).toBe("held");
     expect(payoutQueueGroup(paused)).toBe("held");
     expect(payoutSummary(paused)).toMatch(/^Paused for a client refund request/);
+  });
+});
+
+describe("counter pickup payout wording", () => {
+  const expressDelivered = milestone("delivered", {
+    label: "Express delivered",
+    sharePercent: 100,
+    amountMinor: 1_200,
+    status: "pending_pof",
+    releaseRequires: "delivery_proof",
+  });
+
+  it("names the client's pickup code at the counter before collection, even with handoverFlow rider_packs", () => {
+    const pickup = order({
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      state: "ready_for_dispatch",
+      deliveryEvidence: null,
+      payoutPlanVersion: 4,
+      payoutMilestones: [expressDelivered],
+    });
+    const text = payoutSummary(pickup);
+    expect(text).toMatch(/pickup code/i);
+    expect(text).toMatch(/counter/i);
+    expect(text).not.toMatch(/rider/i);
+
+    const blocker = milestoneReleaseBlocker(pickup, expressDelivered);
+    expect(blocker).toMatch(/pickup code/i);
+    expect(blocker).toMatch(/counter/i);
+    expect(blocker).not.toMatch(/rider/i);
+
+    const source = milestoneProofSource(expressDelivered, pickup);
+    expect(source).toMatch(/pickup code/i);
+    expect(source).toMatch(/counter/i);
+    expect(source).not.toMatch(/rider/i);
+  });
+
+  it("is ready to release after the client collects, with no deliveryEvidence and no proof", () => {
+    for (const state of [
+      "delivered",
+      "issue_window_open",
+      "completed",
+      "payout_released",
+    ] as const) {
+      const collected = order({
+        orderType: "express",
+        fulfillmentMode: "pickup",
+        handoverFlow: "rider_packs",
+        state,
+        deliveryEvidence: null,
+        payoutPlanVersion: 4,
+        payoutMilestones: [expressDelivered],
+        payments: { downpayment: { status: "confirmed", amountMinor: 1_950 } } as Order["payments"],
+      });
+      const summary = payoutSummary(collected);
+      expect(summary).toBe("Client collected at the shop counter. ₱12.00 is ready to release.");
+      expect(summary).not.toMatch(/waiting|rider|for delivered/i);
+
+      expect(milestoneReleaseBlocker(collected, expressDelivered)).toBeNull();
+
+      const source = milestoneProofSource(expressDelivered, collected);
+      expect(source).toMatch(/pickup code/i);
+      expect(source).not.toMatch(/rider/i);
+
+      expect(milestoneReadiness(collected, expressDelivered)).toBe("ready");
+      expect(payoutQueueGroup(collected)).toBe("ready");
+    }
+  });
+
+  it("never says collected or waiting for a code on a cancelled counter pickup", () => {
+    const cancelled = order({
+      orderType: "express",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      state: "cancelled",
+      deliveryEvidence: null,
+      payoutPlanVersion: 4,
+      payoutMilestones: [expressDelivered],
+    });
+    expect(payoutSummary(cancelled)).toBe("Order cancelled before collection.");
+    expect(milestoneReleaseBlocker(cancelled, expressDelivered)).toBe(
+      "Order cancelled before collection.",
+    );
+    expect(milestoneProofSource(expressDelivered, cancelled)).toBe(
+      "Order cancelled before collection",
+    );
+    expect(milestoneReadiness(cancelled, expressDelivered)).toBe("not_reached");
+  });
+
+  it("keeps rider wording for Express delivery and regular hub pickup orders", () => {
+    const expressDelivery = order({
+      orderType: "express",
+      fulfillmentMode: "delivery",
+      handoverFlow: "rider_packs",
+      state: "ready_for_dispatch",
+      payoutPlanVersion: 4,
+      payoutMilestones: [expressDelivered],
+    });
+    const hubPickup = order({
+      orderType: "standard",
+      fulfillmentMode: "pickup",
+      handoverFlow: "rider_packs",
+      state: "ready_for_dispatch",
+      payoutPlanVersion: 2,
+      payoutMilestones: [
+        milestone("delivered", {
+          sharePercent: 35,
+          amountMinor: 35_000,
+          status: "pending_pof",
+          releaseRequires: "delivery_proof",
+        }),
+      ],
+    });
+    expect(payoutSummary(expressDelivery)).toMatch(/rider's delivery photo/i);
+    expect(payoutSummary(hubPickup)).toMatch(/rider's delivery photo/i);
+    expect(milestoneProofSource(expressDelivered, expressDelivery)).toMatch(/rider/i);
+    expect(milestoneProofSource(hubPickup.payoutMilestones![0], hubPickup)).toMatch(/rider/i);
   });
 });

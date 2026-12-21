@@ -227,3 +227,119 @@ it("keeps the order on screen when the attempt history cannot be read", async ()
     within(section).getByRole("button", { name: "Give the rider an instruction" }),
   ).toBeEnabled();
 });
+
+it("describes counter pickup without a rider on ready, forced, collected and cancelled Express orders", async () => {
+  const basePickup = (): Order => ({
+    ...passedOrder(),
+    id: "order1",
+    title: "Express document print",
+    orderType: "express",
+    fulfillmentMode: "pickup",
+    handoverFlow: "rider_packs",
+    productionProgress: { status: "waiting_for_photo", photos: [] },
+    packingProgress: { status: "waiting_for_photo", photos: [] },
+    riderId: null,
+    pickupChecklist: undefined,
+    pickupCountItems: [],
+    deliveryEvidence: null,
+    payoutPlanVersion: 4,
+    payoutMilestones: [
+      {
+        code: "delivered",
+        label: "Express delivered",
+        sharePercent: 100,
+        amountMinor: 1_200,
+        status: "pending_pof",
+        releaseRequires: "delivery_proof",
+        pofFileIds: [],
+      },
+    ],
+  });
+
+  // 1. Ready at the shop counter (with productionProgress and forcedSteps)
+  order = {
+    ...basePickup(),
+    state: "ready_for_dispatch",
+    forcedByGridgo: true,
+    forcedSteps: [
+      {
+        at: "2026-12-16T08:15:00Z",
+        by: "ops_1",
+        role: "ops_admin",
+        from: "production",
+        to: "ready_for_dispatch",
+        reasonCode: "technical_issue",
+        note: "Shop phone failed",
+        skippedChecks: [],
+      },
+    ],
+  };
+  escalations = [];
+  render(<OrderWorkspace queueHref="/ops/orders" />);
+
+  expect(await screen.findByText("Ready for counter pickup")).toBeInTheDocument();
+  expect(screen.queryByText(/Ready for rider pickup/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Moved on with no progress photo/i)).not.toBeInTheDocument();
+  expect(screen.getByText("Opens once the client collects at the counter.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Client collects at the shop counter with their pickup code."),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Waiting on the client's pickup code at the shop counter."),
+  ).toBeInTheDocument();
+
+  // Forced pickup keeps the correction record under Handover without drawing rider steps.
+  await userEvent.click(screen.getByRole("button", { name: /^Handover/ }));
+  expect(screen.getByText(/Shop phone failed/)).toBeInTheDocument();
+  expect(screen.queryByText(/Rider checks the unpacked items/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Packed in front of the rider/i)).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: /Supplier payout/ }));
+  expect(
+    screen.getByText(/Confirmed when the client gives their pickup code at the shop counter/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/rider's delivery photo/i)).not.toBeInTheDocument();
+
+  cleanup();
+
+  // 2. Collected at the shop counter (issue_window_open, no deliveryEvidence)
+  order = {
+    ...basePickup(),
+    state: "issue_window_open",
+    issueWindowExpiresAt: "2026-12-17T08:15:00Z",
+    payments: { downpayment: { status: "confirmed", amountMinor: 1_950 } } as Order["payments"],
+  };
+  render(<OrderWorkspace queueHref="/ops/orders" />);
+
+  expect(await screen.findByText(/Client collected at the shop counter\. They can report an issue/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/^Client collected at the shop counter\. ₱[\d,.]+ is ready to release\.$/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Moved on with no progress photo/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Waiting on the client's pickup/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Waiting at the shop counter/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/rider/i)).not.toBeInTheDocument();
+
+  // A share that can be released opens its section on its own.
+  expect(screen.getByRole("button", { name: /^Release ₱/ })).toBeEnabled();
+  expect(
+    screen.getByText(/Confirmed by the client's pickup code at the shop counter/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/No proof on file yet/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/rider's delivery photo/i)).not.toBeInTheDocument();
+
+  cleanup();
+
+  // 3. Cancelled counter pickup never claims collection or waits for a pickup code
+  order = {
+    ...basePickup(),
+    state: "cancelled",
+  };
+  render(<OrderWorkspace queueHref="/ops/orders" />);
+
+  expect(await screen.findByText("Order cancelled.")).toBeInTheDocument();
+  expect(screen.getAllByText("Order cancelled before collection.").length).toBeGreaterThanOrEqual(3);
+  expect(screen.queryByText(/Client collected/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Waiting on the client's pickup/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Moved on with no progress photo/i)).not.toBeInTheDocument();
+});

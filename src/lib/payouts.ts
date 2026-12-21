@@ -3,8 +3,9 @@
  *
  * A shop is paid in shares of its own price, as many as the order's payout plan
  * has (`@/lib/payout-plan`). Each releases against what it waits on: the shop's
- * proof, the rider's delivery evidence, or — for the escrow plan's last share —
- * the complaint window closing with no claim open. These helpers answer, per
+ * proof, the rider's delivery evidence, the client's pickup code at the counter
+ * on an Express pickup, or — for the escrow plan's last share — the complaint
+ * window closing with no claim open. These helpers answer, per
  * order and per share, the three questions the payout desk asks: how much has
  * gone out, which share is next, and what is stopping it. Pure functions — no
  * React, no fetch.
@@ -23,11 +24,19 @@ import {
   milestoneIsClosed,
   milestoneIsReleased,
   milestoneIsSuperseded,
+  cashCounterPickupCopy,
   milestoneReleaseBlocker,
   orderHasPayoutHold,
   orderHasRefundHold,
 } from "@/lib/api/constraints";
 import type { EvidenceItem } from "@/lib/evidence";
+import {
+  isCashCounterPickup,
+  isCollectedCounterPickup,
+  isDisputedCounterPickup,
+  isExpressCounterPickup,
+  type CounterPickupPaymentFacts,
+} from "@/lib/express-shop";
 import { formatPhp } from "@/lib/format";
 import {
   milestoneName,
@@ -35,6 +44,7 @@ import {
   type StatePresentation,
 } from "@/lib/order-state";
 import {
+  isCounterPickupStage,
   isWindowStage,
   releaseRequirementOf,
   stageNeedsProof,
@@ -56,6 +66,8 @@ export type PayoutProgress = {
   outstandingMinor: number | null;
   /** Stages a refund settlement closed unpaid. */
   supersededCount: number;
+  /** The client pays the shop in cash at the counter, so nothing is left for GRIDGO to pay. */
+  noPayoutDue: boolean;
 };
 
 /**
@@ -72,7 +84,8 @@ export function liveSettlementPayouts(
 
 export function payoutProgress(
   order: Pick<Order, "payoutMilestones" | "supplierPriceMinor" | "supplierSettlement"> &
-    Partial<Pick<Order, "supplierSettlementPayouts">>,
+    Partial<Pick<Order, "supplierSettlementPayouts">> &
+    CounterPickupPaymentFacts,
 ): PayoutProgress {
   const all = order.payoutMilestones ?? [];
   const milestones = all.filter((m) => !milestoneIsSuperseded(m));
@@ -92,16 +105,20 @@ export function payoutProgress(
     ? released.reduce((sum, m) => sum + (m.amountMinor ?? 0), 0) +
       releasedSettlements.reduce((sum, p) => sum + p.amountMinor, 0)
     : (order.supplierSettlement?.supplierReleasedMinor ?? null);
+  const noPayoutDue =
+    isCashCounterPickup(order) && all.some((milestone) => !milestoneIsClosed(milestone));
   return {
     count: milestones.length + settlements.length,
     releasedCount: released.length + releasedSettlements.length,
     releasedMinor,
     totalMinor,
-    outstandingMinor:
-      releasedMinor !== null && totalMinor !== null
+    outstandingMinor: noPayoutDue
+      ? 0
+      : releasedMinor !== null && totalMinor !== null
         ? Math.max(0, totalMinor - releasedMinor)
         : null,
     supersededCount: all.length - milestones.length,
+    noPayoutDue,
   };
 }
 
@@ -121,7 +138,13 @@ export function sharesHeading(count: number): string {
 // ---------------------------------------------------------------------------
 
 export type MilestoneReadiness =
-  "released" | "superseded" | "ready" | "waiting_proof" | "held" | "not_reached";
+  | "released"
+  | "superseded"
+  | "no_payout_due"
+  | "ready"
+  | "waiting_proof"
+  | "held"
+  | "not_reached";
 
 /** Claim holds on this order that stop money moving. */
 export function activeHolds(order: Pick<Order, "id">, claims: readonly Claim[]): Claim[] {
@@ -129,6 +152,28 @@ export function activeHolds(order: Pick<Order, "id">, claims: readonly Claim[]):
     (claim) => claim.orderId === order.id && claimBlocksPayout(claim.status),
   );
 }
+
+/** A claim, an open refund request or a payment dispute stops every share. */
+function payoutIsHeld(
+  order: Pick<Order, "payoutHold"> &
+    Partial<Pick<Order, "refundHold">> &
+    CounterPickupPaymentFacts,
+  holds: readonly Claim[],
+): boolean {
+  return (
+    orderHasRefundHold(order) ||
+    orderHasPayoutHold(order) ||
+    isDisputedCounterPickup(order) ||
+    holds.length > 0
+  );
+}
+
+/** Nothing for GRIDGO to pay: the shop took the client's cash at its counter. */
+export const NO_PAYOUT_DUE: StatePresentation = {
+  label: "No payout due",
+  tone: "neutral",
+  icon: "ban",
+};
 
 export function milestoneReadiness(
   order: Pick<Order, "payoutHold" | "payments" | "state" | "deliveryEvidence"> &
@@ -140,7 +185,8 @@ export function milestoneReadiness(
 ): MilestoneReadiness {
   if (milestoneIsReleased(milestone)) return "released";
   if (milestoneIsSuperseded(milestone)) return "superseded";
-  if (orderHasRefundHold(order) || orderHasPayoutHold(order) || holds.length > 0) {
+  if (isCashCounterPickup(order)) return "no_payout_due";
+  if (payoutIsHeld(order, holds)) {
     return "held";
   }
   if (stageNeedsProof(order, milestone) && !milestoneHasProof(milestone)) {
@@ -157,6 +203,8 @@ export function presentReadiness(readiness: MilestoneReadiness): StatePresentati
     case "superseded":
       // Never "paid": this share closed unpaid when a refund was settled.
       return { label: "Replaced by settlement", tone: "neutral", icon: "ban" };
+    case "no_payout_due":
+      return NO_PAYOUT_DUE;
     case "ready":
       return { label: "Ready to release", tone: "info", icon: "circle-check" };
     case "waiting_proof":
@@ -359,7 +407,15 @@ type QueueOrder = Pick<
   Order,
   "payoutHold" | "payments" | "state" | "deliveryEvidence" | "payoutMilestones"
 > &
-  Partial<Pick<Order, "refundHold" | "supplierSettlementPayouts">> &
+  Partial<
+    Pick<
+      Order,
+      | "refundHold"
+      | "supplierSettlementPayouts"
+      | "supplierPriceMinor"
+      | "supplierSettlement"
+    >
+  > &
   PlanOrder;
 
 /** Settlement payouts still waiting to be recorded. */
@@ -386,12 +442,16 @@ export function payoutQueueGroup(
   holds: readonly Claim[] = [],
 ): PayoutQueueGroup {
   const milestones = order.payoutMilestones ?? [];
+  // Nothing to pay and nothing a hold could stop, so it never waits on a decision.
+  if (payoutProgress(order).noPayoutDue) {
+    return isCollectedCounterPickup(order) ? "settled" : "waiting";
+  }
   const pending = pendingSettlementPayouts(order);
   if (pending.length > 0) {
     return settlementPayoutHeld(order, holds) ? "held" : "ready";
   }
   if (milestones.length > 0 && milestones.every(milestoneIsClosed)) return "settled";
-  if (orderHasRefundHold(order) || orderHasPayoutHold(order) || holds.length > 0) {
+  if (payoutIsHeld(order, holds)) {
     return "held";
   }
   if (releasableMilestones(order, holds).length > 0) return "ready";
@@ -409,7 +469,12 @@ export function payoutSummary(
     | "supplierPriceMinor"
     | "supplierSettlement"
   > &
-    Partial<Pick<Order, "refundHold" | "supplierSettlementPayouts">> &
+    Partial<
+      Pick<
+        Order,
+        "refundHold" | "supplierSettlementPayouts" | "orderType" | "fulfillmentMode"
+      >
+    > &
     PlanOrder,
   holds: readonly Claim[] = [],
 ): string {
@@ -418,6 +483,7 @@ export function payoutSummary(
     return "Shares are set up when the shop accepts and names its price.";
   }
   const progress = payoutProgress(order);
+  if (progress.noPayoutDue) return cashCounterPickupCopy(order);
   const money = (minor: number | null) => (minor === null ? null : formatPhp(minor));
   const group = payoutQueueGroup(order, holds);
   const pending = pendingSettlementPayouts(order);
@@ -461,6 +527,11 @@ export function payoutSummary(
           ? `${closed} is ready to release, ${sum}.`
           : `${closed} is ready to release.`;
       }
+      if (isCounterPickupStage(order, ready[0])) {
+        return sum
+          ? `Client collected at the shop counter. ${sum} is ready to release.`
+          : "Client collected at the shop counter. The payout is ready to release.";
+      }
       const name = milestoneName(ready[0]);
       return sum ? `${name} ready to release, ${sum}.` : `${name} ready to release.`;
     }
@@ -471,11 +542,27 @@ export function payoutSummary(
   const next = nextMilestone(order);
   if (!next) return "Nothing to release yet.";
   const name = milestoneName(next);
+  if (
+    isCounterPickupStage(order, next) &&
+    order.state !== "cancelled" &&
+    !isCollectedCounterPickup(order)
+  ) {
+    return "Waiting on the client's pickup code at the shop counter.";
+  }
   if (stageNeedsProof(order, next) && !milestoneHasProof(next)) {
     const requirement = releaseRequirementOf(next);
-    return requirement === "delivery_proof" || requirement === "issue_window_closed"
-      ? `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`
-      : `Waiting on the shop's proof for ${name.toLowerCase()}.`;
+    if (requirement === "delivery_proof" || requirement === "issue_window_closed") {
+      if (isExpressCounterPickup(order)) {
+        if (order.state === "cancelled") {
+          return "Order cancelled before collection.";
+        }
+        return isCollectedCounterPickup(order)
+          ? "Client collected at the shop counter. Payout not released yet."
+          : "Waiting on the client's pickup code at the shop counter.";
+      }
+      return `Waiting on the rider's delivery photo for ${name.toLowerCase()}.`;
+    }
+    return `Waiting on the shop's proof for ${name.toLowerCase()}.`;
   }
   const blocker = milestoneReleaseBlocker(order, next);
   return blocker ?? `${name} is next.`;

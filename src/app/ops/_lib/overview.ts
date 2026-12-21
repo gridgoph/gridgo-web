@@ -3,8 +3,10 @@
  * Pure functions — no React, no fetch.
  */
 
+import { isDispatchOrder } from "@/app/ops/_lib/dispatch";
 import type { Claim, Issue, Order } from "@/lib/api/types";
 import { claimBlocksPayout } from "@/lib/api/constraints";
+import { isCashCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { primaryOpsAction } from "@/lib/ops-actions";
 import { presentOrderState } from "@/lib/order-state";
 import { balanceNotRequired } from "@/lib/payments";
@@ -50,15 +52,6 @@ const PRODUCTION_STATES = new Set([
   "payment_authorized",
   "production",
   "supplier_self_qc",
-]);
-const DELIVERY_STATES = new Set([
-  "ready_for_dispatch",
-  "rider_assigned",
-  "picked_up",
-  "out_for_delivery",
-  // A collected job on the office counter is still Operations' to move: it
-  // waits there until somebody releases it to the client.
-  "awaiting_collection",
 ]);
 const BLOCKED_STATES = new Set(["client_correction"]);
 const TERMINAL_STATES = new Set(["payout_released", "draft"]);
@@ -134,8 +127,15 @@ export function buildOverviewBuckets(
   const needsQa = active.filter((o) => QA_STATES.has(o.state));
   const payments = active.filter((o) => PAYMENT_REVIEW_STATES.has(o.state));
   const matching = active.filter((o) => MATCH_STATES.has(o.state));
-  const production = active.filter((o) => PRODUCTION_STATES.has(o.state));
-  const delivery = active.filter((o) => DELIVERY_STATES.has(o.state));
+  // A counter pickup stays at the shop until the client collects it, as on the
+  // Orders page, so a ready one counts here and not with the riders.
+  const production = active.filter(
+    (o) =>
+      PRODUCTION_STATES.has(o.state) ||
+      (o.state === "ready_for_dispatch" && isExpressCounterPickup(o)),
+  );
+  // The tile opens the dispatch board, so it counts what the board lists.
+  const delivery = active.filter(isDispatchOrder);
   const blocked = active.filter((o) => orderIsBlocked(o, claims, issues));
   const slaRisk = active.filter((o) => isSlaAtRisk(o, nowMs) || isSlaBreached(o, nowMs));
   const openEscalations = extras.openEscalations ?? 0;
@@ -285,7 +285,9 @@ export function pickOverviewNextAction(
   }
 
   // 3. Dispatch ready
-  const dispatchOrder = active.find((o) => o.state === "ready_for_dispatch");
+  const dispatchOrder = active.find(
+    (o) => o.state === "ready_for_dispatch" && isDispatchOrder(o),
+  );
   if (dispatchOrder) {
     return {
       title: "Assign a rider",
@@ -370,6 +372,7 @@ export function pickOverviewNextAction(
     (o) =>
       readyWindowShare(o) !== null ||
       (!o.payoutHold &&
+        !isCashCounterPickup(o) &&
         (o.payoutMilestones ?? []).some(
           (m) => m.status === "pof_attached" || m.pofFileIds.length > 0,
         ) &&

@@ -9,6 +9,7 @@
 
 import type { Claim, Order, PaymentRecord } from "@/lib/api/types";
 import { claimBlocksPayout, paymentIsSettled } from "@/lib/api/constraints";
+import { isCashCounterPickup } from "@/lib/express-shop";
 import { orderDeliverySplit } from "@/lib/delivery-split";
 import { orderFeeSplit } from "@/lib/organization-discount";
 import { listedInstallments, paymentOf } from "@/lib/payments";
@@ -119,13 +120,17 @@ export function rollupFinance(orders: Order[], claims: Claim[]): FinanceRollup {
   // A superseded stage was closed unpaid by a refund settlement: neither paid
   // nor owed. What the shop is still owed after it is its settlement payout.
   const milestones = live.flatMap((o) => o.payoutMilestones ?? []);
+  // The client paid these shops in cash at the counter: GRIDGO owes them nothing.
+  const owedMilestones = live
+    .filter((o) => !isCashCounterPickup(o))
+    .flatMap((o) => o.payoutMilestones ?? []);
   const settlements = live.flatMap((o) => o.supplierSettlementPayouts ?? []);
   const released = sum([
     ...milestones.filter((m) => m.status === "released").map((m) => m.amountMinor ?? 0),
     ...settlements.filter((p) => p.status === "released").map((p) => p.amountMinor),
   ]);
   const stillOwed = sum([
-    ...milestones
+    ...owedMilestones
       .filter((m) => m.status !== "released" && m.status !== "superseded")
       .map((m) => m.amountMinor ?? 0),
     ...settlements.filter((p) => p.status === "pending").map((p) => p.amountMinor),

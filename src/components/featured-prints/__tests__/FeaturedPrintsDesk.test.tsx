@@ -324,4 +324,89 @@ describe("FeaturedPrintsDesk", () => {
       await screen.findByText("Only Operations and Super Admin can change Featured Prints."),
     ).toBeInTheDocument();
   });
+
+  it("treats Express-only products as not public even when the staff read answers", async () => {
+    const askPrice = card("sci_express_ask", "Documents", 250);
+    const expressTable = card("sci_express_table", "Plans", 1500);
+    const regularExpress = card("sci_regular_express", "A4 Colour documents", 300);
+
+    getFeaturedPrintsMock.mockResolvedValue(setting(3, [flyers]));
+    listStaffCatalogItemsMock.mockResolvedValue({
+      items: [
+        {
+          shop: { supplierId: "user_shop", shopName: SHOP },
+          item: {
+            id: askPrice.id,
+            name: askPrice.name,
+            subcategoryCode: "document_printing",
+            basePriceMinor: 0,
+            pricingUnit: "per_page",
+            express: true,
+            expressPricing: { a4: { bw: 200 } },
+            template: { expressAskPrice: "documents" },
+            photos: [],
+            optionGroups: [],
+          },
+        },
+        {
+          shop: { supplierId: "user_shop", shopName: SHOP },
+          item: {
+            id: expressTable.id,
+            name: expressTable.name,
+            subcategoryCode: "blueprint_cad_plotting",
+            basePriceMinor: 1500,
+            pricingUnit: "per_unit",
+            express: true,
+            expressPricing: { plans: { whiteprint: { a2: { bw: 1500 } } } },
+            template: {
+              addProductsServiceId: "svc_plans",
+              addProductsExpress: "plans",
+            },
+            photos: [],
+            optionGroups: [],
+          },
+        },
+        {
+          shop: { supplierId: "user_shop", shopName: SHOP },
+          item: {
+            id: regularExpress.id,
+            name: regularExpress.name,
+            subcategoryCode: "document_printing",
+            basePriceMinor: 200,
+            pricingUnit: "per_page",
+            express: true,
+            expressPricing: { a4: { bw: 200 } },
+            photos: [],
+            optionGroups: [],
+          },
+        },
+      ],
+      shops: [{ supplierId: "user_shop", shopName: SHOP }],
+      total: 3,
+    });
+    getStaffPublicCatalogItemMock.mockImplementation(async (id: string) => {
+      const found = [askPrice, expressTable, regularExpress].find((item) => item.id === id);
+      if (!found) throw new ApiError(404, { error: "catalog_item_not_found" });
+      return {
+        item: {
+          ...found,
+          express: true,
+          expressPricing: { a4: { bw: 200 } },
+          optionGroups: [],
+        },
+      };
+    });
+
+    render(<FeaturedPrintsDesk />);
+    await screen.findByRole("list", { name: "Featured order" });
+    await screen.findByRole("button", { name: "Add A4 Colour documents" });
+
+    const results = screen.getByRole("list", { name: "Search results" });
+    expect(
+      within(results).getAllByText("Not on the client catalogue, so it cannot be featured."),
+    ).toHaveLength(2);
+    expect(within(results).queryByRole("button", { name: "Add Documents" })).not.toBeInTheDocument();
+    expect(within(results).queryByRole("button", { name: "Add Plans" })).not.toBeInTheDocument();
+    expect(within(results).getByRole("button", { name: "Add A4 Colour documents" })).toBeEnabled();
+  });
 });

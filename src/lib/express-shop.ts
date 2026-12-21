@@ -371,6 +371,70 @@ export function isExpressCounterPickup(
   return isExpressDocumentOrder(order) && order?.fulfillmentMode === "pickup";
 }
 
+const COUNTER_COLLECTED_STATES = new Set([
+  "delivered",
+  "issue_window_open",
+  "completed",
+  "payout_released",
+]);
+
+/** True once an Express counter pickup has been collected by the client at the shop counter. */
+export function isCollectedCounterPickup(
+  order: Partial<Pick<Order, "orderType" | "fulfillmentMode" | "state">> | null | undefined,
+): boolean {
+  return (
+    isExpressCounterPickup(order) &&
+    Boolean(order?.state && COUNTER_COLLECTED_STATES.has(order.state))
+  );
+}
+
+/** The order facts that say how a counter pickup was paid, and whether it is disputed. */
+export type CounterPickupPaymentFacts = Partial<
+  Pick<
+    Order,
+    | "orderType"
+    | "fulfillmentMode"
+    | "paymentMethod"
+    | "clientPayment"
+    | "payments"
+    | "expressOrder"
+    | "heldPayment"
+  >
+>;
+
+/**
+ * An Express counter pickup the client pays in cash at the shop. The shop keeps
+ * its own price out of that cash and owes GRIDGO the fee, so GRIDGO owes no
+ * payout (gridgo-api `src/shop-money.js` gives it an entitlement of 0).
+ *
+ * The API says so in four places. Any one is enough: missing it would pay the
+ * shop twice. Choosing cash is final on the API, so a QR order carries none.
+ * Cash on delivery (`order.cash`, paid to a rider) is a different plan.
+ */
+export function isCashCounterPickup(
+  order: CounterPickupPaymentFacts | null | undefined,
+): boolean {
+  if (!order || !isExpressCounterPickup(order)) return false;
+  const methods: unknown = order.clientPayment?.methods;
+  const payment = obj(obj(order.expressOrder)?.payment);
+  return (
+    order.paymentMethod === "counter_cash" ||
+    (Array.isArray(methods) && methods.includes("counter_cash")) ||
+    Object.values(order.payments ?? {}).some(
+      (installment) => installment?.confirmationSource === "counter_cash",
+    ) ||
+    payment?.method === "cash_at_pickup" ||
+    obj(payment?.release)?.method === "cash_at_pickup"
+  );
+}
+
+/** A counter pickup whose payment the client disputes. It holds the payout on its own. */
+export function isDisputedCounterPickup(
+  order: CounterPickupPaymentFacts | null | undefined,
+): boolean {
+  return isExpressCounterPickup(order) && order?.heldPayment?.status === "disputed";
+}
+
 export const PAYMENT_NOT_CHOSEN = "Payment not chosen yet";
 
 const PAYMENT_LINE: Record<PaymentKind, string> = {

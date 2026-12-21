@@ -1717,6 +1717,17 @@ export type Order = {
   /** Legacy roll-up summary. `payments` is the authoritative split. */
   paymentStatus: string;
   payments?: OrderPayments;
+  /**
+   * Which part of the money each installment carries. Ops / Super Admin and
+   * the assigned shop. `paymentCode` is the API's own name (`initial`,
+   * `final_online`); `gridgoFundedMinor` is the part a voucher pays.
+   */
+  paymentAllocations?: {
+    component: string;
+    paymentCode: string;
+    amountMinor: number;
+    gridgoFundedMinor?: number;
+  }[];
 
   /** True while an active claim hold exists on this order. */
   payoutHold?: boolean;
@@ -1990,8 +2001,12 @@ export type OrderChangePayout = {
   status: "pending" | "released" | "superseded";
   amountMinor: number;
   releaseRequires?: string;
-  reference?: string;
+  reference?: string | null;
+  /** When the extra was paid to the shop. */
   createdAt?: string;
+  /** The change it pays, on a released extra. */
+  changeId?: string;
+  receiptFileId?: string | null;
 };
 
 /**
@@ -2773,6 +2788,7 @@ export type WaitingShopResult = WaitingShopApproval | {
 
 export type PlatformSettings = OrderSwitches & {
   newOrderFlow?: { enabled: boolean };
+  oneOrderFlow?: { enabled: boolean };
   supplierOnboarding?: SupplierOnboardingSwitches;
   /**
    * The settings row's version, quoted back as `expectedVersion` on every
@@ -6125,6 +6141,13 @@ export type BigOrderRow = QueueIdentity & {
     assignedAdmin: StaffSummary | null;
     noteCount: number;
     shopNotes: string | null;
+    /** The last staff decision. A client's own cancel records none. */
+    decision?: {
+      action: "ready_for_standard_flow" | "closed";
+      reason: string | null;
+      at: string;
+      actor: StaffSummary | null;
+    } | null;
     triggers: {
       serviceId: string;
       serviceName: string;

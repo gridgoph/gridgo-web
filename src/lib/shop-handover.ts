@@ -285,7 +285,8 @@ export type ShopFinishedStep =
   | { stage: "approved"; submission: FinishedSubmission; review: FinishedReview }
   | { stage: "with_gridgo" };
 
-type ShopStepSource = ReviewSource & Partial<Pick<Order, "supplierId">>;
+type ShopStepSource = ReviewSource &
+  Partial<Pick<Order, "supplierId" | "orderType" | "fulfillmentMode">>;
 
 /** This shop's reviewed tries, oldest first: a replacement never reads another shop's. */
 function ownAttempts(order: ShopStepSource): FinishedAttempt[] {
@@ -338,6 +339,9 @@ export function shopHandoverChip(
     return { label: "Approved", tone: "success", icon: "circle-check" };
   }
   if (ridersPack(order) && order.state === "ready_for_dispatch") {
+    if (order.orderType === "express" && order.fulfillmentMode === "pickup") {
+      return { label: "Ready for the client", tone: "success", icon: "circle-check" };
+    }
     return { label: "Ready for rider pickup", tone: "success", icon: "circle-check" };
   }
   return null;

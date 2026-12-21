@@ -10,11 +10,15 @@
  * must never try to derive either.
  */
 
+import { isCashCounterPickup, type CounterPickupPaymentFacts } from "@/lib/express-shop";
 import { changeRequestsOf, finalPayoutStageCode } from "@/lib/order-changes";
 import type { Issue, Order, PayoutMilestone } from "@/lib/api/types";
 import { milestoneName, type StatusIconName, type StatusTone } from "@/lib/order-state";
 import {
+  CASH_PAYOUT_PLAN_VERSION,
+  EXPRESS_PAYOUT_PLAN_VERSION,
   isLegacyPayoutPlan,
+  payoutPlanVersionOf,
   releaseRequirementOf,
   shopProofStages,
   shopProofNotStarted,
@@ -53,7 +57,8 @@ export type SettlementPresentation = {
  */
 export function presentSettlement(
   order: Pick<Order, "state" | "payoutHold" | "payoutMilestones"> &
-    Partial<Pick<Order, "payoutPlanVersion" | "supplierSettlementPayouts">>,
+    Partial<Pick<Order, "payoutPlanVersion" | "supplierSettlementPayouts">> &
+    CounterPickupPaymentFacts,
 ): SettlementPresentation {
   const milestones = order.payoutMilestones ?? [];
   const released = milestones.filter((m) => m.status === "released").length;
@@ -83,6 +88,16 @@ export function presentSettlement(
       detail: settlement
         ? "A client refund was settled and your agreed settlement payout has been released."
         : "A client refund was settled. The shares already paid stay yours; nothing more is owed on this order.",
+    };
+  }
+
+  if (released < total && isCashCounterPickup(order)) {
+    return {
+      label: "No payout due",
+      tone: "neutral",
+      icon: "ban",
+      detail:
+        "The client pays you in cash at your counter, so GRIDGO sends no payout for this job.",
     };
   }
 
@@ -282,7 +297,10 @@ export function buildPayoutRows(
         outstandingMinor: plus(
           sumMilestones(
             milestones,
-            (m) => m.status !== "released" && m.status !== "superseded",
+            (m) =>
+              m.status !== "released" &&
+              m.status !== "superseded" &&
+              !isCashCounterPickup(order),
           ),
           settlementSum("pending"),
         ),
@@ -314,6 +332,31 @@ const PRODUCING = new Set([
 ]);
 
 const WINDOW_CLOSED = new Set(["completed", "payout_released"]);
+
+/** The client has the job, at the door or off the shop counter. */
+const HANDED_OVER = new Set([
+  "delivered",
+  "issue_window_open",
+  "completed",
+  "payout_released",
+]);
+
+/**
+ * Whether a paid change extra can go into the next GRIDGO payout. It waits
+ * for the plan's last share (gridgo-api `docs/SHOP_MONEY_API.md`, "Extras the
+ * client paid online"): the closed complaint window on plans 1 and 2, and the
+ * handover on Express and on an order the shop was paid for in cash.
+ */
+export function changeExtraPayable(order: Order): boolean {
+  if (WINDOW_CLOSED.has(order.state)) return true;
+  const version = payoutPlanVersionOf(order);
+  const fromHandover =
+    version === EXPRESS_PAYOUT_PLAN_VERSION ||
+    version === CASH_PAYOUT_PLAN_VERSION ||
+    Boolean(order.cash) ||
+    isCashCounterPickup(order);
+  return fromHandover && HANDED_OVER.has(order.state);
+}
 
 export type ShopEarnings = {
   totalMinor: number;
@@ -363,6 +406,8 @@ export function shopEarnings(order: Order): ShopEarnings {
       split.supersededMinor += amount;
       continue;
     }
+    // Paid to the shop in cash at its own counter: GRIDGO never sends it.
+    if (milestone.status !== "released" && isCashCounterPickup(order)) continue;
     split.totalMinor += amount;
     split.lateDeductionMinor += milestone.productionDeductionMinor ?? 0;
     if (milestone.status === "released") {
@@ -410,7 +455,7 @@ export function shopEarnings(order: Order): ShopEarnings {
     if (payout.status === "released") split.releasedMinor += payout.amountMinor;
     else if (hold === "claim") split.heldMinor += payout.amountMinor;
     else if (hold === "refund") split.pausedMinor += payout.amountMinor;
-    else if (WINDOW_CLOSED.has(order.state)) split.awaitingReleaseMinor += payout.amountMinor;
+    else if (changeExtraPayable(order)) split.awaitingReleaseMinor += payout.amountMinor;
     else split.laterMinor += payout.amountMinor;
   }
   return split;
@@ -501,6 +546,9 @@ export function statementMonthLabel(key: string): string {
   }).format(new Date(Date.UTC(year, month - 1, 15)));
 }
 
+/** A change extra paid on its own, in the words the transfer slip uses. */
+export const CHANGE_EXTRA_LABEL = "Paid change extra";
+
 export function releaseLines(jobs: Order[]): ReleaseLine[] {
   const lines: ReleaseLine[] = [];
   for (const job of jobs) {
@@ -511,9 +559,35 @@ export function releaseLines(jobs: Order[]): ReleaseLine[] {
           : sum,
       0,
     );
+    const finalCode = finalPayoutStageCode(job);
+    // A cash order's base is never released, so its extra is paid alone.
+    const paidWithFinalStage = (job.payoutMilestones ?? []).some(
+      (milestone) =>
+        milestone.code === finalCode &&
+        milestone.status === "released" &&
+        Boolean(milestone.releasedAt),
+    );
+    if (!paidWithFinalStage) {
+      for (const request of changeRequestsOf(job)) {
+        const payout = request.payout;
+        const releasedAt = payout?.createdAt ?? request.appliedAt;
+        if (request.status !== "applied" || payout?.status !== "released" || !releasedAt)
+          continue;
+        lines.push({
+          key: `${job.id}-change-${request.id}`,
+          orderId: job.id,
+          title: job.title,
+          label: CHANGE_EXTRA_LABEL,
+          amountMinor: payout.amountMinor,
+          releasedAt,
+          reference: payout.reference ?? null,
+          receiptFileId: payout.receiptFileId ?? null,
+        });
+      }
+    }
     for (const milestone of job.payoutMilestones ?? []) {
       if (milestone.status !== "released" || !milestone.releasedAt) continue;
-      const extras = milestone.code === finalPayoutStageCode(job) ? releasedExtras : 0;
+      const extras = milestone.code === finalCode ? releasedExtras : 0;
       lines.push({
         key: `${job.id}-${milestone.code}`,
         orderId: job.id,

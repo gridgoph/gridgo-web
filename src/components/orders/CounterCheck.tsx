@@ -26,6 +26,7 @@ import {
   type CountLine,
 } from "@/lib/counter-check";
 import { pickupEvidence } from "@/lib/evidence";
+import { isCollectedCounterPickup, isExpressCounterPickup } from "@/lib/express-shop";
 import { formatDateTime } from "@/lib/format";
 import { presentChecklistStatus, presentEscalationStatus } from "@/lib/order-state";
 import { cn } from "@/lib/utils";
@@ -216,6 +217,17 @@ function sentence(text: string): string {
 
 /** Before any attempt: what the rider will count, or why they cannot. */
 function BeforeCount({ order }: { order: Order }) {
+  if (isExpressCounterPickup(order)) {
+    return (
+      <p className="text-body text-text-secondary m-0">
+        {order.state === "cancelled"
+          ? "Order cancelled before collection."
+          : isCollectedCounterPickup(order)
+            ? "No rider collected this order. The client collected it at the shop counter with their pickup code."
+            : "No rider collects this order. The client collects it at the shop counter with their pickup code."}
+      </p>
+    );
+  }
   if (order.pickupCountItems === null && order.state === "rider_assigned") {
     return (
       <p
