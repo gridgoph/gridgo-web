@@ -171,13 +171,12 @@ Rules:
 
 | Need                           | Use                                                                                                                    |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Form layout + errors           | `Field` / `FieldGroup` / `FieldLabel` + `Input` / `Textarea` / `Select` / `Combobox` (`data-invalid` + `aria-invalid`) |
-| Dense queues                   | `DataTable` (`src/components/ui/data-table.tsx`) — TanStack Table; cards below 768px                                   |
-| Modal                          | `Dialog`                                                                                                               |
-| Tablet secondary detail        | `Sheet` or `Drawer`                                                                                                    |
-| Tabs / tooltips / toast        | `Tabs`, `Tooltip`, `toast` + root `Toaster`                                                                            |
-| Pagination / schedule / search | `Pagination`, `Calendar`, `Command`                                                                                    |
-| Loading / empty                | `LoadingBlock` / `Skeleton`, `EmptyState`                                                                              |
+| Form layout + errors           | `Field` / `FieldGroup` / `FieldLabel` + `Input` / `Textarea` / `Select` (`data-invalid` + `aria-invalid`) |
+| Dense queues                   | `DataTable` (`src/components/ui/data-table.tsx`) — TanStack Table; cards below 768px                       |
+| Modal                          | `Dialog`                                                                                                   |
+| Tablet secondary detail        | `Sheet`                                                                                                    |
+| Tabs / tooltips / toast        | `Tabs`, `Tooltip`, `toast` + root `Toaster`                                                                |
+| Loading / empty                | `LoadingBlock` / `Skeleton`, `EmptyState`                                                                  |
 
 Root layout already wraps `TooltipProvider` and `Toaster`.
 
@@ -370,7 +369,7 @@ The following shared surfaces mount one implementation for Operations and Super 
   projection. Nav is not a security boundary.
 - The selected rail item is marked by its **text and icon** in `--rail-active` only (ink on the light rail, where yellow on the wash measured 1.16:1; the action yellow on the dark rail) — no left bar, no yellow pill or yellow fill. The active row also keeps the default sidebar-accent wash (same quiet highlight hover uses). Do not force `data-active:bg-transparent`. Elsewhere, yellow is at most one `Button variant="primary"` on a page. The rail must never become a yellow column.
 - **Supplier rail exception** (shop redesign, the prototype's `.nv.on`/`.sub.on`, gridgo-web#424): in the supplier tree only, the active parent row is a solid ink pill (`SUPPLIER_ACTIVE_PARENT`) and the active sub-row a yellow tint (`SUPPLIER_ACTIVE_SUB`, `action-yellow` at /30, /18 in dark) in `AppShell.tsx`. The rail opens with the shop box (`ShopStatusPill`: shop name and one line from `GET /me/shop-status` read through My shop's `signOf`: "Open until …", "Night jobs until …", "Opens …" or "Closed" outside hours, "Closed for now" only for the Owner's manual close, plus " · Express off", linking Owners and Managers to Hours), its My shop group lists Listings, Capacity, Hours and closed days, and Shop details and team, and its footer carries Help and Get the phone app (`/supplier/phone-app`). Ops and Admin rails keep the rule above.
-- `ready: false` → rail row shows a “Soon” badge (`AppShell.tsx`).
+- `ready: false` → rail row shows a “Soon” badge (`AppShell.tsx`). The row is still a working link, so its route must exist.
 - When shipping a real page: set `ready: true` on that nav item and keep the same `href`.
 
 Header title: `contextTitleForPath(pathname, role)` (nested job/QA workspaces have special titles).
