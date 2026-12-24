@@ -143,13 +143,6 @@ export function presentPricingBasis(basis: string): string {
   }
 }
 
-export const PRICING_BASIS_OPTIONS = [
-  { value: "per_sqm", label: "Per square metre" },
-  { value: "per_pack", label: "Per pack" },
-  { value: "per_unit", label: "Per unit" },
-  { value: "per_hour", label: "Per hour" },
-] as const;
-
 /** Sort: action-needed first (draft/suspended), then pending, live, withdrawn. */
 export function sortServices(services: SupplierService[]): SupplierService[] {
   const rank = (state: string): number => {

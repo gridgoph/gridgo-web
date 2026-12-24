@@ -105,25 +105,3 @@ export function actionsForOps(state: string): OpsAction[] {
 export function primaryOpsAction(state: string): OpsAction | null {
   return actionsForOps(state).find((a) => a.primary) ?? null;
 }
-
-/**
- * What Operations owes this order when no transition is available — the step
- * lives on a dedicated surface rather than the transition endpoint.
- */
-export type OpsHandoff = {
-  label: string;
-  href: string;
-};
-
-export function opsHandoffForState(state: string): OpsHandoff | null {
-  switch (state) {
-    case "downpayment_review":
-      return { label: "Confirm the downpayment", href: "/ops/orders?stage=payment" };
-    case "rider_assigned":
-      return { label: "Check for a pickup escalation", href: "/ops/escalations" };
-    case "issue_window_open":
-      return { label: "Review the open issue", href: "/ops/recovery" };
-    default:
-      return null;
-  }
-}

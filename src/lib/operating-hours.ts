@@ -544,12 +544,6 @@ export function weekSummary(week: readonly WeeklyWindow[]): string[] {
   );
 }
 
-/** Closed weekdays by name: "Sunday". */
-export function closedWeekdays(week: readonly WeeklyWindow[]): string[] {
-  const open = new Set(week.map((window) => window.weekday));
-  return WEEKDAYS.filter(({ day }) => !open.has(day)).map(({ long }) => long);
-}
-
 /** The header line: open until when, or closed until when. */
 export function operatingStatusLine(
   hours: OperatingHours,

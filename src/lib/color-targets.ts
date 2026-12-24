@@ -144,10 +144,6 @@ export function exactColourCount(order: Pick<Order, "productionItems">): number 
   return (order.productionItems ?? []).reduce((sum, item) => sum + colorTargetsOf(item).length, 0);
 }
 
-export function exactColourCountLine(count: number): string {
-  return count === 1 ? "1 exact colour" : `${count} exact colours`;
-}
-
 // ---- what a swatch may claim ----
 
 export type SwatchKind = "exact" | "approximate" | "none";

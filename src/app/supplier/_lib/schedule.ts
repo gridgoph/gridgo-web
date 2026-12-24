@@ -139,19 +139,6 @@ export function isSameDay(a: Date, b: Date): boolean {
   return dayKeyFromDate(a) === dayKeyFromDate(b);
 }
 
-export function jobInRange(
-  job: Order,
-  range: DateRange,
-  timeZone = "Asia/Manila",
-): boolean {
-  const key = dayKeyForJob(job, timeZone);
-  if (!key) return false;
-  // Compare using local range day keys so UI range matches grid columns.
-  const startKey = dayKeyFromDate(range.start);
-  const endKey = dayKeyFromDate(range.end);
-  return key >= startKey && key <= endKey;
-}
-
 export type ScheduleEntry = {
   job: Order;
   dayKey: string | null;

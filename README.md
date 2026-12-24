@@ -1,12 +1,14 @@
 # GRIDGO Web Portal
 
-One Next.js application serving three role-gated experiences against the GRIDGO API:
+One Next.js application serving three role-gated workspaces against the GRIDGO API, plus the
+booth scanner page at `/staff/member-cards`:
 
 | Role             | Home              |
 | ---------------- | ----------------- |
 | Supplier partner | `/supplier/jobs`  |
 | Operations       | `/ops/orders`     |
 | Super Admin      | `/admin/overview` |
+| Booth staff      | `/staff/member-cards` |
 
 Clerk authenticates the person; Postgres memberships returned by the GRIDGO API authorize
 each role tree. The public sign-in screen names no account and offers no sign-up.

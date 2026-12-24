@@ -86,10 +86,6 @@ export function formatPieces(count: number): string {
   return count.toLocaleString("en-PH");
 }
 
-export function countsDisagree(lines: readonly CountLine[]): boolean {
-  return lines.some((line) => line.verdict === "short" || line.verdict === "extra");
-}
-
 export type CheckResult = {
   code: string;
   label: string;

@@ -93,12 +93,6 @@ export const REWARD_FILTERS: readonly {
   { value: "voided", label: "Voided" },
 ];
 
-export function rewardFilterOf(value: string | null): TesterRewardStatus | "all" {
-  return REWARD_FILTERS.some((f) => f.value === value)
-    ? (value as TesterRewardStatus | "all")
-    : "all";
-}
-
 export function rewardKindText(reward: Pick<TesterReward, "kind">): string {
   if (reward.kind === "bug_report") return "Bug report";
   return reward.kind === "referral" ? INVITE_A_FRIEND : "Five steps";
@@ -251,12 +245,6 @@ export const INVITE_FILTERS: readonly {
   { value: "joined", label: "Joined" },
   { value: "completed", label: "Completed" },
 ];
-
-export function inviteFilterOf(value: string | null): TesterInviteStatus | "all" {
-  return INVITE_FILTERS.some((f) => f.value === value)
-    ? (value as TesterInviteStatus | "all")
-    : "all";
-}
 
 function inviteStatusOf(invite: TesterInvite): TesterInviteStatus {
   if (invite.status) return invite.status;

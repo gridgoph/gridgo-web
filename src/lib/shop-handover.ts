@@ -217,9 +217,6 @@ export const FINISHED_SEND_BACK_REASONS = [
   "Some items are damaged or misprinted. Reprint those items and send new photos of the full run.",
 ] as const;
 
-/** The API keeps at most this much of a send-back reason. */
-export const FINISHED_SEND_BACK_MAX = 2000;
-
 /** The pending reviews, oldest submission first: the longest wait leads. */
 export function finishedReviewQueue<T extends ReviewSource>(orders: readonly T[]): T[] {
   return orders

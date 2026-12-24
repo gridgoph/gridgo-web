@@ -17,7 +17,6 @@ import type { StatusIconName, StatusTone } from "@/lib/order-state";
 import { formatDate } from "@/lib/format";
 
 export const PERFORMANCE_WINDOW_DAYS = 30;
-export const TOP_PICK_HIDE_DAYS = 7;
 
 const KIND_LABEL: Record<string, string> = {
   late_finish: "Late finish",

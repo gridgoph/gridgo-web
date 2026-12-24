@@ -38,7 +38,6 @@ export type PickupChatMessage = {
 export const PICKUP_MESSAGE_MAX = 1000;
 export const PICKUP_CHAT_IMAGE_PURPOSE = "pickup_chat_image";
 export const PICKUP_CHAT_IMAGE_MAX_COUNT = 4;
-export const PICKUP_CHAT_NOTICE = "pickup_chat_message";
 export const PICKUP_CHAT_POLL_MS = 5_000;
 export const PICKUP_CHAT_IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 

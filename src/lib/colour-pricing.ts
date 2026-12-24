@@ -545,38 +545,6 @@ export function quantityModeLabel(mode: QuantityMode | null): string {
   return "Not chosen";
 }
 
-/** What a quote status means for the person reading it. */
-export function quoteStatusLine(status: string): string {
-  switch (status) {
-    case "priced":
-      return "Every page has a shop price.";
-    case "needs_price_check":
-      return "At least one page falls in a tier the shop has not priced for this paper.";
-    case "fixed_price":
-      return "Fixed price per sheet. The colour reading is for the one-colour warning only.";
-    case "pending":
-      return "GRIDGO is still measuring the pages.";
-    case "failed":
-      return "GRIDGO could not read this file. The client can retry or replace it.";
-    case "configuration_required":
-      return "The client has not chosen a paper and layout yet.";
-    case "artwork_upload_required":
-      return "Links cannot be measured. The client needs to upload the file.";
-    case "quantity_mode_required":
-      return "The client has not chosen copies of each page or sets.";
-    case "analysis_limit":
-      return "This file was measured too many times. The client uploads a fresh original.";
-    case "unsupported":
-      return "This file type cannot be measured. The client replaces it.";
-    case "multiple_file_page_range_unsupported":
-      return "A page range covers one document only. The client splits the files across items.";
-    case "duplicate_artwork_unsupported":
-      return "The same file is attached twice. The client attaches it once and picks copies or sets.";
-    default:
-      return "Colour reading not complete.";
-  }
-}
-
 // ---------------------------------------------------------------------------
 // The price-check queue
 // ---------------------------------------------------------------------------
