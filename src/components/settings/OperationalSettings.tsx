@@ -16,7 +16,7 @@ import { useLiveReload } from "@/lib/live/useLiveReload";
  * see the split on every order. The screen shows both receipts side by side
  * so a rate change can be read as money before it is saved.
  *
- * The zone prices ship as placeholders, not the captain's — the screen marks
+ * The zone prices ship as placeholders — the screen marks
  * them so, because someone has to decide the real ones.
  *
  * Super Admin only (gridgo-web#112): mounted at `/admin/settings`, and the API

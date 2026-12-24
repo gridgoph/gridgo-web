@@ -1,5 +1,5 @@
 /**
- * Grouped rider pins on the live rider map (captain, 7 December 2026): riders
+ * Grouped rider pins on the live rider map: riders
  * whose pins would overlap at the current zoom are one numbered pin. A click
  * zooms to where they come apart; riders at one spot fan out round it with a
  * line back to where each really is, or are listed when the fan would not fit

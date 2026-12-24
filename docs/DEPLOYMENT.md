@@ -286,4 +286,4 @@ the pipeline ship it. Pinning is for when `main` cannot be fixed quickly enough.
 - API deployment and its CORS allowlist: `docs/DEPLOYMENT.md` in `gridgo-api`. The API must
   allow `https://gridgo-dash.talasora.com` as a browser origin, or the portal will load and
   then fail every call.
-- Design and product rules for anything user-facing: `AGENTS.md`.
+- Engineering guidance and project boundaries: `AGENTS.md`.

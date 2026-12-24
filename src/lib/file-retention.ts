@@ -21,8 +21,8 @@ export const FILE_RETENTION_DELETE_ACTION = "file.retention_delete";
 export const EARLY_DELETE_REASON_MAX = 2000;
 
 /**
- * The retention classes, in the order the screen lists them. Periods are the
- * captain's decision of 4 Oct 2026 as written in STORAGE_API.md; the API does
+ * The retention classes, in the order the screen lists them. Periods match
+ * STORAGE_API.md; the API does
  * not return them, so they are read-only words here, never a rule the
  * dashboard applies.
  */

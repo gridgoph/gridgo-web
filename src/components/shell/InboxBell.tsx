@@ -345,7 +345,7 @@ function bellTrigger(unreadCount: number, shopStyle: boolean) {
          * A plain span rather than <Badge>: tailwind-merge reads GRIDGO's type
          * utilities (text-caption, text-nav, …) as text colours and drops the
          * badge's own text colour, which painted the digits in the pill's
-         * colour — the "dot" the captain saw. Sitting a quarter off the corner
+         * colour, rendering as a dot. Sitting a quarter off the corner
          * keeps the bell itself uncovered.
          */
         <span

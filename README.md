@@ -56,8 +56,8 @@ explains why and what asserts it.
 ## Architecture
 
 - **App Router** with TypeScript strict and Tailwind v4
-- **Design tokens** ported from `gridgo-client` (`theme.ts` / `global.css`) — same hex values, no inventions
-- **Typed API client** in `src/lib/api` — pages never call `fetch` directly
+- **Design tokens** in `src/app/globals.css`, ported from `gridgo-client` (`theme.ts` / `global.css`)
+- **Typed API client** in `src/lib/api` for API requests
 - **Auth** via Clerk Google/email-password sessions; Clerk JWTs are sent as API bearer tokens
 - **Role gate** via fixed `/auth/me/supplier|ops|admin` projections in `RoleGate`; Postgres
   memberships, never Clerk claims, decide which tree is reachable
@@ -83,12 +83,9 @@ explains why and what asserts it.
 The header bell opens the **Desk** inbox. Its connection status and refresh behavior are
 described in [Live resource updates](docs/REALTIME_UPDATES.md).
 
-## Design rules (binding)
+## Design conventions
 
-See `AGENTS.md` and the design requirements document. Critical web rules:
-
-- Yellow budget: one page-level primary + at most one action-required chip in the first viewport — **no yellow row grids**
-- Status = icon + label + colour (readable in greyscale)
+- Status uses icon + label + colour (readable in greyscale)
 - Breakpoints: 360–767 / 768–1023 / 1024–1439 / 1440+
 - Table rows become labelled cards below 768px
 - Visible focus, keyboard nav, WCAG 2.2 AA

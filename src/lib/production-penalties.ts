@@ -33,7 +33,7 @@ export const PENALTY_TIERS: readonly ProductionPenaltyTier[] = [
   "severe",
 ];
 
-/** Shipped rates (the captain, 4 Oct 2026): 5% / 15% / 30%, deductions off. */
+/** Shipped rates: 5% / 15% / 30%, deductions off. */
 export const DEFAULT_PRODUCTION_PENALTY: ProductionPenaltyPolicy = {
   deductionsEnabled: false,
   minorBps: 500,
