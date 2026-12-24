@@ -38,7 +38,6 @@ export const CALL_HEARTBEAT_MS = 20_000;
 export const CALL_LEASE_MS = 90_000;
 export const CALL_INCOMING_NOTICE = "order_call_incoming";
 export const CALL_MISSED_NOTICE = "order_call_missed";
-export const CALL_RING_MS = 30_000;
 
 /** A browser without WebRTC. Messages stay available. */
 export const CALLS_NEED_BROWSER = "This browser cannot place a call. Use messages instead.";
