@@ -5,12 +5,10 @@
  * `navGroupsForRole(role)` only. Middleware + RoleGate still enforce
  * role path isolation — this list never grants cross-role access.
  *
- * `ROLE_NAV` is the flattened item list (titles, Coming Next, tests).
+ * `ROLE_NAV` is the flattened item list (titles, tests).
  * Do not maintain a second nav array in the shell.
  *
- * When `ready` is false, the route must serve a Coming Next placeholder so
- * the rail never 404s. Parallel page workers flip `ready` to true when the
- * real screen lands (or leave it false until then — the placeholder stays).
+ * When `ready` is false, AppShell shows a "Soon" badge on the rail row.
  */
 
 import type { Role } from "@/lib/api/types";
@@ -127,8 +125,7 @@ export type NavItem = {
   /** Icon key rendered by AppShell. */
   icon: NavIconKey;
   /**
-   * When false, the route is a Coming Next placeholder.
-   * Real screens set this true (or leave false until implemented).
+   * When false, AppShell shows a "Soon" badge on the rail row.
    */
   ready: boolean;
   /** Placeholder body — what the screen will do and which client helpers to use. */
