@@ -43,7 +43,7 @@ These are topic-specific implementation notes and historical compatibility detai
 | `src/components/orders/`                | Order-shaped views: `OrderWorkspace` (ops + Super Admin inbox), `MoneyBreakdown` (ops/super **only**), `PaymentSummary`, `MilestoneList`, `OrderMeta`, `Timeline`                                                                                                                                                                                                  |
 | `src/components/approvals/suspended-accounts.ts` | Suspended accounts across the approvals queue (`?show=suspended`, deep-linked from Roles) and Roles: banner wording, the legacy "Verification suspended" placeholder read as "no reason", and what reinstating restores. `ReinstateDialog` restores through `POST /approval-cases/:id/restore` with `restoreServiceIds` (lines `suspendedWithAccount` pre-ticked); without `suspendedServiceLines` from the API it restores the account only and says so. |
 | `src/app/admin/`                        | Super Admin surfaces — including `broadcast`, the push megaphone                                                                                                                                                                                                                                                                                                   |
-| `src/app/admin/tracker/` + `src/app/admin/_lib/tracker.ts` | Super Admin Tracker: the captain's sheet read live from GitHub issues labelled `tracker` (API contract `gridgo-api/docs/TRACKER_API.md`). Sections/statuses/filters/decision limits live in `_lib/tracker.ts`. Status is editable (confirmed, optional audit note), and Super Admin can pin/unpin shared priorities without changing status; a Needs decision item opens the Decision panel (text + up to 6 PNG/JPEG/WebP/PDF of 10 MB, uploaded as `tracker_decision` only on save; attachment links are signed and fetched on click). Above the text, the item's `decisionQuestions` render as radio groups (letter tile = radio, Recommended badge, Something else box) that write `Q1: A, Label.` lines into Your decision; rules in `_lib/tracker-decision.ts` (choices replace only the lines they wrote, never hand-edited ones). No questions but `decisionMarkdown` → read-only markdown, built as React elements, never HTML. `503 tracker_not_configured` is a calm "not connected yet" state, never an error. Sheet IDs repeat per section, so control names carry the requirement (`trackerItemName`). Screenshots: `docs/screenshots/tracker/`, `docs/screenshots/tracker-decision-options/` |
+| `src/app/admin/tracker/` + `src/app/admin/_lib/tracker.ts` | Super Admin Tracker: the tracker sheet read live from GitHub issues labelled `tracker` (API contract `gridgo-api/docs/TRACKER_API.md`). Sections/statuses/filters/decision limits live in `_lib/tracker.ts`. Status is editable (confirmed, optional audit note), and Super Admin can pin/unpin shared priorities without changing status; a Needs decision item opens the Decision panel (text + up to 6 PNG/JPEG/WebP/PDF of 10 MB, uploaded as `tracker_decision` only on save; attachment links are signed and fetched on click). Above the text, the item's `decisionQuestions` render as radio groups (letter tile = radio, Recommended badge, Something else box) that write `Q1: A, Label.` lines into Your decision; rules in `_lib/tracker-decision.ts` (choices replace only the lines they wrote, never hand-edited ones). No questions but `decisionMarkdown` → read-only markdown, built as React elements, never HTML. `503 tracker_not_configured` is a calm "not connected yet" state, never an error. Sheet IDs repeat per section, so control names carry the requirement (`trackerItemName`). Screenshots: `docs/screenshots/tracker/`, `docs/screenshots/tracker-decision-options/` |
 | `src/lib/design-links.ts` + `src/components/orders/DesignLinks.tsx` | Artwork design links (`productionItems[].artworkLinks`, contract "Artwork design links" in `gridgo-api/docs/ORDER_MATCH_API.md`): provider by host (never by `formatCode` alone), HTTPS-only hrefs, one row per link (provider glyph + name, opens in a new tab, Copy link). `OrderArtwork` is the artwork block wherever files are listed (workspace rail, QA step, supplier job via `OrderMeta`, `/ops/payouts/:id`). A link-only order reads "Design link: open it to get the file", never "None on file". Screenshots: `docs/screenshots/design-link/` |
 | `src/lib/evidence.ts` (`jobFileEvidence`) + `OrderMeta` | The shop's job page draws artwork/mockup plates (each with Download) from `productionItems[]` only, labelled by line ("Artwork · Flyers A5"); an item with several or labelled attachments draws `ArtworkAttachments` instead (`src/lib/artwork-attachments.ts`, also the GRIDGO Team's file check; screenshots `docs/screenshots/several-attachments/`); `artworkFileIds`/`mockupFileIds` are a fallback for orders with no lines. On a two-shop order the order-wide ids carry the other shop's files, and the API still lets either shop read them, so never mix the two lists on a supplier surface. Screenshots: `docs/screenshots/order-file-downloads/` |
 | `src/lib/receiptOcr.ts` + `src/components/orders/ReceiptReferenceOcr.tsx` | Reads the reference off a payment proof next to the workspace's Client reference; OCR never confirms a payment. The parser is a copy of `gridgo-client/lib/receiptOcr.ts`: change both together with the same tests. The image is read as bytes from `GET /files/:id/content` (`getFileContent`, the API's own origin), because dev storage is a local-network address that Chrome's Local Network Access check can block; any failure except a 403 falls back to the signed link (gridgo-client#180) |
@@ -77,8 +77,6 @@ These are topic-specific implementation notes and historical compatibility detai
 
 Ported from `gridgo-client/constants/theme.ts` and `global.css`.
 
-- **No new hex values.** Add tokens only if they exist in the mobile source of truth.
-- Yellow (`action-yellow`) is a finite budget: one primary CTA per screen/panel; dense queues must not become yellow grids.
 - Status is never colour alone — use `StatusChip` (icon + label).
 - `tailwind-merge` reads the type-scale utilities (`text-h3`, `text-body`, `text-caption`, `text-nav`, …) as text _colours_, so inside any `cn()`-merged primitive (`Badge`, `PopoverTitle`, `SheetTitle`, descriptions) a type utility silently drops the real colour class, or the colour drops the size. Keep type and colour classes off merged primitives (wrap the text in a plain `span`, or set the family inline) — this is why the Desk bell count once rendered as a blank dot.
 - Spacing base 4px; radii field 12 / card 16 / pill 999.
@@ -88,8 +86,7 @@ Ported from `gridgo-client/constants/theme.ts` and `global.css`.
   order — leaving `sm`/`2xl` at their defaults while redefining `md`/`lg`/`xl` puts the
   `sm` block last, and `sm:` then silently beats `lg:` and `xl:` at every width above
   640px. That flattens every responsive step on any element that uses both.
-- Face: **Instrument Sans** (`--font-sans` / `--font-bold` / …). Never reintroduce Geist,
-  Satoshi, or the shadcn default stack.
+- Face: **Instrument Sans** (`--font-sans` / `--font-bold` / …), replacing the earlier Geist and Satoshi stacks.
   Self-hosted from **one variable file** (`wght` 400–700) in `public/fonts`, in two
   subsets. **Both are required**: the peso sign (₱ U+20B1) is latin-ext, and this portal
   is mostly money — ship only the latin file and every price silently falls back to
@@ -102,13 +99,14 @@ Ported from `gridgo-client/constants/theme.ts` and `global.css`.
   adding an alias, not by changing call sites.
   Instrument Sans stops at **700**, so `--font-black` and `--font-brand` are no longer a
   distinct step from `--font-bold` — the former Satoshi Black (900) has no equivalent.
-  For shop ticket numbers, codes, and money only, self-hosted **Archivo** variable
+  Self-hosted **Archivo** variable
   (`public/fonts/Archivo-{latin,latin-ext}.woff2`, SIL OFL 1.1 in `Archivo-OFL.txt`) is
-  available strictly through the `gg-shop-num` utility class; Instrument Sans stays everywhere else.
+  exposed through the `gg-shop-num` utility class for shop ticket numbers, codes, and money;
+  Instrument Sans is used elsewhere.
 
 ## shadcn/ui foundation
 
-This portal uses **shadcn/ui** (Base UI, `base-nova` style) as the component foundation. **GRIDGO identity always wins** over stock shadcn look.
+This portal uses **shadcn/ui** (Base UI, `base-nova` style) as the component foundation, themed with GRIDGO tokens in `src/app/globals.css`.
 
 Component patterns are in `.agents/skills/shadcn/SKILL.md`. The portal uses Base UI and its shared toast manager.
 
@@ -119,9 +117,8 @@ npx shadcn@latest add <name>
 ```
 
 - Components land in `src/components/ui/`.
-- Do **not** re-theme each file with hard-coded colours. Theme is `src/app/globals.css`.
+- Theme variables live in `src/app/globals.css`.
 - After add, skim the file for focus rings / heights that violate the a11y floor (44×44, GRIDGO 2px outline) and align if needed — prefer global CSS over per-file paint.
-- Keep GRIDGO-specific components (`StatusChip`, `Logo`, `EmptyState`, `ErrorState`, `LoadingBlock`, `DataTable`) — they encode product rules shadcn does not.
 
 ### Token mapping (shadcn ← GRIDGO)
 
@@ -153,17 +150,13 @@ Light + dark pairs match mobile. With no explicit choice the device preference a
 | `destructive` / `danger`                | Error / decline path       | No                                            |
 | `ghost` / `link`                        | Quiet / text actions       | No (`link` may use brand gold for text links) |
 
-Rules:
-
-1. A bare `<Button>` is **outline**, never yellow.
-2. At most **one** `variant="primary"` on a page-level action surface. Dense queues use outline/secondary row actions.
-3. Do **not** map CSS `--primary` to action-yellow. That would yellow every stock control that uses `bg-primary`. Yellow is only the Button `primary` variant (and the skip-link / the active rail item on the dark rail).
+1. A bare `<Button>` defaults to the `outline` variant.
+2. CSS `--primary` maps to the monochrome structural fill; yellow is used on the Button `primary` variant, the skip link, and the active rail item on the dark rail.
 
 ### Shared component constraints
 
-- Palette / hex values (edit tokens in `globals.css` only)
 - Focus treatment: global 2px `outline` on `--foreground` — do not reintroduce `ring-3` as the only focus signal
-- Font stack (Instrument Sans via the `--font-*` aliases; Archivo strictly via `gg-shop-num` for shop numbers, codes, and money)
+- Font stack: Instrument Sans via the `--font-*` aliases; Archivo via `gg-shop-num` for shop numbers, codes, and money
 - Touch target floor (min 44×44)
 - Status meaning (always `StatusChip` with icon + label + tone)
 
@@ -182,8 +175,7 @@ Root layout already wraps `TooltipProvider` and `Toaster`.
 
 ### DataTable
 
-`src/components/ui/data-table.tsx` runs on **`@tanstack/react-table`** and follows the
-captain's own composition (`rxguard/src/components/data-table.tsx`): a column header that
+`src/components/ui/data-table.tsx` runs on **`@tanstack/react-table`**: a column header that
 is the sort control, a toolbar, faceted filters with live counts, a column-visibility
 menu, and pagination.
 
@@ -364,11 +356,11 @@ The following shared surfaces mount one implementation for Operations and Super 
 | `src/components/approvals/ServiceLines.tsx`       | `/ops/service-lines` and the Service-lines tab of `/admin/verification`       |
 | `src/components/riders/RiderLiveView.tsx`         | `/ops/riders`, `/admin/riders` (orders open in the caller's own tree) |
 
-- AppShell renders `navGroupsForRole(role, { testOperations })` only (a test operations login sees `TEST_OPERATIONS_NAV_IDS`). Do **not** maintain separate nav arrays in components.
+- AppShell renders `navGroupsForRole(role, { testOperations })` (a test operations login sees `TEST_OPERATIONS_NAV_IDS`) instead of separate nav arrays in components.
 - Middleware authenticates only; `RoleGate` refuses a role URL through its fixed database
   projection. Nav is not a security boundary.
-- The selected rail item is marked by its **text and icon** in `--rail-active` only (ink on the light rail, where yellow on the wash measured 1.16:1; the action yellow on the dark rail) — no left bar, no yellow pill or yellow fill. The active row also keeps the default sidebar-accent wash (same quiet highlight hover uses). Do not force `data-active:bg-transparent`. Elsewhere, yellow is at most one `Button variant="primary"` on a page. The rail must never become a yellow column.
-- **Supplier rail exception** (shop redesign, the prototype's `.nv.on`/`.sub.on`, gridgo-web#424): in the supplier tree only, the active parent row is a solid ink pill (`SUPPLIER_ACTIVE_PARENT`) and the active sub-row a yellow tint (`SUPPLIER_ACTIVE_SUB`, `action-yellow` at /30, /18 in dark) in `AppShell.tsx`. The rail opens with the shop box (`ShopStatusPill`: shop name and one line from `GET /me/shop-status` read through My shop's `signOf`: "Open until …", "Night jobs until …", "Opens …" or "Closed" outside hours, "Closed for now" only for the Owner's manual close, plus " · Express off", linking Owners and Managers to Hours), its My shop group lists Listings, Capacity, Hours and closed days, and Shop details and team, and its footer carries Help and Get the phone app (`/supplier/phone-app`). Ops and Admin rails keep the rule above.
+- The selected rail item is marked by its **text and icon** in `--rail-active` (ink on the light rail, where yellow on the wash measured 1.16:1; action yellow on the dark rail) with the default sidebar-accent wash.
+- **Supplier rail exception** (`AppShell.tsx`): in the supplier tree, the active parent row is a solid ink pill (`SUPPLIER_ACTIVE_PARENT`) and the active sub-row a yellow tint (`SUPPLIER_ACTIVE_SUB`, `action-yellow` at /30, /18 in dark). The rail opens with the shop box (`ShopStatusPill`: shop name and one line from `GET /me/shop-status` read through My shop's `signOf`: "Open until …", "Night jobs until …", "Opens …" or "Closed" outside hours, "Closed for now" only for the Owner's manual close, plus " · Express off", linking Owners and Managers to Hours), its My shop group lists Listings, Capacity, Hours and closed days, and Shop details and team, and its footer carries Help and Get the phone app (`/supplier/phone-app`). Ops and Admin rails use the default rail styling above.
 - `ready: false` → rail row shows a “Soon” badge (`AppShell.tsx`). The row is still a working link, so its route must exist.
 - When shipping a real page: set `ready: true` on that nav item and keep the same `href`.
 
@@ -378,31 +370,25 @@ Header title: `contextTitleForPath(pathname, role)` (nested job/QA workspaces ha
 
 - **One** `SidebarTrigger`, in the page header, left of the title. It is in the same place
   at every width and is what a collapsed rail leaves reachable. `SidebarRail` is the second
-  affordance — a drag/click edge, not a duplicate button. Do not add a trigger inside
-  `SidebarHeader`. Header padding is tight (`pl-1.5 pr-3`, `h-14`) so the trigger sits
+  affordance — a drag/click edge, not a duplicate button. Header padding is tight (`pl-1.5 pr-3`, `h-14`) so the trigger sits
   next to the rail instead of in a wide gutter.
 - Account chrome lives in `SidebarFooter` as shadcn/UAGC `NavUser`: a
   `SidebarMenuButton` trigger (initials, `user.name`, `roleLabel(role)`, chevron)
   that opens a `DropdownMenu` (identity header, Settings, Log out). The header
   has no account control. Settings links to `/admin/settings` for Super Admin only
-  and is omitted for Operations and suppliers — do not invent Billing, My Account, or a
-  profile page. Wrap every `DropdownMenuLabel` in `DropdownMenuGroup`.
-- Signed-in main column uses `p-3 md:px-4 md:py-3`. Do not reintroduce `xl:px-8 xl:py-8`.
+  and is omitted for Operations and suppliers. Wrap every `DropdownMenuLabel` in `DropdownMenuGroup`.
+- Signed-in main column uses `p-3 md:px-4 md:py-3`.
   Workspace/detail pages use a packed `lg:grid-cols-2` (not `xl:` — desktop is 1024px).
 - `--sidebar-width-icon` is `3.75rem`, not shadcn's `3rem`: GRIDGO's 44×44 control floor
   overrides shadcn's `size-8`, and a 3rem rail clips nav labels mid-word. Labels are
   hidden with `group-data-[collapsible=icon]:hidden` rather than left to width clipping.
 - Nav items use `tooltip={item.label}` so the collapsed rail is readable. Sub-rows
   (`menu-sub-button`) sit under the same 44px floor as rail rows in `globals.css`.
-- The `Logo` belongs in exactly two places: the sign-in screen, where identity is being
-  established — once, in the orientation column that answers "which GRIDGO site is this",
-  not also inside the card — and `SidebarHeader`, where it doubles as the home control. It
-  is furniture anywhere else. On collapse the wordmark goes and the mark stays.
+- The `Logo` is rendered in two places: the sign-in screen orientation column and `SidebarHeader` (where it doubles as the home control). On collapse the wordmark goes and the mark stays.
   The mark is the landing 3×3 grid (`src/components/ui/Logo.tsx`): top-right
   `--color-brand-logo`, center-right and bottom-right `--color-brand-logo-muted`,
   other six `currentColor` so they invert with `--foreground`.
-- Every `NavIconKey` maps to a distinct lucide icon. Two screens sharing a glyph teaches
-  nothing; if you add a nav entry, give it an icon no sibling already uses.
+- Every `NavIconKey` maps to a distinct lucide icon.
 
 ## Operational model v2
 
@@ -431,7 +417,7 @@ Use the order’s version. Plans 1 and 2 below cover legacy and regular escrow. 
 
 Render the stages the order carries, **in the API's array order**, by the API's `label`. Never a list of codes, never a percentage written into a screen. Ask `src/lib/payout-plan.ts` what a stage waits on (`releaseRequirementOf`, `stageNeedsProof`, `shopProofStages`, `windowStageOf`, `isLegacyStage`); `milestoneReleaseBlocker` explains each blocker before the click. Test fixtures for both plans: `src/test/payout-plans.ts`. Screenshots: `docs/screenshots/escrow/`. Any active claim holds every remaining stage.
 
-Releasing a share is a person scanning the shop's own receiving QR (GCash / Maya / bank) with a wallet app. That plate and its words live on the shop's payout account (`SupplierPayoutAccount`; contract "Supplier payout account" in the API doc). Operations reads it as `order.supplierPayoutAccount` and sees it on `/ops/payouts/:id` and inside `ReleaseMilestoneDialog` (`src/components/orders/PayoutDestination.tsx`). A supplier sets it on `/supplier/payout-account` (`SupplierPayoutSettings`) or in the supplier app. The plate is always drawn on white, even in the dark theme, because a wallet camera reads dark-on-light; it is private to that shop and Operations and never appears on a client-facing surface.
+Releasing a share is a person scanning the shop's own receiving QR (wallet / bank) with a wallet app. That plate and its words live on the shop's payout account (`SupplierPayoutAccount`; contract "Supplier payout account" in the API doc). Operations reads it as `order.supplierPayoutAccount` and sees it on `/ops/payouts/:id` and inside `ReleaseMilestoneDialog` (`src/components/orders/PayoutDestination.tsx`). A supplier sets it on `/supplier/payout-account` (`SupplierPayoutSettings`) or in the supplier app. The plate is always drawn on white, even in the dark theme, because a wallet camera reads dark-on-light; it is private to that shop and Operations and never appears on a client-facing surface.
 
 ### Retired payment and order features
 
@@ -447,7 +433,7 @@ Operations keeps two records on its workspaces, read from the audit log through 
 
 ### Delivery settings
 
-`issueWindowHours` and `deliveryFeeBands` live in configuration so they change without a release. `deliveryFeeBands` is the four fixed **delivery distance zones** (Nearby, Away, Long Distance, Out of Zone; default limits 5 / 10 / 15 km; gridgo-api#121 and #140, contract "Delivery distance zones" in the API doc): one table for the client's distance word and the delivery fee. Super Admin edits the upper limit of the first three (km on screen, whole metres to the API, 1 m–100 km, strictly increasing, inclusive; Out of Zone starts above Long Distance and never has a limit) and the prices, a flat fee on the first three and base + per-km on Out of Zone (whole distance, rounded up). Rows are never added, removed or renamed; saving sends the full four-row table. Never hard-code 5/10/15: read ranges from the bands (`zoneRange(zone, limits)`). Rules, the inline checks mirroring `400 invalid_delivery_zone_limit` / `delivery_zone_limits_not_increasing`, and the preview live in `src/lib/delivery-zones.ts`, the card in `src/components/settings/DeliveryZones.tsx`. The first shipped prices (₱25 / ₱50 / ₱75, Out of Zone ₱75 + ₱10/km) are **placeholders, not the captain's prices**: a row at that figure shows a Placeholder chip until someone sets a real one. Screenshots: `docs/screenshots/distance-zones/`, `docs/screenshots/zone-limits/`.
+`issueWindowHours` and `deliveryFeeBands` live in configuration so they change without a release. `deliveryFeeBands` is the four fixed **delivery distance zones** (Nearby, Away, Long Distance, Out of Zone; default limits 5 / 10 / 15 km; gridgo-api#121 and #140, contract "Delivery distance zones" in the API doc): one table for the client's distance word and the delivery fee. Super Admin edits the upper limit of the first three (km on screen, whole metres to the API, 1 m–100 km, strictly increasing, inclusive; Out of Zone starts above Long Distance and never has a limit) and the prices, a flat fee on the first three and base + per-km on Out of Zone (whole distance, rounded up). Rows are never added, removed or renamed; saving sends the full four-row table. Never hard-code 5/10/15: read ranges from the bands (`zoneRange(zone, limits)`). Rules, the inline checks mirroring `400 invalid_delivery_zone_limit` / `delivery_zone_limits_not_increasing`, and the preview live in `src/lib/delivery-zones.ts`, the card in `src/components/settings/DeliveryZones.tsx`. The initial shipped prices (₱25 / ₱50 / ₱75, Out of Zone ₱75 + ₱10/km) are placeholders: a row at that figure shows a Placeholder chip until updated. Screenshots: `docs/screenshots/distance-zones/`, `docs/screenshots/zone-limits/`.
 
 ## Push broadcasts
 
@@ -491,7 +477,7 @@ Three facts that are easy to break and expensive to discover:
 
 - **`NEXT_PUBLIC_API_URL` is compiled into the browser bundle at build time.** Supplying it
   as a runtime environment variable does nothing — the portal builds green, boots green,
-  and then calls `http://127.0.0.1:8787` from the captain's users' browsers. It travels as
+  and then calls `http://127.0.0.1:8787` from users' browsers. It travels as
   a Docker build argument, and `scripts/assert-api-url.mjs` greps the emitted client chunks
   to prove it landed. Never "fix" a wrong API URL by adding it to `docker-compose.yml`.
 - **The container must be named `gridgo-web`, listen on 3000, and join `gridgo-edge`.** The
