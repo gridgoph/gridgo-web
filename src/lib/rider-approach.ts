@@ -43,10 +43,6 @@ export function isGeoPoint(value: unknown): value is GeoPoint {
   );
 }
 
-export function toLonLat(point: GeoPoint): LonLat {
-  return [point.lng, point.lat];
-}
-
 export function haversineMetres(a: GeoPoint, b: GeoPoint): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);

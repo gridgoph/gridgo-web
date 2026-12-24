@@ -215,14 +215,6 @@ const PROOF_REACHED = new Set([
   "payout_released",
 ]);
 
-export function shopProofHint(code: ShopProofCode): string {
-  return SHOP_PROOF_WORDS[code]?.hint ?? GENERIC_SHOP_PROOF_HINT;
-}
-
-export function shopProofLabel(code: ShopProofCode): string {
-  return SHOP_PROOF_WORDS[code]?.label ?? "";
-}
-
 /**
  * The first shop milestone that is reached, not held, and still waiting on
  * evidence, in the order's own plan. The rider's delivery evidence and the

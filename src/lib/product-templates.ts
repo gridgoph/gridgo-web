@@ -659,15 +659,6 @@ export function fromPriceOfRows(
   return `${prices.length > 1 ? "From " : ""}${formatPhp(Math.min(...prices))} ${unitLabel(unit)}`;
 }
 
-/** Ticked option labels, in the template's order. */
-export function tickedLabels(
-  template: Pick<ProductTemplate, "options">,
-  rows: DraftRow[],
-): string[] {
-  const on = new Set(rows.filter((r) => r.on).map((r) => r.optionKey));
-  return template.options.filter((o) => on.has(o.key)).map((o) => o.label);
-}
-
 /** Is a ticked price outside GRIDGO's usual range? A hint, never a block. */
 export function outsideUsualRange(
   template: Pick<ProductTemplate, "priceRange">,
@@ -996,11 +987,6 @@ export function templateStanding(item: StandingInput): TemplateStanding {
       : "Clients can order it.",
     switchable: true,
   };
-}
-
-/** Does this product open the price table rather than the full builder? */
-export function opensPriceTable(template: TemplateFacts | null | undefined): boolean {
-  return Boolean(template?.managed || template?.needsPrice);
 }
 
 /** "2 need a price, 1 with prices from GRIDGO to confirm. Hidden from clients until you do." */

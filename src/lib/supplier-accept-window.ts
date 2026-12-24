@@ -101,22 +101,6 @@ export function answerByTime(deadlineAt: Date, now: Date = new Date()): string {
   return formatWhen(deadlineAt);
 }
 
-/** One line for a job card. Null when the job has no answer clock. */
-export function acceptWindowLine(window: AcceptWindow, now: Date = new Date()): string | null {
-  switch (window.kind) {
-    case "running": {
-      const minutes = Math.ceil(window.remainingMs / MINUTE_MS);
-      return minutes <= 1 ? "Under a minute left to answer" : `${minutes} min left to answer`;
-    }
-    case "spans_closed":
-      return `Answer by ${answerByTime(window.deadlineAt, now)}`;
-    case "expired":
-      return "Time to answer has run out";
-    default:
-      return null;
-  }
-}
-
 /**
  * How often a running hour should redraw. A window that pauses across closed
  * hours has no countdown, so it does not tick: the caller waits until

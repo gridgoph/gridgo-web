@@ -427,10 +427,3 @@ export function readyExampleLine(
   }
   return `A job that starts now is ready between ${shopDateTimeLabel(soonest)} and ${shopDateTimeLabel(latest)}.`;
 }
-
-/** The note under the example: what counts, and what can still push it later. */
-export function readyExampleNote(unit: ProductionUnit): string {
-  return unit === "hours"
-    ? "Hours count only while you are open, so a job that runs past closing finishes the next working day. Jobs already ahead of it can push it later."
-    : "Days you are closed don't count. Jobs already ahead of it can push it later.";
-}

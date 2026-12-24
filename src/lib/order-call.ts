@@ -36,8 +36,6 @@ export const CALL_PAIR = "pickup";
 export const CALL_POLL_MS = 2_000;
 export const CALL_HEARTBEAT_MS = 20_000;
 export const CALL_LEASE_MS = 90_000;
-export const CALL_INCOMING_NOTICE = "order_call_incoming";
-export const CALL_MISSED_NOTICE = "order_call_missed";
 
 /** A browser without WebRTC. Messages stay available. */
 export const CALLS_NEED_BROWSER = "This browser cannot place a call. Use messages instead.";
@@ -281,16 +279,6 @@ export function pickupCallEntry(riderFirstName: string | null, supported: boolea
       : CALLS_NEED_BROWSER,
     accessibilityLabel: `Call ${name} over the internet`,
   };
-}
-
-export function presentCallAlert(alert: { type?: string }): { title: string; body: string } | null {
-  if (alert.type === CALL_MISSED_NOTICE) {
-    return { title: "Missed call from the rider", body: "The rider collecting a job tried to call your shop. Open the job to call back." };
-  }
-  if (alert.type === CALL_INCOMING_NOTICE) {
-    return { title: "The rider called", body: "The rider collecting a job called your shop. Open the job to call back if you missed it." };
-  }
-  return null;
 }
 
 export type CallRefusal = "not_available" | "too_many" | "already_active" | "not_active" | "gone";
