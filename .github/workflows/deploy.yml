@@ -73,12 +73,7 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-      # Builds with the production API URL so this check exercises exactly what
-      # the image build compiles, then proves the URL reached the bundle.
-      - run: npm run build
-        env:
-          CLERK_SECRET_KEY: ${{ github.event_name == 'pull_request' && 'sk_test_gridgo_fork_pr_ci_only_not_a_secret' || secrets.CLERK_SECRET_KEY }}
-      - run: node scripts/assert-api-url.mjs
+      # The production build and its assertions run once, in the image job below.
 
   image:
     name: Build image
