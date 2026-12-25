@@ -142,8 +142,6 @@ jobs:
             GRIDGO_BUILD_TIME=${{ steps.meta.outputs.built_at }}
           secrets: |
             clerk_secret_key=${{ github.event_name == 'pull_request' && 'sk_test_gridgo_fork_pr_ci_only_not_a_secret' || secrets.CLERK_SECRET_KEY }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Assert the API URL is in the shipped image, not just the build
         run: |
