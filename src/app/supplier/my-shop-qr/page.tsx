@@ -147,7 +147,7 @@ function CounterSign({ shopId }: { shopId: string }) {
           <InfoRow
             icon={ScanQrCode}
             title="Scans this week"
-            detail="Clients who opened your page"
+            detail="Includes repeat scans and closed hours"
             count={shop.stats.scansThisWeek}
           />
           <InfoRow
@@ -159,7 +159,7 @@ function CounterSign({ shopId }: { shopId: string }) {
           <InfoRow
             icon={Gift}
             title="New GRIDGO users"
-            detail="They downloaded from your shop"
+            detail="New clients who first scanned here"
             count={shop.stats.newUsers}
           />
         </div>
@@ -170,7 +170,7 @@ function CounterSign({ shopId }: { shopId: string }) {
           <DialogContent>
             <DialogTitle>The counter sign</DialogTitle>
             <DialogDescription>
-              Print the QR at least 6 cm wide. Keep its white border.
+              Print at actual size. Keep the white border.
             </DialogDescription>
             <SignDownloads code={shop.code} shopId={shopId} />
           </DialogContent>

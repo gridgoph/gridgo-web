@@ -465,7 +465,11 @@ function failed(path: string, status: number, body: unknown, sentUnder?: number)
   // A worker refusal ends the turn that sent the request (never a later one)
   // before anyone can retry its token.
   if (error.kind === "forbidden") noteWorkerRefusal(error.code, sentUnder);
-  if (error.kind === "forbidden" && !path.startsWith("/auth/")) notifyForbidden(error);
+  // A disabled preview is indistinguishable from a missing feature on purpose.
+  // A missing individual code has its own error and must not end a preview.
+  const hiddenSign = status === 404 && error.code === "not_found" &&
+    /^\/(ops\/shop-codes|me\/shop-code)(?:\/|$)/.test(path);
+  if (hiddenSign || (error.kind === "forbidden" && !path.startsWith("/auth/"))) notifyForbidden(error);
   return error;
 }
 
@@ -591,7 +595,7 @@ type ForbiddenListener = (error: ApiError) => void;
 const forbiddenListeners = new Set<ForbiddenListener>();
 
 /**
- * Hear every 403 from a workspace endpoint. `RoleGate` uses it to re-check its
+ * Hear workspace 403s and hidden sign routes. `RoleGate` uses it to re-check its
  * projection, so access withdrawn mid-session (a suspended shop) ends the
  * workspace instead of being retried by every page and rail count. `/auth/*`
  * denials are excluded: `RoleGate` reads those directly.
