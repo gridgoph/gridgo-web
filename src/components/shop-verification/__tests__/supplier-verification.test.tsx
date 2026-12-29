@@ -36,6 +36,11 @@ vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof import("@/lib/api/client")>()),
   ...api,
 }));
+// Today loads the roster from its own module. A real request can settle
+// after this test's browser has already been torn down.
+vi.mock("@/lib/api/shop-team", () => ({
+  getMyShopTeam: async () => ({ members: [], invites: [] }),
+}));
 vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => undefined }));
 vi.mock("@/lib/auth/AuthProvider", () => ({ useAuth: () => ({ user: { name: "Owner", verificationStatus: "pending" } }) }));
 vi.mock("@/lib/auth/shop-access", async () => {
