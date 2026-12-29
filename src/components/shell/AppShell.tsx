@@ -188,6 +188,7 @@ import { ShopOwnerOnly } from "@/components/shop-team/ShopOwnerOnly";
 import { endWorkerTurn, WorkerBar } from "@/components/shop-device/WorkerBar";
 import { useShopDevice } from "@/components/shop-device/useShopDevice";
 import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
+import { useDesignPreview } from "@/lib/auth/design-preview";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useShellNavPath } from "@/lib/board-search";
 import { LiveProvider } from "@/lib/live/LiveProvider";
@@ -1135,6 +1136,7 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
   const closeMobile = () => setOpenMobile(false);
   const testOperations = useTestOperations();
   const shopAccess = useShopAccess();
+  const preview = useDesignPreview();
   const countSources = railCountSources(role, {
     testOperations,
     shopStaff: shopAccess.staff,
@@ -1170,7 +1172,7 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
                   className="text-body-lg truncate tracking-tight"
                   style={{ fontFamily: "var(--font-black)" }}
                 >
-                  GRIDGO
+                  {preview ? <>GRID<span className="gg-preview-go">GO</span></> : "GRIDGO"}
                 </span>
                 <span className="text-caption text-text-muted truncate">
                   {isSupplier ? "for shops" : workspaceLabel(role, shopAccess)}
@@ -1234,6 +1236,7 @@ function RailToggle() {
 
 export function AppShell({ role, testOperations = false, children }: Props) {
   const pathname = usePathname();
+  const preview = useDesignPreview();
   // A shop's Staff opens only the work pages. Any other supplier address
   // says "Owner only" without mounting the page, so it never reads; the API
   // refuses those routes on its own (`403 shop_owner_required`).
@@ -1299,6 +1302,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
         }}
       >
         <SidebarProvider
+          data-design-preview={preview || undefined}
           open={railOpen}
           onOpenChange={onRailOpenChange}
           // The rail has to clear GRIDGO's 44x44 control floor. shadcn's 3rem
