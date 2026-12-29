@@ -366,13 +366,34 @@ shop's filtered `shop.paper_prices_updated` audit link.
 
 `src/lib/paper-prices.ts` compares the draft with the versioned response.
 Changing a switch or narrowing equipment keeps saved prices. Only changed
-price cells are sent, in integer centavos. A blank clears a rate explicitly.
+price cells are sent, in integer centavos. A blank clears a removable rate.
 A scanner fee of zero means free scanning when the minimum is zero. Protected
 shared price boxes stay read-only and are omitted from edits.
 The editor keeps Add products plan pairs together and shows approved rates
 beside pending changes. A conflict requires reloading the selected shop.
 The width prompt follows `needsPrinterWidth` and saves only the chosen width.
-See `src/components/paper-prices/__tests__/` for the request and recovery tests.
+
+For older Documents listings, each size uses its own saved row. Only when
+that row is absent does the grid display and compare against `conversionPrices`.
+Never fill individual holes in a saved row, infer a missing rate or copy
+option prices into the PATCH. Editing a single Light price sends only that
+tier. Approval stays with the existing catalogue review flow.
+
+A size in `readOnlySizes` stays locked even if the listing is editable.
+`readOnlyReason` applies to the whole listing. Owners and managers can open
+the original listing prices or Add products. Operations must return a changed
+pending conversion for revision. Keep all option rates, stored B&W and Full,
+the last tier on a size and Light on a pending conversion. The API keeps its
+conversion token private, so a pending size without an approved matrix row
+is treated as a possible conversion. Restore the cleared rate to focus the
+size switch. Pausing a size is a separate choice. Only Save sends edits.
+
+See `src/components/paper-prices/__tests__/` and `src/lib/__tests__/paper-prices.test.ts`.
+Run `node scripts/preview-paper-prices.mjs --before` and then run it without
+`--before` for the current editor. The harness loads the original editor from
+the local integrated baseline and intercepts all requests. Local Playwright
+and Chromium can be selected with `PLAYWRIGHT_PATH` and `CHROMIUM`. Light and
+dark fixtures at 390 × 844 and 1440 × 960 go to the ignored `out/r12/` folder.
 
 ## Navigation contract
 
