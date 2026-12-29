@@ -266,6 +266,48 @@ it("lets managers change just one colour tier, preserves fractional money and re
   expect(save()).toBeDisabled();
 });
 
+it("keeps an unsaved plan size visible for correction before saving a narrower width", async () => {
+  const user = userEvent.setup();
+  request.mockResolvedValueOnce(reply(saved));
+  render(page());
+  await user.click(await screen.findByLabelText("Plans sizes and prices"));
+  await user.click(toggle("A0"));
+  await user.click(button("24 in"));
+  expect(save()).toBeDisabled();
+  expect(screen.getByText(/A0 has an unsaved change/)).toBeVisible();
+  await user.click(button("36 in"));
+  expect(toggle("A0")).not.toBeChecked();
+  await user.click(toggle("A0"));
+  await user.click(button("24 in"));
+  expect(save()).toBeEnabled();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("shows a saved 210 mm scanner and keeps the width on a fee-only save", async () => {
+  const user = userEvent.setup();
+  const compact = {
+    ...saved,
+    scanners: [{ ...saved.scanners[0], maxScanWidthMm: 210, scanFeesMinor: { a4: 505 } }],
+  };
+  request
+    .mockResolvedValueOnce(reply(compact))
+    .mockResolvedValueOnce(reply({ ...compact, version: "next" }));
+  render(page());
+  await user.click(await screen.findByLabelText("Scan and copy sizes and prices"));
+  expect(button("210 mm")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByLabelText("Scanner 1 A3 fee")).toBeNull();
+  await user.click(button("A3"));
+  expect(input("Scanner 1 A3 fee")).toBeVisible();
+  await user.click(button("210 mm"));
+  fill("Scanner 1 A4 fee", "7");
+  await user.click(save());
+  await screen.findByText("Changes saved.");
+  expect(body()).toEqual({
+    expectedVersion: "old",
+    scanners: [{ supplierServiceId: "a", scanFeesMinor: { a4: 700 } }],
+  });
+});
+
 it("sends only changed scanner lines and validates centavos, widths and hidden fees", async () => {
   const user = userEvent.setup();
   request

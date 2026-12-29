@@ -9,7 +9,6 @@ import type {
   PaperSettings,
   PrinterWidth,
   PrintService,
-  ScannerWidth,
 } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
 import {
@@ -23,6 +22,7 @@ import {
   printCell,
   printKey,
   type BlockedRemoval,
+  scannerOptions,
   scanSizes,
   sizeName,
   type PaperDraft,
@@ -69,7 +69,7 @@ function Choice<T extends number>({
   return (
     <div role="group" aria-label={title}>
       <p className="mb-2 font-bold">{title}</p>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={options.length === 4 ? "grid grid-cols-2 gap-2 sm:grid-cols-4" : "grid grid-cols-3 gap-2"}>
         {options.map(([width, label]) => (
           <Button
             key={width}
@@ -452,7 +452,7 @@ export function ScannerControls(props: Props) {
         const names = saved.listings
           .filter((item) => item.supplierServiceId === line.supplierServiceId)
           .map((item) => item.name);
-        const update = (values: { enabled?: boolean; maxScanWidthMm?: ScannerWidth }) =>
+        const update = (values: { enabled?: boolean; maxScanWidthMm?: number }) =>
           change({
             scanners: draft.scanners.map((s) => (s === line ? { ...s, ...values } : s)),
           });
@@ -472,13 +472,9 @@ export function ScannerControls(props: Props) {
                 change={(enabled) => update({ enabled })}
               />
             </div>
-            <Choice<ScannerWidth>
+            <Choice<number>
               title="Widest original your scanner takes"
-              options={[
-                [297, "A3"],
-                [610, "24 in"],
-                [914, "36 in"],
-              ]}
+              options={scannerOptions(saved.scanners[index].maxScanWidthMm)}
               value={line.maxScanWidthMm}
               choose={(maxScanWidthMm) => update({ maxScanWidthMm })}
             />

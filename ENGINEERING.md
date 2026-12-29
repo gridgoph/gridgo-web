@@ -354,6 +354,8 @@ fenced test Operations stay outside it. The ordinary navigation is unchanged.
 
 ## Paper and prices in design preview
 
+When a printer narrows, resolve unsaved wider size switches and prices before saving. A saved scanner width such as 210 mm stays selectable while editing. Only a new preset goes in the patch. Fee-only edits keep the stored measurement.
+
 See `gridgo-api/docs/PAPER_PRICES_API.md`. `/supplier/paper-prices` is under
 Listings and on the My shop rail. An active owner or manager can change prices
 and equipment. Staff with their own preview sign-in have just the three service

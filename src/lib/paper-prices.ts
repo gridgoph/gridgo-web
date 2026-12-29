@@ -37,7 +37,19 @@ export const sizeName = (size: string) =>
       : size[0].toUpperCase() + size.slice(1);
 export const planSizes = (width: PrinterWidth | null) =>
   width === 24 ? plans.slice(0, 4) : plans;
-export const scanSizes = (width: ScannerWidth | null) =>
+const scannerPresets: [ScannerWidth, string][] = [
+  [297, "A3"],
+  [610, "24 in"],
+  [914, "36 in"],
+];
+const isPreset = (width: number): width is ScannerWidth =>
+  scannerPresets.some(([mm]) => width === mm);
+export function scannerOptions(saved: number | null): [number, string][] {
+  return saved && !isPreset(saved)
+    ? [[saved, saved + " mm"], ...scannerPresets]
+    : scannerPresets;
+}
+export const scanSizes = (width: number | null) =>
   Object.keys(originals).filter((size) => width && originals[size] <= width);
 
 export type Tier = { label: string; key: string; paper?: PlanPaper };
@@ -177,7 +189,17 @@ export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
   }
   for (const product of ["documents", "plans"] as const) {
     const sizes = switches(saved.sizes[product], draft.sizes[product]);
-    if (sizes) (changes.sizes ??= {})[product] = sizes;
+    if (!sizes) continue;
+    if (product === "plans") {
+      for (const size of Object.keys(sizes)) {
+        if (!planSizes(printerWidthInches).includes(size)) {
+          errors["size:" + size] =
+            sizeName(size) + " has an unsaved change. Restore the wider setting to save or undo it first.";
+          delete sizes[size];
+        }
+      }
+    }
+    if (Object.keys(sizes).length) (changes.sizes ??= {})[product] = sizes;
   }
 
   for (const item of saved.listings) {
@@ -246,8 +268,10 @@ export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
       supplierServiceId: line.supplierServiceId,
     };
     if (line.enabled !== old.enabled) patch.enabled = line.enabled;
-    if (line.maxScanWidthMm && line.maxScanWidthMm !== old.maxScanWidthMm)
-      patch.maxScanWidthMm = line.maxScanWidthMm;
+    if (line.maxScanWidthMm && line.maxScanWidthMm !== old.maxScanWidthMm) {
+      if (isPreset(line.maxScanWidthMm)) patch.maxScanWidthMm = line.maxScanWidthMm;
+      else errors[line.supplierServiceId] = "Choose a supported scanner width.";
+    }
     for (const size of Object.keys(originals)) {
       const key = feeKey(line, size);
       if (!(key in inputs)) continue;

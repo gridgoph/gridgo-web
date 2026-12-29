@@ -107,11 +107,16 @@ try {
         canEdit: true,
         twoSided: true,
         trueScale: true,
-        printerWidthInches: null,
+        printerWidthInches: 36,
         needsPrinterWidth: false,
-        services: { documents: true, plans: false, scanCopy: false },
-        sizes: { documents: { a4: true, short: true, long: true, a3: true }, plans: {} },
-        scanners: [],
+        services: { documents: true, plans: true, scanCopy: true },
+        sizes: {
+          documents: { a4: true, short: true, long: true, a3: true },
+          plans: { a1: true, a0: true },
+        },
+        scanners: [
+          { supplierServiceId: "one", enabled: true, maxScanWidthMm: 210, scanFeesMinor: { a4: 700 } },
+        ],
         minimumScanFeeMinor: 500,
         listings: [
           { ...listing, conversionPrices: { long: { bw: 300, light: 500, full: 500 } } },
@@ -206,6 +211,19 @@ try {
           .filter({ visible: true })
           .first()
           .click();
+
+      await visit("supplier/paper-prices");
+      await click("Scan and copy sizes and prices");
+      const exact = page.getByRole("button", { name: "210 mm", exact: true });
+      assert.equal(await exact.count(), before ? 0 : 1);
+      if (!before) assert.equal(await exact.getAttribute("aria-pressed"), "true");
+      await snap("scanner");
+      await click("Back to services");
+      await click("Plans sizes and prices");
+      await page.getByRole("switch", { name: "A0", exact: true }).click();
+      await click("24 in");
+      assert.equal(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), !before);
+      await snap("narrow");
 
       await visit("supplier/paper-prices");
       await click("Documents sizes and prices");

@@ -6312,7 +6312,8 @@ export type PaperListing = {
 export type PaperScanner = {
   supplierServiceId: string;
   enabled: boolean;
-  maxScanWidthMm: ScannerWidth | null;
+  // Existing scanner measurements may be narrower than the editable presets.
+  maxScanWidthMm: number | null;
   scanFeesMinor: Record<string, number>;
 };
 export type PaperSettings = {
