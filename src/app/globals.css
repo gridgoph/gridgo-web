@@ -1298,6 +1298,16 @@ textarea:focus-visible,
 
 /* The preview rail also lives in a portal on phones. Keep its colours
    scoped to the signed-in shell and its own mobile sheet. */
+.gg-sign-success {
+  color: color-mix(in srgb, var(--color-success) 84%, var(--color-text-primary));
+}
+.gg-sign-pause[data-unchecked] {
+  background-color: #667085;
+  border-color: #667085;
+}
+.gg-sign-pause[data-unchecked] [data-slot="switch-thumb"] {
+  background-color: #fff;
+}
 .gg-preview-go {
   color: #f7bf00;
 }

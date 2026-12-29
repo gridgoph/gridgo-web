@@ -126,7 +126,7 @@ it("requires a change and a reason and sends the displayed version", async () =>
   });
 });
 
-it("requires a fresh read after a conflict and never repeats a stale change", async () => {
+it.each(["reload", "escape", "close"])("reloads a stale code after %s", async (exit) => {
   const user = userEvent.setup();
   request
     .mockResolvedValueOnce(Response.json({ shopCodes }))
@@ -139,7 +139,10 @@ it("requires a fresh read after a conflict and never repeats a stale change", as
   await user.click(screen.getByRole("switch"));
   await user.type(screen.getByRole("textbox"), "Repair");
   await user.click(screen.getByText("Save changes"));
-  await user.click(await screen.findByText("Reload codes"));
+  const reload = await screen.findByText("Reload codes");
+  if (exit === "escape") await user.keyboard("{Escape}");
+  else if (exit === "close") await user.click(screen.getByRole("button", { name: /close/i }));
+  else await user.click(reload);
   await waitFor(() => expect(screen.getAllByText("Paused").length).toBeGreaterThan(0));
   expect(request).toHaveBeenCalledTimes(3);
 });

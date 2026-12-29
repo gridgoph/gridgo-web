@@ -45,7 +45,7 @@ function InfoRow({
         <p className="text-caption text-text-secondary m-0">{detail}</p>
       </div>
       {count != null && (
-        <strong className="text-success bg-success/10 rounded-field px-3 py-1 tabular-nums">
+        <strong className="gg-sign-success bg-success/10 rounded-field px-3 py-1 tabular-nums">
           {count}
         </strong>
       )}

@@ -6281,8 +6281,8 @@ export type ShopCode = {
 };
 
 export type StaffShopCode = ShopCode & {
-  targetShopId: string;
-  targetShopName: string;
+  targetShopId: string | null;
+  targetShopName: string | null;
 };
 
-export type ShopCodeChanges = Partial<Pick<StaffShopCode, "paused" | "targetShopId" | "signStatus">>;
+export type ShopCodeChanges = Partial<Pick<StaffShopCode, "paused" | "signStatus">> & { targetShopId?: string };

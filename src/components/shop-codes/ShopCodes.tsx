@@ -36,7 +36,7 @@ const columns: DataTableColumn<StaffShopCode>[] = [
     header: "Status",
     cell: (row) => (
       <span
-        className={`inline-block rounded-field px-3 py-1 font-bold ${row.paused ? "bg-surface-variant text-text-secondary" : "bg-success/10 text-success"}`}
+        className={`inline-block rounded-field px-3 py-1 font-bold ${row.paused ? "bg-surface-variant text-text-secondary" : "bg-success/10 gg-sign-success"}`}
       >
         {row.paused ? "Paused" : "Active"}
       </span>

@@ -27,7 +27,7 @@ type Props = {
 
 export function ManageCode({ code, shops, canEdit, onClose, onSaved, onReload }: Props) {
   const [paused, setPaused] = useState(code.paused);
-  const [target, setTarget] = useState(code.targetShopId);
+  const [target, setTarget] = useState(code.targetShopId ?? "");
   const [sign, setSign] = useState(code.signStatus);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export function ManageCode({ code, shops, canEdit, onClose, onSaved, onReload }:
 
   const changes: ShopCodeChanges = {};
   if (paused !== code.paused) changes.paused = paused;
-  if (target !== code.targetShopId) changes.targetShopId = target;
+  if (target && target !== code.targetShopId) changes.targetShopId = target;
   if (sign !== code.signStatus) changes.signStatus = sign;
   const ready =
     canEdit &&
@@ -75,7 +75,10 @@ export function ManageCode({ code, shops, canEdit, onClose, onSaved, onReload }:
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !busy) {
+          if (stale) onReload();
+          else onClose();
+        }
       }}
     >
       <DialogContent
@@ -102,6 +105,7 @@ export function ManageCode({ code, shops, canEdit, onClose, onSaved, onReload }:
               <label className="flex min-h-11 items-center justify-between pr-3">
                 Pause code
                 <Switch
+                  className="gg-sign-pause"
                   aria-label="Pause code"
                   checked={paused}
                   onCheckedChange={setPaused}
@@ -116,8 +120,8 @@ export function ManageCode({ code, shops, canEdit, onClose, onSaved, onReload }:
                   onChange={(event) => setTarget(event.target.value)}
                 >
                   {!shops.some((shop) => shop.shopId === code.targetShopId) && (
-                    <option value={code.targetShopId}>
-                      {code.targetShopName || "Print shop"}
+                    <option value={code.targetShopId ?? ""}>
+                      {code.targetShopName || "Unavailable shop"}
                     </option>
                   )}
                   {shops.map((shop) => (
