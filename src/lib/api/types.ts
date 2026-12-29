@@ -338,7 +338,13 @@ export type RiderProfile = {
 
 export type AccountStatus = "active" | "suspended" | "removed";
 
+type DesignPreviewAccess = {
+  enabled: true;
+  minimumBuilds: { android: number; ios: number };
+};
+
 export type User = {
+  designPreview?: DesignPreviewAccess;
   id: string;
   email: string;
   name: string;
@@ -535,6 +541,7 @@ export type TesterRewardsPage = {
 
 /** Identity fields shared by every fixed `/auth/me/*` projection. */
 export type PortalIdentity = {
+  designPreview?: DesignPreviewAccess;
   id: string;
   email: string;
   name: string;
