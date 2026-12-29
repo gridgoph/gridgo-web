@@ -6305,6 +6305,9 @@ export type PaperListing = {
   table: boolean;
   expressPricing: PaperPricing | null;
   approvedExpressPricing: PaperPricing | null;
+  conversionPrices?: PaperRates;
+  readOnlySizes?: Record<string, string>;
+  readOnlyReason?: string;
 };
 export type PaperScanner = {
   supplierServiceId: string;

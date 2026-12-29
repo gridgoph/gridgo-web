@@ -78,6 +78,47 @@ export function rate(pricing: PaperPricing | null, size: string, tier: Tier) {
   return rows?.[size]?.[tier.key] ?? null;
 }
 
+// An explicit row replaces option pricing for that entire size. Never fill
+// individual holes in it, or use a different revision as the draft baseline.
+export function printCell(item: PaperListing, size: string, tier: Tier) {
+  const legacy = item.productType === "documents" && !item.table;
+  const stored = legacy ? (item.expressPricing as PaperRates | null)?.[size] : undefined;
+  const fallback = legacy && !stored ? item.conversionPrices?.[size] : undefined;
+  const initial = fallback
+    ? (fallback[tier.key] ?? null)
+    : rate(item.expressPricing, size, tier);
+  const approvedRow = (item.approvedExpressPricing as PaperRates | null)?.[size];
+  const protectedSize = !!item.readOnlySizes?.[size];
+  const editable =
+    item.editable &&
+    !item.readOnlyReason &&
+    !protectedSize &&
+    (!legacy || !!stored || initial != null);
+  // Pending conversions carry a private server token. Without a previous
+  // matrix row we cannot prove Light is removable either.
+  const canClear =
+    !legacy ||
+    (tier.key === "light" &&
+      (stored?.bw != null || stored?.full != null) &&
+      (item.reviewStatus === "approved" || !!approvedRow));
+  return {
+    initial,
+    editable,
+    canClear,
+    // No approved matrix does not mean a legacy option costs nothing.
+    approved:
+      legacy && !approvedRow ? undefined : rate(item.approvedExpressPricing, size, tier),
+  };
+}
+
+export type BlockedRemoval = {
+  itemId: string;
+  field: string;
+  size: string;
+  tier: string;
+  price: number;
+};
+
 export const priceText = (minor: number | null | undefined) =>
   minor == null ? "" : minorToPesosInput(minor).replace(/\.00$/, "");
 
@@ -123,11 +164,12 @@ function amount(text: string) {
 
 export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
   const changes: PaperChanges = {};
+  const blockedRemovals: BlockedRemoval[] = [];
   const errors: Record<string, string> = {};
   const { inputs, printerWidthInches } = draft;
   const services = switches(saved.services, draft.services);
   if (services) changes.services = services;
-  if (!saved.canEdit) return { changes, errors };
+  if (!saved.canEdit) return { changes, errors, blockedRemovals };
   if (printerWidthInches && saved.printerWidthInches !== printerWidthInches)
     changes.printerWidthInches = printerWidthInches;
   for (const key of ["twoSided", "trueScale"] as const) {
@@ -139,7 +181,7 @@ export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
   }
 
   for (const item of saved.listings) {
-    if (!item.editable) continue;
+    if (!item.editable || item.readOnlyReason) continue;
     const isPlan = item.productType === "plans";
     const docRates: PaperRates = {};
     const planRates: Partial<Record<PlanPaper, PaperRates>> = {};
@@ -149,12 +191,30 @@ export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
     for (const { size, label } of priceColumns(item, null)) {
       for (const tier of isPlan ? planTiers : documentTiers) {
         const key = printKey(item, size, tier);
-        const old = rate(item.expressPricing, size, tier);
+        const { initial: old, editable, canClear } = printCell(item, size, tier);
+        if (!editable) {
+          if (old !== null) remaining = true;
+          continue;
+        }
         const value = key in inputs ? amount(inputs[key]) : old;
         if (value !== null) remaining = true;
         if (value === old) continue;
         const field = item.name + " · " + label + " " + tier.label;
-        if (isPlan && !planSizes(printerWidthInches).includes(size)) {
+        if (value === null && old !== null && !canClear) {
+          remaining = true;
+          errors[key] =
+            field +
+            " must keep a price. Use the " +
+            label +
+            " switch to pause this size.";
+          blockedRemovals.push({
+            itemId: item.itemId,
+            field: key,
+            size,
+            tier: tier.label,
+            price: old,
+          });
+        } else if (isPlan && !planSizes(printerWidthInches).includes(size)) {
           errors[key] =
             field +
             " has an unsaved price. Restore the wider setting to save or undo it first.";
@@ -221,5 +281,5 @@ export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
       (changes.scanners ??= []).push(patch);
     }
   });
-  return { changes, errors };
+  return { changes, errors, blockedRemovals };
 }
