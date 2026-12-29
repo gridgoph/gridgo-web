@@ -97,6 +97,7 @@ export type NavIconKey =
   | "team"
   | "today"
   | "my-shop"
+  | "shop-code"
   | "price-changes"
   | "file-replacements"
   // Labeled rail groups: the parent row that folds a section's pages away.
@@ -1725,6 +1726,7 @@ export function isPortalRole(role: Role | string): role is PortalRole {
  * (`gridgoph/gridgo-api` docs/REVIEW_DATA_API.md).
  */
 export type NavScope = {
+  designPreview?: boolean;
   orderDesks?: { bigOrders: boolean; heldPayments: boolean };
   testOperations?: boolean;
   /**
@@ -1845,12 +1847,27 @@ export function navGroupsForRole(
 ): readonly NavGroup[] {
   if (!isPortalRole(role)) return [];
   const desks = scope.orderDesks;
-  const groups = desks
+  let groups = desks
     ? ROLE_NAV_GROUPS[role].map((group) => ({
         ...group,
         items: group.items.filter((item) => !item.orderDesk || desks[item.orderDesk]),
       }))
     : ROLE_NAV_GROUPS[role];
+  if (scope.designPreview && !scope.testOperations) {
+    const tree = role === "super_admin" ? "admin" : role === "ops_admin" ? "ops" : "supplier";
+    const id = `${tree}-shop-codes`;
+    const page = role === "supplier" ? "my-shop-qr" : "shop-codes";
+    const title = role === "supplier" ? "My shop QR" : "Shop codes";
+    const codes: NavGroup = {
+      id,
+      section: role === "supplier" ? "" : "Manage",
+      items: [{
+        id, href: `/${tree}/${page}`, label: title, title,
+        icon: "shop-code", ready: true, placeholderBody: "",
+      }],
+    };
+    groups = groups.flatMap(group => group.id === `${tree}-money` ? [codes, group] : [group]);
+  }
   if ((scope.shopStaff || scope.shopManager) && role === "supplier") {
     const ids = scope.shopManager ? SHOP_MANAGER_NAV_IDS : SHOP_STAFF_NAV_IDS;
     return groups
@@ -1903,9 +1920,10 @@ export function testOperationsAllowsPath(pathname: string): boolean {
 export function navItemForPath(
   pathname: string,
   role?: Role | string | null,
+  scope?: NavScope,
 ): NavItem | null {
   const pools: readonly NavItem[] = role
-    ? navForRole(role)
+    ? navForRole(role, scope)
     : Object.values(ROLE_NAV).flat();
 
   let best: NavItem | null = null;

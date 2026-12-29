@@ -227,6 +227,12 @@ export function RoleGate({ allow, children }: Props) {
   useEffect(() => {
     if (projectionStatus !== "allowed") return;
     return onForbidden((error) => {
+      if (error.status === 404 && error.code === "not_found") {
+        // Remove sensitive previews before the role fetch, also when it fails.
+        setPreview(null);
+        setAttempt((current) => current + 1);
+        return;
+      }
       // Any role re-checks on an account hold; only a shop re-checks on a
       // plain 403, because only its accreditation can withdraw it mid-session.
       if (allow !== "supplier" && !ACCOUNT_HOLD_CODES.has(error.code)) return;

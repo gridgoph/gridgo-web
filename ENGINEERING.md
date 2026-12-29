@@ -334,6 +334,24 @@ Do **not** mock data behind a real-looking screen. Do **not** edit `gridgo-api`.
 
 If a screen still needs a capability the GRIDGO API does not expose, show an honest unavailable state and note `needs-decision: missing endpoint …` — do not invent a second client.
 
+## Design preview and permanent shop codes
+
+See `gridgo-api/docs/DESIGN_PREVIEW_API.md` and `SHOP_CODES_API.md`. The fixed
+workspace response controls the in-memory preview in `RoleGate`. A matching
+account and literal `user.designPreview.enabled === true` are required. A failed
+check removes the preview, including on return to the tab. PIN workers and
+fenced test Operations stay outside it. The ordinary navigation is unchanged.
+
+- `/admin/shop-codes` and `/ops/shop-codes` show the same sign inventory and
+  authenticated downloads. Only Super Admin can change the destination,
+  paused state or sign status. Each save carries the displayed version, changed
+  fields and an audit reason. A conflict requires a fresh read.
+- `/supplier/my-shop-qr` requires an active owner in the selected shop. Reads,
+  sign requests and downloads carry that shop ID. The QR encodes only the
+  validated permanent URL. The rotating team invitation QR remains separate.
+- The page gates also protect direct links. The API authorizes every request.
+  See `src/components/shop-codes/__tests__/` for synthetic request and recovery tests.
+
 ## Navigation contract
 
 **Single source:** `src/lib/nav.ts` → `ROLE_NAV_GROUPS` (rail sections) and flattened `ROLE_NAV` (items). Overview / Orders / Jobs stay top-level as plain rows; every labeled group (Work queue / Field & delivery / Express / People & shops / Money / Marketing / Legal & privacy for ops; Work queue / Field & delivery / Express / People & shops / Catalogue / Money / Marketing / Legal & privacy / System for admin; To do / Money / My shop for suppliers, with Messages a plain row between them, the phone app's four sections; a `railHidden` item stays routable and is linked from My shop instead of the rail) is a collapsible parent row — group `icon` + label + chevron — with its pages as indented sub-rows on a guide line. The group holding the current page opens itself; other groups remember the person's choice, and the whole-rail fold is remembered too (`src/components/shell/rail-state.ts`, localStorage). In the icon rail a group opens its pages in a flyout. Small muted section headings (sidebar-07) sit above runs of groups — each `NavGroup.section`; ops Desk / Work / Manage, admin Desk / Work / Manage / Platform, none for suppliers — and drop out on the icon rail. Count badges sit inline right after a label, never at the far edge: `NavItem.count` names the source, `src/lib/nav-counts.ts` owns sums, wording ("Orders, 3 need action" as the row's `aria-label`) and 99+, and `src/lib/live/useNavCounts.tsx` reads each source once per rail from an existing list endpoint (never a rail-only endpoint). Yellow only for orders waiting on Operations; other counts are monochrome. A folded group shows its filled total; an open group shows an outlined total only when two or more rows are counted; the icon rail puts the total on the group icon and per-page counts in the flyout. Screenshots: `docs/screenshots/sidebar/`.
