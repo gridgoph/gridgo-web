@@ -1295,3 +1295,60 @@ textarea:focus-visible,
   color: var(--shop-label-cash-fg);
   border-color: var(--shop-label-cash-border);
 }
+
+/* The preview rail also lives in a portal on phones. Keep its colours
+   scoped to the signed-in shell and its own mobile sheet. */
+.gg-preview-go {
+  color: #f7bf00;
+}
+.dark .gg-preview-go {
+  color: #ffde58;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .gg-preview-go {
+    color: #ffde58;
+  }
+}
+[data-sidebar="sidebar"]:has(.gg-preview-go) {
+  --sidebar: #141414;
+  --sidebar-foreground: #ddd;
+  --sidebar-accent: #2e2e2e;
+  --sidebar-accent-foreground: #fff;
+  --sidebar-border: #2e2e2e;
+  --sidebar-ring: #ffde58;
+  --foreground: #fff;
+  --color-text-primary: #f0f0f0;
+  --color-text-muted: #aaa;
+  --color-text-secondary: #ccc;
+  --color-brand-logo-muted: #888;
+  color: var(--sidebar-foreground);
+  background: var(--sidebar);
+}
+[data-sidebar="sidebar"]:has(.gg-preview-go) [data-active] {
+  background: var(--color-action-yellow);
+  color: var(--color-action-yellow-on);
+  border-radius: 12px;
+}
+[data-sidebar="sidebar"]:has(.gg-preview-go) [data-active] > svg {
+  color: inherit;
+}
+[data-design-preview] .gg-card,
+[data-design-preview] .gg-card-flush {
+  border-radius: 18px;
+}
+[data-design-preview] [data-slot="sidebar-inset"] > header {
+  background: var(--color-canvas);
+  border-bottom: none;
+  min-height: 4.5rem;
+  padding-inline: 1rem;
+}
+[data-design-preview] header h1 {
+  font-family: var(--font-bold);
+  font-size: clamp(1.125rem, 2vw, 1.75rem);
+  line-height: 1.25;
+}
+@media (min-width: 768px) {
+  [data-design-preview] #main-content {
+    padding: 0 28px 28px;
+  }
+}
