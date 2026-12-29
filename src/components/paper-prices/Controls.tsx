@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,8 +20,9 @@ import {
   planTiers,
   priceColumns,
   priceText,
+  printCell,
   printKey,
-  rate,
+  type BlockedRemoval,
   scanSizes,
   sizeName,
   type PaperDraft,
@@ -30,10 +32,12 @@ export const card = "rounded-[18px] border border-outline bg-surface p-4";
 export const hint = "text-sm text-text-secondary";
 
 export function Toggle({
+  id,
   label,
   checked,
   change,
 }: {
+  id?: string;
   label: string;
   checked: boolean;
   change: (value: boolean) => void;
@@ -41,6 +45,7 @@ export function Toggle({
   return (
     <label className="flex min-h-11 min-w-12 shrink-0 cursor-pointer items-center justify-center">
       <Switch
+        id={id}
         aria-label={label}
         className="gg-sign-pause data-checked:bg-success [&_[data-slot=switch-thumb]]:bg-white scale-125"
         checked={checked}
@@ -117,6 +122,7 @@ function Money({
   label,
   initial,
   disabled,
+  locked,
   approved,
   draft,
   change,
@@ -127,6 +133,7 @@ function Money({
   label: string;
   initial: number | null;
   disabled?: boolean;
+  locked?: boolean;
   approved?: number | null;
   fee?: boolean;
 }) {
@@ -142,15 +149,22 @@ function Money({
             ₱
           </span>
         )}
+        {locked && !value && (
+          <LockKeyhole
+            aria-hidden
+            className="pointer-events-none absolute inset-0 m-auto size-4 text-text-secondary"
+          />
+        )}
         <Input
           aria-label={label}
+          aria-description={locked ? "Protected listing price" : undefined}
           inputMode={fee ? "decimal" : "numeric"}
-          placeholder="—"
+          placeholder={locked ? "" : "—"}
           value={value}
           aria-invalid={!!errors[field]}
           disabled={disabled}
           className={
-            "h-11 px-1 text-center font-semibold tabular-nums placeholder-shown:border-dashed placeholder-shown:bg-muted " +
+            "h-11 px-1 text-center font-semibold tabular-nums disabled:bg-muted disabled:opacity-100 placeholder-shown:border-dashed placeholder-shown:bg-muted " +
             (value ? "pl-3" : "")
           }
           onChange={(event) =>
@@ -175,6 +189,8 @@ function Missing({ supplier, children }: { supplier: boolean; children: ReactNod
         <Link
           className="inline-flex min-h-11 items-center font-bold underline"
           href="/supplier/catalogue/add"
+          target="_blank"
+          rel="noopener noreferrer"
         >
           Add products
         </Link>
@@ -185,10 +201,26 @@ function Missing({ supplier, children }: { supplier: boolean; children: ReactNod
   );
 }
 
-function PriceGrid({ item, ...props }: Props & { item: PaperListing }) {
+function PriceGrid({
+  item,
+  blockedRemovals,
+  ...props
+}: Props & { item: PaperListing; blockedRemovals: BlockedRemoval[] }) {
   const { draft, supplier } = props;
   const isPlan = item.productType === "plans";
   const columns = priceColumns(item, draft.printerWidthInches);
+  const protectedSizes = columns
+    .filter(({ size }) => item.readOnlySizes?.[size])
+    .map(({ label }) => label);
+  const fallbackSizes = columns
+    .filter(
+      ({ size }) =>
+        item.conversionPrices?.[size] &&
+        !(item.expressPricing && size in item.expressPricing),
+    )
+    .map(({ label }) => label);
+  const conflict = item.readOnlyReason === "legacy_option_price_conflict";
+  const changed = item.readOnlyReason === "legacy_conversion_changed";
   const status =
     item.reviewStatus === "approved"
       ? "Approved"
@@ -201,14 +233,41 @@ function PriceGrid({ item, ...props }: Props & { item: PaperListing }) {
         <h3 className="font-bold">{item.name}</h3>
         <span className={hint}>{status}</span>
       </div>
-      {!item.editable && (
-        <Missing supplier={supplier}>This listing is read-only.</Missing>
-      )}
-      {!item.expressPricing && (
+      {changed ? (
         <p className={hint}>
-          No individual prices yet. Existing listing rules apply until new rates are
-          approved.
+          The original prices changed during review. Operations must return this listing
+          for revision.
         </p>
+      ) : conflict || protectedSizes.length ? (
+        <Missing supplier={supplier}>
+          Prices vary by option for{" "}
+          {conflict ? "this listing" : protectedSizes.join(", ")}.{" "}
+          {supplier && (
+            <Link
+              className="mr-3 inline-flex min-h-11 items-center font-bold underline"
+              href={
+                "/supplier/catalogue/" + encodeURIComponent(item.itemId) + "?step=price"
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open listing prices
+            </Link>
+          )}
+        </Missing>
+      ) : !item.editable || item.readOnlyReason ? (
+        <Missing supplier={supplier}>This listing is read-only.</Missing>
+      ) : null}
+      {fallbackSizes.length > 0 ? (
+        <p className={hint}>Listing prices apply to {fallbackSizes.join(", ")}.</p>
+      ) : (
+        !item.expressPricing &&
+        !item.readOnlyReason && (
+          <p className={hint}>
+            No individual prices yet. Existing listing rules apply until new rates are
+            approved.
+          </p>
+        )
       )}
       {/* A saved table box can cover two plan sizes. Keep the pair together
           and split long lists into bands so every price fits on a phone. */}
@@ -248,28 +307,52 @@ function PriceGrid({ item, ...props }: Props & { item: PaperListing }) {
                   <th scope="row" className="py-2 pr-1 text-left">
                     {tier.label}
                   </th>
-                  {group.map(({ size, label }) => (
-                    <td key={size} className="py-2 pl-1 align-top">
-                      <Money
-                        {...props}
-                        field={printKey(item, size, tier)}
-                        disabled={!item.editable}
-                        initial={rate(item.expressPricing, size, tier)}
-                        approved={rate(item.approvedExpressPricing, size, tier)}
-                        label={item.name + " " + label + " " + tier.label}
-                      />
-                    </td>
-                  ))}
+                  {group.map(({ size, label }) => {
+                    const cell = printCell(item, size, tier);
+                    return (
+                      <td key={size} className="py-2 pl-1 align-top">
+                        <Money
+                          {...props}
+                          field={printKey(item, size, tier)}
+                          disabled={!cell.editable}
+                          locked={!!item.readOnlySizes?.[size] || !!item.readOnlyReason}
+                          initial={cell.initial}
+                          approved={cell.approved}
+                          label={item.name + " " + label + " " + tier.label}
+                        />
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
           </table>
         ))}
+      {blockedRemovals
+        .filter((entry) => entry.itemId === item.itemId)
+        .map(({ field, size, tier, price }) => (
+          <div key={field} className="grid gap-1">
+            <p className="text-sm text-destructive">{props.errors[field]}</p>
+            <Button
+              className="h-auto whitespace-normal text-sm"
+              onClick={() => {
+                props.change({ inputs: { ...draft.inputs, [field]: priceText(price) } });
+                document.getElementById("paper-size-" + size)?.focus();
+              }}
+            >
+              Restore {sizeName(size)} {tier} and go to size switch
+            </Button>
+          </div>
+        ))}
     </section>
   );
 }
 
-export function PrintControls({ product, ...props }: Props & { product: PrintService }) {
+export function PrintControls({
+  product,
+  blockedRemovals,
+  ...props
+}: Props & { product: PrintService; blockedRemovals: BlockedRemoval[] }) {
   const { draft, change, saved, supplier } = props;
   const isPlan = product === "plans";
   const items = saved.listings.filter((item) => item.productType === product);
@@ -288,6 +371,7 @@ export function PrintControls({ product, ...props }: Props & { product: PrintSer
             <div key={size} className="flex items-center justify-between">
               {sizeName(size)}
               <Toggle
+                id={"paper-size-" + size}
                 label={sizeName(size)}
                 checked={draft.sizes[product][size]}
                 change={(on) =>
@@ -332,14 +416,19 @@ export function PrintControls({ product, ...props }: Props & { product: PrintSer
       </section>
       {items.length ? (
         <p className={hint}>
-          Whole pesos per {isPlan ? "sheet" : "page"}. Clear a price to stop offering it.
-          Switch off a size to keep its prices. Price changes go for review.
+          Whole pesos per {isPlan ? "sheet" : "page"}. Switch off a size to keep its
+          prices. Price changes go for review.
         </p>
       ) : (
         <Missing supplier={supplier}>No matching listings yet.</Missing>
       )}
       {items.map((item) => (
-        <PriceGrid {...props} key={item.itemId} item={item} />
+        <PriceGrid
+          {...props}
+          blockedRemovals={blockedRemovals}
+          key={item.itemId}
+          item={item}
+        />
       ))}
     </>
   );

@@ -357,10 +357,10 @@ it("refuses the wrong shop and reports preview withdrawal for a role recheck", a
   }
 });
 
-it("keeps the last rate, clears only explicit leaves and locks a newly protected listing", async () => {
+it("keeps the last table rate, clears only explicit leaves and locks a newly protected listing", async () => {
   const user = userEvent.setup();
   request
-    .mockResolvedValueOnce(reply(saved))
+    .mockResolvedValueOnce(reply({ ...saved, listings: [{ ...doc, table: true }] }))
     .mockResolvedValueOnce(reject(409, "paper_listing_read_only"));
   render(page());
   await user.click(await screen.findByLabelText("Documents sizes and prices"));
@@ -429,7 +429,9 @@ it("shows separate rates for protected tables with unknown size pairings", async
   const table = {
     ...saved,
     listings: saved.listings.map((item) => ({
-      ...item, table: true, editable: false,
+      ...item,
+      table: true,
+      editable: false,
       ...(item.productType === "plans" && {
         expressPricing: {
           plans: { whiteprint: { a2: { colour: 10000 }, "20x30": { colour: 12000 } } },
@@ -445,7 +447,10 @@ it("shows separate rates for protected tables with unknown size pairings", async
   expect(input("Office A4 Light colour")).toBeDisabled();
   await user.click(button("Back to services"));
   await user.click(button("Plans sizes and prices"));
-  for (const [size, price] of [["A2", "100"], ["20 × 30", "120"]]) {
+  for (const [size, price] of [
+    ["A2", "100"],
+    ["20 × 30", "120"],
+  ]) {
     const field = input(`Plans ${size} Whiteprint colour`);
     expect(field).toBeDisabled();
     expect(field).toHaveValue(price);
@@ -454,4 +459,155 @@ it("shows separate rates for protected tables with unknown size pairings", async
   await user.click(save());
   await screen.findByText("Changes saved.");
   expect(body()).toEqual({ expectedVersion: "old", trueScale: false });
+});
+
+const fallback = {
+  ...doc,
+  reviewStatus: "approved",
+  approvedExpressPricing: doc.expressPricing,
+  conversionPrices: { long: { bw: 300, light: 500, full: 500 } },
+};
+const protectedLong = {
+  ...doc,
+  readOnlySizes: { long: "legacy_option_price_conflict" },
+};
+
+it("shows listing rates on paused paper, restores one blocked clear and saves only explicit changes", async () => {
+  const user = userEvent.setup();
+  request
+    .mockResolvedValueOnce(reply({ ...saved, listings: [fallback] }))
+    .mockResolvedValueOnce(reply({ ...saved, version: "new" }));
+  render(page());
+  await user.click(await screen.findByLabelText("Documents sizes and prices"));
+  expect(toggle("Long")).not.toBeChecked();
+  expect(input("Office Long B&W")).toHaveValue("3");
+  expect(input("Office Long Light colour")).toHaveValue("5");
+  expect(input("Office Long Full colour")).toHaveValue("5");
+  expect(input("Office Short B&W")).toBeDisabled();
+  expect(screen.queryByText(/Approved —|No individual prices/)).toBeNull();
+  fill("Office Long B&W", "3.00");
+  expect(save()).toBeDisabled();
+  fill("Office Long Light colour", "8");
+  fill("Office A4 Full colour", "");
+  expect(save()).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("A4 switch");
+  expect(request).toHaveBeenCalledOnce();
+  await user.click(button("Restore A4 Full colour and go to size switch"));
+  expect(toggle("A4")).toHaveFocus();
+  expect(toggle("A4")).toBeChecked();
+  expect(input("Office A4 Full colour")).toHaveValue("10");
+  expect(input("Office Long Light colour")).toHaveValue("8");
+  await user.keyboard(" ");
+  expect(request).toHaveBeenCalledOnce();
+  await user.click(save());
+  await screen.findByText(/Price changes go through review/);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(body()).toEqual({
+    expectedVersion: "old",
+    sizes: { documents: { a4: false } },
+    listings: [{ itemId: "doc", expressPricing: { long: { light: 800 } } }],
+  });
+});
+
+it("locks only conflicting sizes and links a manager to the listing and Add products", async () => {
+  const user = userEvent.setup();
+  request
+    .mockResolvedValueOnce(reply({ ...saved, listings: [protectedLong] }))
+    .mockResolvedValueOnce(reply({ ...saved, version: "new" }));
+  render(page({ ...shop, role: "manager" }));
+  await user.click(await screen.findByLabelText("Documents sizes and prices"));
+  for (const tier of ["B&W", "Light colour", "Full colour"]) {
+    expect(input("Office Long " + tier)).toBeDisabled();
+    expect(input("Office Long " + tier)).toHaveAccessibleDescription(
+      "Protected listing price",
+    );
+    expect(input("Office A4 " + tier)).toBeEnabled();
+  }
+  expect(screen.getByText(/Prices vary by option for Long/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open listing prices" })).toHaveAttribute(
+    "href",
+    "/supplier/catalogue/doc?step=price",
+  );
+  expect(screen.getByRole("link", { name: "Add products" })).toHaveAttribute(
+    "href",
+    "/supplier/catalogue/add",
+  );
+  expect(screen.getByText("Approved ₱9.00")).toBeVisible();
+  fill("Office A4 Light colour", "8");
+  await user.click(save());
+  await screen.findByText(/Price changes go through review/);
+  expect(body()).toEqual({
+    expectedVersion: "old",
+    listings: [{ itemId: "doc", expressPricing: { a4: { light: 800 } } }],
+  });
+});
+
+it("uses fallback rates for a first matrix and disallows unsupported tiers", async () => {
+  const user = userEvent.setup();
+  request.mockResolvedValueOnce(
+    reply({
+      ...saved,
+      listings: [
+        {
+          ...fallback,
+          expressPricing: null,
+          approvedExpressPricing: null,
+          conversionPrices: { long: { bw: 300 } },
+        },
+      ],
+    }),
+  );
+  render(page());
+  await user.click(await screen.findByLabelText("Documents sizes and prices"));
+  expect(input("Office Long B&W")).toHaveValue("3");
+  expect(input("Office Long Full colour")).toBeDisabled();
+  expect(screen.queryByText(/No individual prices/)).toBeNull();
+  fill("Office Long B&W", "");
+  expect(save()).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Long switch");
+  fill("Office Long B&W", "6");
+  expect(save()).toBeEnabled();
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("keeps Operations out of shop links and requires a reason for the remaining price edit", async () => {
+  history.replaceState({}, "", "/ops/paper-prices");
+  const user = userEvent.setup();
+  request
+    .mockResolvedValueOnce(
+      Response.json({ shops: [{ supplierId: "one", shopName: "Shop", hours: {} }] }),
+    )
+    .mockResolvedValueOnce(
+      reply({
+        ...saved,
+        listings: [
+          protectedLong,
+          {
+            ...doc,
+            name: "Revision",
+            itemId: "two",
+            editable: false,
+            readOnlyReason: "legacy_conversion_changed",
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(reply({ ...saved, version: "new" }));
+  render(page(null, "ops_admin"));
+  await user.click(await screen.findByText("Open"));
+  await user.click(await screen.findByLabelText("Documents sizes and prices"));
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText(/return this listing for revision/)).toBeVisible();
+  expect(input("Revision A4 B&W")).toBeDisabled();
+  expect(input("Office Long B&W")).toBeDisabled();
+  fill("Office A4 B&W", "8");
+  expect(save()).toBeDisabled();
+  fill("Reason for this change", "Requested adjustment");
+  await user.click(save());
+  await screen.findByText(/Price changes go through review/);
+  expect(body()).toEqual({
+    expectedVersion: "old",
+    reason: "Requested adjustment",
+    listings: [{ itemId: "doc", expressPricing: { a4: { bw: 800 } } }],
+  });
 });

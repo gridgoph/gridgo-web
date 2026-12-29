@@ -235,7 +235,7 @@ function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState("");
-  const { changes, errors } = paperChanges(saved, draft);
+  const { changes, errors, blockedRemovals } = paperChanges(saved, draft);
   const dirty = Object.keys(changes).length > 0;
   const problem = Object.values(errors)[0];
   const ready = dirty && !problem && !busy && !blocked && (supplier || !!reason.trim());
@@ -325,6 +325,7 @@ function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
             ) : (
               <PrintControls
                 product={section}
+                blockedRemovals={blockedRemovals}
                 {...{ saved, draft, errors, change, supplier }}
               />
             )}
