@@ -6265,3 +6265,24 @@ export type HeldPaymentRow = HeldPayment & {
   }[];
   disputes: { id: string; status: string; createdAt: string; resolvedAt: string | null }[];
 };
+
+/** Permanent counter signs, separate from rotating team invitations. */
+export type SignStatus = "not_ordered" | "requested" | "printing" | "installed";
+
+export type ShopCode = {
+  code: string;
+  url: string;
+  shopId: string;
+  shopName: string;
+  paused: boolean;
+  version: number;
+  signStatus: SignStatus;
+  stats: { scansThisWeek: number; orders: number; newUsers: number };
+};
+
+export type StaffShopCode = ShopCode & {
+  targetShopId: string;
+  targetShopName: string;
+};
+
+export type ShopCodeChanges = Partial<Pick<StaffShopCode, "paused" | "targetShopId" | "signStatus">>;

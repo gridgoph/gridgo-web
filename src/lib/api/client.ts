@@ -579,7 +579,7 @@ async function multipartRequest<T>(
 export { request as apiRequest };
 
 /** Raw bytes from an authenticated endpoint; errors still carry `{ error }`. */
-async function requestBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+export async function requestBlob(path: string, init: RequestInit = {}): Promise<Blob> {
   return withRequestDeadline(init.signal, async (signal) => {
     const res = await send(path, init, signal, "*/*");
     if (!res.ok) throw failed(path, res.status, parseBody(await res.text()), turnOf(res));

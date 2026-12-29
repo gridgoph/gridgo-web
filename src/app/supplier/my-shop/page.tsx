@@ -9,6 +9,7 @@ import {
   ChevronRight,
   FileText,
   MessageSquareWarning,
+  QrCode,
   Smartphone,
   Star,
   UserLock,
@@ -22,7 +23,9 @@ import { ShopStatusPanel } from "@/components/my-shop/ShopStatusPanel";
 import { TeamTable } from "@/components/my-shop/TeamTable";
 import { useMyShopStatus } from "@/components/my-shop/useMyShopStatus";
 import { ApiError, getExpressSettings, updateExpressSettings } from "@/lib/api/client";
+import { ownerShopCode } from "@/lib/api/shop-codes";
 import type { ExpressSettings } from "@/lib/api/types";
+import { usePreviewOwnerShop } from "@/lib/auth/design-preview";
 import { useShopAccess } from "@/lib/auth/shop-access";
 import { SHOP_STATUS_CHANGED } from "@/lib/shop-status";
 import type { ShopCapabilities } from "@/lib/shop-team";
@@ -65,6 +68,27 @@ function PlaceLink({ place }: { place: Place }) {
       </span>
       <ChevronRight className="text-text-muted size-4 shrink-0" aria-hidden />
     </Link>
+  );
+}
+
+function CounterSignLink({ shopId }: { shopId: string }) {
+  const [code, setCode] = useState("");
+  useEffect(() => {
+    let active = true;
+    // The link still lets an owner retry from the full page after a failed read.
+    ownerShopCode(shopId, "read").then(
+      (result) => { if (active) setCode(result.code); },
+      () => { if (active) setCode(""); },
+    );
+    return () => { active = false; };
+  }, [shopId]);
+  return (
+    <PlaceLink place={{
+      href: "/supplier/my-shop-qr",
+      title: "My shop QR",
+      body: code ? `${code}, for your counter` : "For your counter",
+      icon: QrCode,
+    }} />
   );
 }
 
@@ -175,6 +199,7 @@ export default function SupplierMyShopPage() {
   const { notices } = useSupplierLegal();
   const access = useShopAccess();
   const { can } = access;
+  const ownerShop = usePreviewOwnerShop();
   const { state, busy, message, save } = useMyShopStatus();
 
   const status = state.kind === "ready" ? state.status : null;
@@ -208,6 +233,7 @@ export default function SupplierMyShopPage() {
 
   return (
     <div className="flex flex-col gap-3.5">
+      {ownerShop && <CounterSignLink key={ownerShop} shopId={ownerShop} />}
       <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <ShopDetailsCard
           name={name}

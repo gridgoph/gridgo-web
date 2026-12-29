@@ -188,7 +188,7 @@ import { ShopOwnerOnly } from "@/components/shop-team/ShopOwnerOnly";
 import { endWorkerTurn, WorkerBar } from "@/components/shop-device/WorkerBar";
 import { useShopDevice } from "@/components/shop-device/useShopDevice";
 import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
-import { useDesignPreview } from "@/lib/auth/design-preview";
+import { useDesignPreview, usePreviewOwnerShop } from "@/lib/auth/design-preview";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useShellNavPath } from "@/lib/board-search";
 import { LiveProvider } from "@/lib/live/LiveProvider";
@@ -242,6 +242,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   overview: LayoutDashboard,
   qa: ClipboardList,
   payments: QrCode,
+  "shop-code": QrCode,
   approvals: UserRoundCheck,
   matching: UserSearch,
   recovery: AlertTriangle,
@@ -978,7 +979,10 @@ function RailNavGroups({
   const testOperations = useTestOperations();
   const { staff: shopStaff, manager: shopManager } = useShopAccess();
   const orderDesks = useOrderDesks(role);
-  const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager, orderDesks });
+  const preview = useDesignPreview();
+  const ownerShop = usePreviewOwnerShop();
+  const designPreview = preview === role && (role !== "supplier" || Boolean(ownerShop));
+  const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager, orderDesks, designPreview });
   const parents = navGroupsForRole(role, { testOperations, shopStaff, shopManager }).filter(
     (group) => group.label,
   );
@@ -1270,10 +1274,15 @@ export function AppShell({ role, testOperations = false, children }: Props) {
   useEffect(() => {
     if (staffLanding) router.replace(SHOP_STAFF_HOME);
   }, [staffLanding, router]);
-  const title = ownerOnly ? "Owner only" : contextTitleForPath(pathname, role);
   // A job page opened from the Board keeps the Board as its parent.
   const navPath = useShellNavPath(pathname);
-  const parentItem = navItemForPath(navPath, role);
+  const ownerShop = usePreviewOwnerShop();
+  const parentItem = navItemForPath(navPath, role, {
+    designPreview: preview === role && (role !== "supplier" || Boolean(ownerShop)),
+  });
+  const title = ownerOnly ? "Owner only" : parentItem?.icon === "shop-code"
+    ? parentItem.title
+    : contextTitleForPath(pathname, role);
   const isNested = Boolean(!ownerOnly && parentItem && pathname !== parentItem.href);
 
   // A shop's phone keeps its push subscription current with the API; this

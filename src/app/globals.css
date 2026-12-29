@@ -1319,6 +1319,7 @@ textarea:focus-visible,
   --foreground: #fff;
   --color-text-primary: #f0f0f0;
   --color-text-muted: #aaa;
+  --muted-foreground: #aaa;
   --color-text-secondary: #ccc;
   --color-brand-logo-muted: #888;
   color: var(--sidebar-foreground);
@@ -1342,7 +1343,7 @@ textarea:focus-visible,
   min-height: 4.5rem;
   padding-inline: 1rem;
 }
-[data-design-preview] header h1 {
+[data-design-preview] [data-slot="sidebar-inset"] > header h1 {
   font-family: var(--font-bold);
   font-size: clamp(1.125rem, 2vw, 1.75rem);
   line-height: 1.25;
