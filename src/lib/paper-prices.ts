@@ -56,12 +56,14 @@ export const planTiers: Tier[] = [
 export function priceColumns(item: PaperListing, width: PrinterWidth | null) {
   if (item.productType === "documents")
     return documents.map((size) => ({ size, label: sizeName(size) }));
+  // Only editable tables guarantee the standard size pairs.
+  const pairedSizes = item.table && item.editable;
   return planSizes(width)
-    .filter((size) => !item.table || !Object.values(paired).includes(size))
+    .filter((size) => !pairedSizes || !Object.values(paired).includes(size))
     .map((size) => ({
       size,
       label:
-        item.table && paired[size]
+        pairedSizes && paired[size]
           ? sizeName(size) + " / " + sizeName(paired[size])
           : sizeName(size),
     }));

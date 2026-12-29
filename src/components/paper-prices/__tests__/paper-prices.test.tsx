@@ -424,11 +424,18 @@ it("saves free scans separately from missing fees when the minimum is zero", asy
   });
 });
 
-it("locks every cell of a protected shared table, including its paired plan sizes", async () => {
+it("shows separate rates for protected tables with unknown size pairings", async () => {
   const user = userEvent.setup();
   const table = {
     ...saved,
-    listings: saved.listings.map((item) => ({ ...item, table: true, editable: false })),
+    listings: saved.listings.map((item) => ({
+      ...item, table: true, editable: false,
+      ...(item.productType === "plans" && {
+        expressPricing: {
+          plans: { whiteprint: { a2: { colour: 10000 }, "20x30": { colour: 12000 } } },
+        },
+      }),
+    })),
   };
   request
     .mockResolvedValueOnce(reply(table))
@@ -438,7 +445,11 @@ it("locks every cell of a protected shared table, including its paired plan size
   expect(input("Office A4 Light colour")).toBeDisabled();
   await user.click(button("Back to services"));
   await user.click(button("Plans sizes and prices"));
-  expect(input("Plans A0 / 36 × 42 Whiteprint colour")).toBeDisabled();
+  for (const [size, price] of [["A2", "100"], ["20 × 30", "120"]]) {
+    const field = input(`Plans ${size} Whiteprint colour`);
+    expect(field).toBeDisabled();
+    expect(field).toHaveValue(price);
+  }
   await user.click(toggle("True to scale"));
   await user.click(save());
   await screen.findByText("Changes saved.");
