@@ -199,14 +199,14 @@ export function paperChanges(saved: PaperPrices, draft: PaperDraft) {
       } else if (
         value !== null &&
         (!Number.isSafeInteger(value) ||
-          value < Math.max(1, saved.minimumScanFeeMinor) ||
+          value < saved.minimumScanFeeMinor ||
           value > 100_000_000)
       ) {
         errors[key] =
           "Enter a " +
           sizeName(size) +
           " fee from " +
-          formatPhp(Math.max(1, saved.minimumScanFeeMinor)) +
+          formatPhp(saved.minimumScanFeeMinor) +
           " to ₱1,000,000.00.";
       } else {
         (patch.scanFeesMinor ??= {})[size] = value;

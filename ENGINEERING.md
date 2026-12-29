@@ -367,6 +367,8 @@ shop's filtered `shop.paper_prices_updated` audit link.
 `src/lib/paper-prices.ts` compares the draft with the versioned response.
 Changing a switch or narrowing equipment keeps saved prices. Only changed
 price cells are sent, in integer centavos. A blank clears a rate explicitly.
+A scanner fee of zero means free scanning when the minimum is zero. Protected
+shared price boxes stay read-only and are omitted from edits.
 The editor keeps Add products plan pairs together and shows approved rates
 beside pending changes. A conflict requires reloading the selected shop.
 The width prompt follows `needsPrinterWidth` and saves only the chosen width.

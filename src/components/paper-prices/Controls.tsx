@@ -356,6 +356,8 @@ export function ScannerControls(props: Props) {
       <p className={hint}>
         Clients pay the scan fee per original sheet, plus printing and the GRIDGO fee.
         Minimum {formatPhp(saved.minimumScanFeeMinor)} per sheet.
+        {saved.minimumScanFeeMinor === 0 &&
+          " Enter 0 for free scanning. Clear a fee to remove it."}
       </p>
       {draft.scanners.map((line, index) => {
         const names = saved.listings

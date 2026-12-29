@@ -405,3 +405,42 @@ it("preserves legacy catalog pricing and hidden sizes on switch-only changes", a
     printerWidthInches: 24,
   });
 });
+
+it("saves free scans separately from missing fees when the minimum is zero", async () => {
+  const user = userEvent.setup();
+  const free = { ...saved, minimumScanFeeMinor: 0 };
+  request
+    .mockResolvedValueOnce(reply(free))
+    .mockResolvedValueOnce(reply({ ...free, version: "next" }));
+  render(page());
+  await user.click(await screen.findByLabelText("Scan and copy sizes and prices"));
+  fill("Scanner 1 A4 fee", "0");
+  fill("Scanner 1 A0 fee", "");
+  await user.click(save());
+  await screen.findByText("Changes saved.");
+  expect(body()).toEqual({
+    expectedVersion: "old",
+    scanners: [{ supplierServiceId: "a", scanFeesMinor: { a4: 0, a0: null } }],
+  });
+});
+
+it("locks every cell of a protected shared table, including its paired plan sizes", async () => {
+  const user = userEvent.setup();
+  const table = {
+    ...saved,
+    listings: saved.listings.map((item) => ({ ...item, table: true, editable: false })),
+  };
+  request
+    .mockResolvedValueOnce(reply(table))
+    .mockResolvedValueOnce(reply({ ...table, version: "next" }));
+  render(page());
+  await user.click(await screen.findByLabelText("Documents sizes and prices"));
+  expect(input("Office A4 Light colour")).toBeDisabled();
+  await user.click(button("Back to services"));
+  await user.click(button("Plans sizes and prices"));
+  expect(input("Plans A0 / 36 × 42 Whiteprint colour")).toBeDisabled();
+  await user.click(toggle("True to scale"));
+  await user.click(save());
+  await screen.findByText("Changes saved.");
+  expect(body()).toEqual({ expectedVersion: "old", trueScale: false });
+});
