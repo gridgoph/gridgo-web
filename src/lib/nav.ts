@@ -1789,9 +1789,9 @@ export const SHOP_STAFF_HOME = "/supplier/dashboard";
  * Anything else in the supplier tree shows "Owner only" without reading, so a
  * typed address does nothing.
  */
-export function shopStaffAllowsPath(pathname: string, manager = false): boolean {
+export function shopStaffAllowsPath(pathname: string, manager = false, designPreview = false): boolean {
   const path = pathname.replace(/\/+$/, "");
-  if (path === "/supplier") return true;
+  if (path === "/supplier" || (designPreview && path === "/supplier/paper-prices")) return true;
   const allowed = [
     ...navForRole("supplier", { shopStaff: true, shopManager: manager }).map((item) => item.href),
     ...SHOP_STAFF_EXTRA_PATHS,
@@ -1855,6 +1855,16 @@ export function navGroupsForRole(
     : ROLE_NAV_GROUPS[role];
   if (scope.designPreview && !scope.testOperations) {
     const tree = role === "super_admin" ? "admin" : role === "ops_admin" ? "ops" : "supplier";
+    const paper: NavItem = {
+      id: `${tree}-paper-prices`, href: `/${tree}/paper-prices`,
+      label: "Paper and prices", title: "Paper and prices",
+      icon: "pricing", ready: true, placeholderBody: "",
+    };
+    if (role === "supplier") {
+      groups = groups.map(group => group.id === "supplier-shop"
+        ? { ...group, items: group.items.flatMap(item => item.id === "supplier-catalogue" ? [item, paper] : [item]) }
+        : group);
+    }
     const id = `${tree}-shop-codes`;
     const page = role === "supplier" ? "my-shop-qr" : "shop-codes";
     const title = role === "supplier" ? "My shop QR" : "Shop codes";
@@ -1866,14 +1876,15 @@ export function navGroupsForRole(
         icon: "shop-code", ready: true, placeholderBody: "",
       }],
     };
-    groups = groups.flatMap(group => group.id === `${tree}-money` ? [codes, group] : [group]);
+    const additions = role === "supplier" ? [codes] : [codes, { id: paper.id, section: "Manage", items: [paper] }];
+    groups = groups.flatMap(group => group.id === `${tree}-money` ? [...additions, group] : [group]);
   }
   if ((scope.shopStaff || scope.shopManager) && role === "supplier") {
     const ids = scope.shopManager ? SHOP_MANAGER_NAV_IDS : SHOP_STAFF_NAV_IDS;
     return groups
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => ids.has(item.id)),
+        items: group.items.filter((item) => ids.has(item.id) || item.id === "supplier-paper-prices"),
       }))
       .filter((group) => group.items.length > 0);
   }

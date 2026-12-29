@@ -467,9 +467,9 @@ function failed(path: string, status: number, body: unknown, sentUnder?: number)
   if (error.kind === "forbidden") noteWorkerRefusal(error.code, sentUnder);
   // A disabled preview is indistinguishable from a missing feature on purpose.
   // A missing individual code has its own error and must not end a preview.
-  const hiddenSign = status === 404 && error.code === "not_found" &&
-    /^\/(ops\/shop-codes|me\/shop-code)(?:\/|$)/.test(path);
-  if (hiddenSign || (error.kind === "forbidden" && !path.startsWith("/auth/"))) notifyForbidden(error);
+  const hiddenPreview = status === 404 && error.code === "not_found" &&
+    /^\/(ops\/shop-codes|me\/shop-code|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices)(?:\/|$)/.test(path);
+  if (hiddenPreview || (error.kind === "forbidden" && !path.startsWith("/auth/"))) notifyForbidden(error);
   return error;
 }
 

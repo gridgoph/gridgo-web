@@ -188,7 +188,7 @@ import { ShopOwnerOnly } from "@/components/shop-team/ShopOwnerOnly";
 import { endWorkerTurn, WorkerBar } from "@/components/shop-device/WorkerBar";
 import { useShopDevice } from "@/components/shop-device/useShopDevice";
 import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
-import { useDesignPreview, usePreviewOwnerShop } from "@/lib/auth/design-preview";
+import { useDesignPreview, usePreviewShop } from "@/lib/auth/design-preview";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useShellNavPath } from "@/lib/board-search";
 import { LiveProvider } from "@/lib/live/LiveProvider";
@@ -980,10 +980,10 @@ function RailNavGroups({
   const { staff: shopStaff, manager: shopManager } = useShopAccess();
   const orderDesks = useOrderDesks(role);
   const preview = useDesignPreview();
-  const ownerShop = usePreviewOwnerShop();
-  const designPreview = preview === role && (role !== "supplier" || Boolean(ownerShop));
+  const shop = usePreviewShop();
+  const designPreview = preview === role && (role !== "supplier" || Boolean(shop));
   const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager, orderDesks, designPreview });
-  const parents = navGroupsForRole(role, { testOperations, shopStaff, shopManager }).filter(
+  const parents = navGroupsForRole(role, { testOperations, shopStaff, shopManager, designPreview }).filter(
     (group) => group.label,
   );
 
@@ -1245,11 +1245,12 @@ export function AppShell({ role, testOperations = false, children }: Props) {
   // says "Owner only" without mounting the page, so it never reads; the API
   // refuses those routes on its own (`403 shop_owner_required`).
   const { staff: shopStaff, manager: shopManager, worker } = useShopAccess();
+  const previewShop = usePreviewShop();
   const staffLanding = shopStaff && pathname === "/supplier";
   const ownerOnly =
     shopStaff &&
     pathname.startsWith("/supplier") &&
-    !shopStaffAllowsPath(pathname, shopManager);
+    !shopStaffAllowsPath(pathname, shopManager, Boolean(previewShop));
   // A test operations login opens only the test desk's pages; anything else
   // in the tree says so instead of reading. A refusal on an allowed page
   // (`403 test_operations_forbidden`) adds one calm line for that page.
@@ -1276,11 +1277,11 @@ export function AppShell({ role, testOperations = false, children }: Props) {
   }, [staffLanding, router]);
   // A job page opened from the Board keeps the Board as its parent.
   const navPath = useShellNavPath(pathname);
-  const ownerShop = usePreviewOwnerShop();
   const parentItem = navItemForPath(navPath, role, {
-    designPreview: preview === role && (role !== "supplier" || Boolean(ownerShop)),
+    shopStaff, shopManager,
+    designPreview: preview === role && (role !== "supplier" || Boolean(previewShop)),
   });
-  const title = ownerOnly ? "Owner only" : parentItem?.icon === "shop-code"
+  const title = ownerOnly ? "Owner only" : parentItem?.icon === "shop-code" || parentItem?.id.endsWith("-paper-prices")
     ? parentItem.title
     : contextTitleForPath(pathname, role);
   const isNested = Boolean(!ownerOnly && parentItem && pathname !== parentItem.href);

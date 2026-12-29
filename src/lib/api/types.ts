@@ -6286,3 +6286,60 @@ export type StaffShopCode = ShopCode & {
 };
 
 export type ShopCodeChanges = Partial<Pick<StaffShopCode, "paused" | "signStatus">> & { targetShopId?: string };
+
+// PAPER_PRICES_API.md. Staff receive only the service switches.
+export type PaperServices = { documents: boolean; plans: boolean; scanCopy: boolean };
+export type PrintService = "documents" | "plans";
+export type PrinterWidth = 24 | 36 | 42;
+export type ScannerWidth = 297 | 610 | 914;
+export type PlanPaper = "whiteprint" | "blue_ink" | "blue_paper";
+export type PaperRates = Record<string, Record<string, number | null>>;
+export type PaperPricing = PaperRates | { plans: Partial<Record<PlanPaper, PaperRates>> };
+export type PaperListing = {
+  itemId: string;
+  supplierServiceId: string;
+  name: string;
+  productType: PrintService;
+  reviewStatus: string;
+  editable: boolean;
+  table: boolean;
+  expressPricing: PaperPricing | null;
+  approvedExpressPricing: PaperPricing | null;
+};
+export type PaperScanner = {
+  supplierServiceId: string;
+  enabled: boolean;
+  maxScanWidthMm: ScannerWidth | null;
+  scanFeesMinor: Record<string, number>;
+};
+export type PaperSettings = {
+  canEdit: true;
+  sizes: Record<PrintService, Record<string, boolean>>;
+  twoSided: boolean;
+  trueScale: boolean;
+  printerWidthInches: PrinterWidth | null;
+  needsPrinterWidth: boolean;
+  listings: PaperListing[];
+  scanners: PaperScanner[];
+  minimumScanFeeMinor: number;
+};
+export type PaperPrices = {
+  shopId: string;
+  version: string;
+  services: PaperServices;
+} & ({ canEdit: false } | PaperSettings);
+
+export type PaperChanges = {
+  services?: Partial<PaperServices>;
+  twoSided?: boolean;
+  trueScale?: boolean;
+  printerWidthInches?: PrinterWidth;
+  sizes?: Partial<PaperSettings["sizes"]>;
+  listings?: { itemId: string; expressPricing: PaperPricing }[];
+  scanners?: {
+    supplierServiceId: string;
+    enabled?: boolean;
+    maxScanWidthMm?: ScannerWidth;
+    scanFeesMinor?: Record<string, number | null>;
+  }[];
+};

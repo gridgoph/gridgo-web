@@ -352,6 +352,26 @@ fenced test Operations stay outside it. The ordinary navigation is unchanged.
 - The page gates also protect direct links. The API authorizes every request.
   See `src/components/shop-codes/__tests__/` for synthetic request and recovery tests.
 
+## Paper and prices in design preview
+
+See `gridgo-api/docs/PAPER_PRICES_API.md`. `/supplier/paper-prices` is under
+Listings and on the My shop rail. An active owner or manager can change prices
+and equipment. Staff with their own preview sign-in have just the three service
+switches. A PIN worker or an ordinary login has no entry. The selected shop
+header and role projection must agree with the response.
+
+`/ops/paper-prices` and `/admin/paper-prices` use the shop hours directory to
+pick a shop. Both require a reason with each save. Super Admin can follow the
+shop's filtered `shop.paper_prices_updated` audit link.
+
+`src/lib/paper-prices.ts` compares the draft with the versioned response.
+Changing a switch or narrowing equipment keeps saved prices. Only changed
+price cells are sent, in integer centavos. A blank clears a rate explicitly.
+The editor keeps Add products plan pairs together and shows approved rates
+beside pending changes. A conflict requires reloading the selected shop.
+The width prompt follows `needsPrinterWidth` and saves only the chosen width.
+See `src/components/paper-prices/__tests__/` for the request and recovery tests.
+
 ## Navigation contract
 
 **Single source:** `src/lib/nav.ts` → `ROLE_NAV_GROUPS` (rail sections) and flattened `ROLE_NAV` (items). Overview / Orders / Jobs stay top-level as plain rows; every labeled group (Work queue / Field & delivery / Express / People & shops / Money / Marketing / Legal & privacy for ops; Work queue / Field & delivery / Express / People & shops / Catalogue / Money / Marketing / Legal & privacy / System for admin; To do / Money / My shop for suppliers, with Messages a plain row between them, the phone app's four sections; a `railHidden` item stays routable and is linked from My shop instead of the rail) is a collapsible parent row — group `icon` + label + chevron — with its pages as indented sub-rows on a guide line. The group holding the current page opens itself; other groups remember the person's choice, and the whole-rail fold is remembered too (`src/components/shell/rail-state.ts`, localStorage). In the icon rail a group opens its pages in a flyout. Small muted section headings (sidebar-07) sit above runs of groups — each `NavGroup.section`; ops Desk / Work / Manage, admin Desk / Work / Manage / Platform, none for suppliers — and drop out on the icon rail. Count badges sit inline right after a label, never at the far edge: `NavItem.count` names the source, `src/lib/nav-counts.ts` owns sums, wording ("Orders, 3 need action" as the row's `aria-label`) and 99+, and `src/lib/live/useNavCounts.tsx` reads each source once per rail from an existing list endpoint (never a rail-only endpoint). Yellow only for orders waiting on Operations; other counts are monochrome. A folded group shows its filled total; an open group shows an outlined total only when two or more rows are counted; the icon rail puts the total on the group icon and per-page counts in the flyout. Screenshots: `docs/screenshots/sidebar/`.

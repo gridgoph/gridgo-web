@@ -284,6 +284,7 @@ const ACTION_LABELS: Record<string, string> = {
   "supplier_service.withdraw": "Withdrew a service line",
   "supplier_service.delete": "Deleted a service line",
   "supplier_profile.update": "Changed a shop profile",
+  "shop.paper_prices_updated": "Changed paper and prices",
   "supplier_payment_terms.update": "Changed shop payment terms",
   "supplier_invoice.expected": "Expected a shop invoice",
   "supplier_invoice.scan_attached": "Attached a shop invoice scan",
@@ -430,6 +431,7 @@ export const AUDIT_ACTION_GROUPS: readonly { label: string; actions: readonly st
     label: "Settings",
     actions: [
       "settings.operational_update",
+      "shop.paper_prices_updated",
       "settings.payment_qr_replace",
       "zone.update",
       "season_window.updated",
