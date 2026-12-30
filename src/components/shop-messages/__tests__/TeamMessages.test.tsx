@@ -71,7 +71,7 @@ const roster = {
 let observe: () => void;
 let removed = false;
 let refused = false;
-const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+async function defaultFetch(url: string, init: RequestInit) {
   const { pathname, searchParams } = new URL(url, location.href);
   if (pathname === "/me/team-chats")
     return refused
@@ -90,7 +90,8 @@ const fetcher = vi.fn(async (url: string, init: RequestInit) => {
       nextAfter: null,
     });
   return Response.json({ threads: [], jobs: [], nextOffset: null });
-});
+}
+const fetcher = vi.fn(defaultFetch);
 function calls(part: string) {
   return fetcher.mock.calls.filter(([url]) => url.includes(part));
 }
@@ -123,6 +124,7 @@ function tree(account = "me", mode = "staff", shopId = "selected") {
 }
 beforeEach(() => {
   vi.stubGlobal("React", React);
+  fetcher.mockImplementation(defaultFetch);
   vi.stubGlobal("fetch", fetcher);
   vi.stubGlobal(
     "IntersectionObserver",
@@ -324,7 +326,6 @@ it("retains the draft after throttling and closes the thread after a denied send
 });
 
 it("keeps draft, uncertain send warning and selected chat across a 503 refresh, hides stale presence/times, and recovers", async () => {
-  const baseImpl = fetcher.getMockImplementation()!;
   try {
     render(tree());
     fireEvent.click((await bubbles())[1]);
@@ -350,7 +351,7 @@ it("keeps draft, uncertain send warning and selected chat across a 503 refresh, 
       if (pathname === "/me/team-chats" && failInbox) {
         return Response.json({ error: "service_unavailable" }, { status: 503 });
       }
-      return baseImpl(url, init);
+      return defaultFetch(url, init);
     });
 
     fireEvent(window, new Event("online"));
@@ -379,19 +380,47 @@ it("keeps draft, uncertain send warning and selected chat across a 503 refresh, 
       if (pathname === "/me/team-chats") {
         return Response.json({ error: "forbidden" }, { status: 403 });
       }
-      return baseImpl(url, init);
+      return defaultFetch(url, init);
     });
     fireEvent(window, new Event("online"));
     await waitFor(() => expect(screen.queryByLabelText("Team message")).toBeNull());
     expect(screen.queryByText("Group")).toBeNull();
     await waitFor(() => expect(calls("/me/shop-chats").length).toBeGreaterThan(0));
   } finally {
-    fetcher.mockImplementation(baseImpl);
+    fetcher.mockImplementation(defaultFetch);
+  }
+});
+
+it("clears offline-retained team thread and draft immediately on scope change", async () => {
+  try {
+    const view = render(tree());
+    fireEvent.click((await bubbles())[1]);
+    await screen.findByText("Former");
+    fireEvent.change(screen.getByLabelText("Team message"), {
+      target: { value: "offline draft" },
+    });
+
+    fetcher.mockImplementation(async (url: string, init: RequestInit) => {
+      const { pathname } = new URL(url, location.href);
+      if (pathname === "/me/team-chats") {
+        return Response.json({ error: "service_unavailable" }, { status: 503 });
+      }
+      return defaultFetch(url, init);
+    });
+    fireEvent(window, new Event("online"));
+    await screen.findByText(/Offline — couldn’t refresh team messages/);
+    expect(screen.getByLabelText("Team message")).toHaveValue("offline draft");
+
+    // Changing shop clears the offline-retained thread, draft, and offline banner immediately.
+    view.rerender(tree("me", "staff", "another"));
+    expect(screen.queryByLabelText("Team message")).toBeNull();
+    expect(screen.queryByText(/Offline — couldn’t refresh team messages/)).toBeNull();
+  } finally {
+    fetcher.mockImplementation(defaultFetch);
   }
 });
 
 it("clears and rechecks team access when a single direct chat returns 404 before restoring other chats", async () => {
-  const baseImpl = fetcher.getMockImplementation()!;
   try {
     render(tree());
     fireEvent.click((await bubbles())[1]);
@@ -411,7 +440,7 @@ it("clears and rechecks team access when a single direct chat returns 404 before
           resolveRecheck = resolve;
         });
       }
-      return baseImpl(url, init);
+      return defaultFetch(url, init);
     });
 
     fireEvent.click(screen.getByText("Send"));
@@ -433,6 +462,6 @@ it("clears and rechecks team access when a single direct chat returns 404 before
     expect(remaining.map((b) => b.textContent)).toEqual(["2TeamGroup", "LLeadOwner"]);
     expect(screen.queryByText("Crew")).toBeNull();
   } finally {
-    fetcher.mockImplementation(baseImpl);
+    fetcher.mockImplementation(defaultFetch);
   }
 });
