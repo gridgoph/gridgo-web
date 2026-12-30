@@ -69,26 +69,24 @@ const { css } = await postcss([tailwind()]).process(await readFile(from, "utf8")
 const at = new Date().toISOString();
 const order = {
   id: "ord_12345678",
+  clientId: "client_1",
   supplierId: "shop",
   title: "Whiteprint · A1",
   state: "payment_authorized",
-  orderType: "scan_copy",
+  fulfillmentMode: "pickup",
+  quantity: 3,
   createdAt: at,
   updatedAt: at,
-  scanCopy: {
-    bookedAt: at,
-    status: "awaiting_dropoff",
-    sheets: 3,
-    copies: 1,
-    originalSizeLabel: "A1",
-    printPaper: "Whiteprint",
-  },
-  counterPayment: {
-    counterAt: "dropoff",
-    amountMinor: 25200,
-    collectedAt: null,
-    returnedAt: null,
-  },
+  timeline: [{ at, state: "payment_authorized", by: "ops" }],
+  payoutMilestones: [],
+  productionItems: [
+    {
+      id: "line_1",
+      itemName: "Whiteprint · A1",
+      quantity: 3,
+      artworkLinks: [],
+    },
+  ],
 };
 
 const group = {
@@ -246,8 +244,12 @@ try {
         viewport: { width, height: width === 390 ? 844 : 960 },
         colorScheme: theme,
       });
+      const pageErrors = [];
       page.setDefaultTimeout(12000);
-      page.on("pageerror", (e) => console.error(e.message, e.stack?.slice(0, 400)));
+      page.on("pageerror", (e) => {
+        pageErrors.push(e);
+        console.error(e.message, e.stack?.slice(0, 400));
+      });
       await page.route("**/*", async (route) => {
         const request = route.request(),
           path = new URL(request.url()).pathname;
@@ -334,7 +336,13 @@ try {
       if (chats.unreadCount !== 0 || !chats.threads[0].needsReply)
         throw Error("Client markers");
       await click(width === 390 ? "Ticket" : "Open the ticket");
-      await page.getByText("Receive paper original").waitFor();
+      const drawer = page.getByTestId("ticket-drawer");
+      await drawer.getByText("Whiteprint · A1").first().waitFor();
+      await drawer.getByRole("link", { name: "Open full page" }).waitFor();
+      if (pageErrors.length)
+        throw Error(
+          "Uncaught page error: " + pageErrors.map((e) => e.message).join("; "),
+        );
       await page.close();
       console.log(width, theme, "passed");
     }
