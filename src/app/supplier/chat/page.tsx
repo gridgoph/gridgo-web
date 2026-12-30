@@ -15,6 +15,9 @@ import {
 import { ClientThread } from "@/components/shop-messages/ClientThread";
 import { LinkedTicket } from "@/components/shop-messages/LinkedTicket";
 import { SupportThread } from "@/components/shop-messages/SupportThread";
+import { TeamList } from "@/components/shop-messages/TeamList";
+import { useTeam } from "@/components/shop-messages/TeamProvider";
+import { TeamThread } from "@/components/shop-messages/TeamThread";
 import { ThreadList } from "@/components/shop-messages/ThreadList";
 import { RiderThread } from "@/components/shop-messages/RiderThread";
 import { IconTip, ThreadHeader } from "@/components/shop-messages/ThreadParts";
@@ -69,6 +72,14 @@ function writeAddress(key: MessageThreadKey | null) {
  * below 768px the list and the chat take turns.
  */
 function SupplierMessages() {
+  const team = useTeam();
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const roster = team?.data;
+  const peer = roster?.members.find((member) => member.threadId === teamId);
+  const openTeam = roster && (teamId === "group" || peer) ? teamId : null;
+  useEffect(() => {
+    if (teamId && !openTeam) setTeamId(null);
+  }, [teamId, openTeam]);
   const params = useSearchParams();
   const access = useShopAccess();
   const readAddress = () => {
@@ -97,6 +108,7 @@ function SupplierMessages() {
 
   // A notice or a ticket's Discuss can open another chat while the page is open.
   useEffect(() => {
+    if (requestedKey) setTeamId(null);
     setSelected(readAddress());
     setDetailsOpen(false);
     // `requestedKey` stands for the address's chat.
@@ -104,10 +116,16 @@ function SupplierMessages() {
   }, [requestedKey]);
 
   const select = useCallback((key: MessageThreadKey | null) => {
+    setTeamId(null);
     setSelected(key);
     setDetailsOpen(false);
     writeAddress(key);
   }, []);
+
+  function selectTeam(id: string) {
+    select(null);
+    setTeamId(id);
+  }
 
   const support = useSupportChat({
     enabled: gridgo,
@@ -115,7 +133,7 @@ function SupplierMessages() {
     onSelect: (threadId) => select(threadId ? { kind: "gridgo", threadId } : null),
   });
 
-  const loadInbox = useSerializedLoad(
+  const loadOrdinary = useSerializedLoad(
     useCallback(async () => {
       try {
         setInbox((await listShopChats()).threads);
@@ -125,6 +143,10 @@ function SupplierMessages() {
       }
     }, []),
   );
+  const useOrdinary = !team?.scope || !!team.error;
+  const loadInbox = useCallback(() => {
+    if (useOrdinary) return loadOrdinary();
+  }, [useOrdinary, loadOrdinary]);
   const loadJobs = useSerializedLoad(
     useCallback(async () => {
       try {
@@ -142,10 +164,14 @@ function SupplierMessages() {
   useLiveReload(["chat", "jobs"], loadInbox);
   useLiveReload(["jobs"], loadJobs);
 
+  const clients = useMemo(
+    () => roster?.threads.filter((row) => row.type === "client") ?? inbox ?? [],
+    [roster, inbox],
+  );
   const sections = useMemo(
     () =>
       messageSections({
-        inbox: inbox ?? [],
+        inbox: clients,
         jobs,
         support: support.threads
           ? sliceInboxPage(support.threads, gridgoPage, gridgoPageSize)
@@ -154,7 +180,7 @@ function SupplierMessages() {
         owner: gridgo,
         now,
       }),
-    [inbox, jobs, support.threads, gridgoPage, gridgoPageSize, selected, gridgo, now],
+    [clients, jobs, support.threads, gridgoPage, gridgoPageSize, selected, gridgo, now],
   );
   const selectedRow = sections
     .flatMap((section) => section.rows)
@@ -185,15 +211,27 @@ function SupplierMessages() {
   const gridgoTotal = support.threads?.length ?? 0;
 
   let middle: React.ReactNode;
-  if (!selected) {
+  if (openTeam && team?.scope) {
+    middle = (
+      <TeamThread
+        key={openTeam}
+        id={openTeam}
+        peer={peer}
+        shopId={team.scope.shopId}
+        onBack={() => select(null)}
+      />
+    );
+  } else if (!selected) {
     middle = (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           title="Pick a conversation"
           body={
-            gridgo
-              ? "Open a chat with a client, GRIDGO or a rider from the list."
-              : "Open a chat with a client or a rider from the list."
+            roster
+              ? "Choose a teammate above the list or open a conversation."
+              : gridgo
+                ? "Open a chat with a client, GRIDGO or a rider from the list."
+                : "Open a chat with a client or a rider from the list."
           }
         />
       </div>
@@ -209,7 +247,7 @@ function SupplierMessages() {
         subtitle={selectedRow?.subtitle ?? ref}
         owner={owner}
         onBack={() => select(null)}
-        onRead={() => void loadInbox()}
+        onRead={roster && team ? team.reload : () => void loadInbox()}
         onJobChanged={() => void loadJobs()}
         aside={ticketButton}
       />
@@ -314,118 +352,144 @@ function SupplierMessages() {
     );
   }
 
+  const ordinaryList = (
+    <ThreadList
+      sections={
+        roster
+          ? sections.filter((section) => section.id !== "clients").reverse()
+          : sections
+      }
+      selected={selected}
+      onSelect={select}
+      status={{
+        clients:
+          inbox === null && !inboxError ? (
+            <p className="text-text-muted m-0 text-[12.5px]">Loading client chats…</p>
+          ) : inboxError && !inbox?.length ? (
+            <p
+              className="text-[12.5px] m-0 flex flex-wrap items-center gap-2"
+              role="alert"
+            >
+              <span className="text-error">{inboxError}</span>
+              <Button variant="secondary" onClick={() => void loadInbox()}>
+                Retry
+              </Button>
+            </p>
+          ) : null,
+        gridgo:
+          support.loading && !support.threads ? (
+            <p className="text-text-muted m-0 text-[12.5px]">Loading conversations…</p>
+          ) : support.error && !support.threads ? (
+            <div className="flex flex-col items-start gap-2" role="alert">
+              <span className="text-error text-[12.5px]">{support.error}</span>
+              <Button variant="secondary" onClick={support.retry}>
+                Retry
+              </Button>
+            </div>
+          ) : null,
+      }}
+      empty={{
+        clients: "No client chats yet. Discuss on a ticket opens its chat here.",
+        gridgo: (
+          <span className="flex flex-col items-start gap-2">
+            No chats with GRIDGO yet. Start one about a job, a payout or anything else.
+          </span>
+        ),
+        riders: "No rider chats now. One opens when a rider takes a pickup.",
+      }}
+      headerAction={{
+        gridgo: (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-mr-2"
+            disabled={support.opening || (support.loading && !support.threads)}
+            aria-busy={support.opening}
+            onClick={() => {
+              setGridgoPage(0);
+              void support.openNew();
+            }}
+          >
+            <Plus data-icon="inline-start" aria-hidden />
+            New chat
+          </Button>
+        ),
+      }}
+      footer={{
+        gridgo:
+          gridgoTotal > INBOX_PAGE_SIZE ? (
+            <InboxPager
+              page={gridgoPage}
+              total={gridgoTotal}
+              pageSize={gridgoPageSize}
+              onPageChange={setGridgoPage}
+              onPageSizeChange={(next) => {
+                setGridgoPageSize(next);
+                setGridgoPage((page) =>
+                  page >= inboxPageCount(gridgoTotal, next) ? 0 : page,
+                );
+              }}
+              pageSizeLabel="Conversations per page"
+            />
+          ) : null,
+      }}
+    />
+  );
+
   return (
     <div className="flex h-[calc(100dvh-5.5rem)] min-h-[30rem] flex-col gap-3">
       <p
         className="text-text-secondary m-0 shrink-0 text-[13px]"
         style={{ fontFamily: "var(--font-medium)" }}
       >
-        {gridgo
-          ? "Your clients, riders and GRIDGO in one place."
-          : "Your shop's clients and riders in one place."}
+        {roster
+          ? "Client and team messages. A yellow dot means a client needs a reply."
+          : gridgo
+            ? "Your clients, riders and GRIDGO in one place."
+            : "Your shop's clients and riders in one place."}
       </p>
       <div
         className={cn(
           "border-outline bg-surface grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[18px] border-[1.5px]",
-          "md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_15rem]",
+          roster
+            ? openTeam || !selected
+              ? "md:grid-cols-[21rem_minmax(0,1fr)]"
+              : "md:grid-cols-[20rem_minmax(0,1fr)] lg:grid-cols-[21rem_minmax(0,1fr)_15rem]"
+            : "md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_15rem]",
         )}
         data-testid="messages-panes"
       >
         <aside
           className={cn(
-            "border-outline min-h-0 flex-col md:flex md:border-r-[1.5px]",
-            selected ? "hidden" : "flex",
+            "border-outline min-h-0 min-w-0 flex-col md:flex md:border-r-[1.5px]",
+            selected || openTeam ? "hidden" : "flex",
           )}
           aria-label="All messages"
         >
-          <ThreadList
-            sections={sections}
-            selected={selected}
-            onSelect={select}
-            status={{
-              clients:
-                inbox === null && !inboxError ? (
-                  <p className="text-text-muted m-0 text-[12.5px]">
-                    Loading client chats…
-                  </p>
-                ) : inboxError && !inbox?.length ? (
-                  <p
-                    className="text-[12.5px] m-0 flex flex-wrap items-center gap-2"
-                    role="alert"
-                  >
-                    <span className="text-error">{inboxError}</span>
-                    <Button variant="secondary" onClick={() => void loadInbox()}>
-                      Retry
-                    </Button>
-                  </p>
-                ) : null,
-              gridgo:
-                support.loading && !support.threads ? (
-                  <p className="text-text-muted m-0 text-[12.5px]">
-                    Loading conversations…
-                  </p>
-                ) : support.error && !support.threads ? (
-                  <div className="flex flex-col items-start gap-2" role="alert">
-                    <span className="text-error text-[12.5px]">{support.error}</span>
-                    <Button variant="secondary" onClick={support.retry}>
-                      Retry
-                    </Button>
-                  </div>
-                ) : null,
-            }}
-            empty={{
-              clients: "No client chats yet. Discuss on a ticket opens its chat here.",
-              gridgo: (
-                <span className="flex flex-col items-start gap-2">
-                  No chats with GRIDGO yet. Start one about a job, a payout or anything
-                  else.
-                </span>
-              ),
-              riders: "No rider chats now. One opens when a rider takes a pickup.",
-            }}
-            headerAction={{
-              gridgo: (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-mr-2"
-                  disabled={support.opening || (support.loading && !support.threads)}
-                  aria-busy={support.opening}
-                  onClick={() => {
-                    setGridgoPage(0);
-                    void support.openNew();
-                  }}
-                >
-                  <Plus data-icon="inline-start" aria-hidden />
-                  New chat
-                </Button>
-              ),
-            }}
-            footer={{
-              gridgo:
-                gridgoTotal > INBOX_PAGE_SIZE ? (
-                  <InboxPager
-                    page={gridgoPage}
-                    total={gridgoTotal}
-                    pageSize={gridgoPageSize}
-                    onPageChange={setGridgoPage}
-                    onPageSizeChange={(next) => {
-                      setGridgoPageSize(next);
-                      setGridgoPage((page) =>
-                        page >= inboxPageCount(gridgoTotal, next) ? 0 : page,
-                      );
-                    }}
-                    pageSizeLabel="Conversations per page"
-                  />
-                ) : null,
-            }}
-          />
+          {roster && team?.scope ? (
+            <TeamList
+              data={roster}
+              shopId={team.scope.shopId}
+              selectedTeam={openTeam}
+              selectedClient={selected?.kind === "client" ? selected.orderId : undefined}
+              onTeam={selectTeam}
+              onClient={(orderId) => select({ kind: "client", orderId })}
+            >
+              {ordinaryList}
+            </TeamList>
+          ) : useOrdinary ? (
+            ordinaryList
+          ) : (
+            <p role="status" className="p-4">
+              Loading conversations…
+            </p>
+          )}
         </aside>
 
         <section
           className={cn(
             "border-outline min-h-0 min-w-0 flex-col lg:border-r-[1.5px]",
-            selected ? "flex" : "hidden md:flex",
+            selected || openTeam ? "flex" : "hidden md:flex",
           )}
           aria-label="Conversation"
         >
@@ -433,7 +497,10 @@ function SupplierMessages() {
         </section>
 
         <aside
-          className="hidden min-h-0 min-w-0 flex-col lg:flex"
+          className={cn(
+            "hidden min-h-0 min-w-0 flex-col",
+            (!roster || selected) && "lg:flex",
+          )}
           aria-label={selected?.kind === "gridgo" ? "Conversation details" : "The ticket"}
         >
           <ScrollArea className="min-h-0 flex-1">
@@ -473,9 +540,10 @@ function SupplierMessages() {
 }
 
 export default function SupplierChatPage() {
+  const team = useTeam();
   return (
     <Suspense fallback={null}>
-      <SupplierMessages />
+      <SupplierMessages key={team?.scope?.key ?? "ordinary"} />
     </Suspense>
   );
 }

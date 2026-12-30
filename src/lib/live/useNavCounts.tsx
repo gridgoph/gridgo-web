@@ -46,6 +46,7 @@ import {
 import { listCashTopups } from "@/lib/api/cash";
 import { listEarlyAccess } from "@/lib/api/early-access";
 import { waitingTopups } from "@/lib/cash";
+import { useTeam } from "@/components/shop-messages/TeamProvider";
 import { shopChatsUnread } from "@/lib/api/shop-chats";
 import { listSupportChatThreads } from "@/lib/api/support-chat";
 import type { InvalidateResource, Order } from "@/lib/api/types";
@@ -314,7 +315,12 @@ const NavCountsContext = createContext<NavCounts>({});
 
 /** The rail's counts. Empty outside `NavCountsProvider`. */
 export function useNavCounts(): NavCounts {
-  return useContext(NavCountsContext);
+  const counts = useContext(NavCountsContext);
+  const unread = useTeam()?.data?.unreadCount;
+  return {
+    ...counts,
+    ...(unread != null && { "shop-chats-unread": unread }),
+  };
 }
 
 /**

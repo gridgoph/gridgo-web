@@ -1343,6 +1343,10 @@ textarea:focus-visible,
 [data-sidebar="sidebar"]:has(.gg-preview-go) [data-active] > svg {
   color: inherit;
 }
+[data-sidebar="sidebar"]:has(.gg-preview-go) [data-active] [data-slot="nav-count"] {
+  color: var(--color-action-yellow-on);
+  background: rgb(0 0 0 / 9%);
+}
 [data-design-preview] .gg-card,
 [data-design-preview] .gg-card-flush {
   border-radius: 18px;
