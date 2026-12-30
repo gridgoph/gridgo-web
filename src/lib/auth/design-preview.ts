@@ -12,15 +12,14 @@ export function useDesignPreview() {
   return useContext(DesignPreview);
 }
 
-/** The ordinary portal permits legacy owners without a shop projection.
- * Counter signs need a confirmed active owner and an explicit shop. */
-export function usePreviewOwnerShop() {
+export function usePreviewShop() {
   const preview = useDesignPreview();
   const { shop, worker } = useShopAccess();
-  return preview === "supplier" &&
-    !worker &&
-    shop?.role === "owner" &&
-    shop.status === "active"
-    ? shop.id
-    : null;
+  return preview === "supplier" && !worker && shop?.status === "active" ? shop : null;
+}
+
+/** Counter signs additionally require an active owner. */
+export function usePreviewOwnerShop() {
+  const shop = usePreviewShop();
+  return shop?.role === "owner" ? shop.id : null;
 }
