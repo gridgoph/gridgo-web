@@ -425,7 +425,7 @@ export function JobsTable({
                 aria-pressed={on}
                 onClick={() => chooseFilter(chip.id)}
                 className={cn(
-                  "rounded-pill inline-flex min-h-11 shrink-0 items-center gap-1.5 border px-4 text-sm transition-colors",
+                  "rounded-pill relative inline-flex min-h-11 shrink-0 items-center gap-1.5 border px-4 text-sm transition-colors",
                   on
                     ? "bg-primary text-primary-foreground border-transparent"
                     : "bg-surface text-text-primary border-outline hover:bg-surface-variant",
