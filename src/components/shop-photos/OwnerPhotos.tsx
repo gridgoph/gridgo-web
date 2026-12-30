@@ -218,13 +218,16 @@ export function OwnerPhotos({ shopId, name }: { shopId: string; name: string }) 
     if (!album || !signal || busy || stale || !changed.length || needsFront) return;
     setBusy(true);
     setError("");
+    let failedSlot: ShopPhotoSlot | null = null;
     try {
       const changes: Partial<Record<ShopPhotoSlot, string | null>> = {};
       for (const slot of changed) {
         signal.throwIfAborted();
         const image = draft[slot];
+        failedSlot = slot;
         changes[slot] = image ? await uploadShopPhoto(shopId, image, signal) : null;
       }
+      failedSlot = null;
       signal.throwIfAborted();
       const next = await shopAlbum(shopId, signal, {
         ...changes,
@@ -251,7 +254,12 @@ export function OwnerPhotos({ shopId, name }: { shopId: string; name: string }) 
           "Your photos changed. Reload the latest photos and choose your changes again.",
         );
       } else if (isApiError(err) && [415, 422].includes(err.status)) {
-        setError("This image could not be read. Choose another JPEG, PNG or WebP.");
+        const label = failedSlot ? slotLabels[failedSlot] : null;
+        setError(
+          label
+            ? `${label} photo could not be read. Choose another JPEG, PNG or WebP.`
+            : "This image could not be read. Choose another JPEG, PNG or WebP.",
+        );
       } else {
         setError("Could not save your photos. Check your connection and try again.");
       }

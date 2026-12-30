@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -17,6 +17,21 @@ import { formatDateTime } from "@/lib/format";
 import { ShopImage, slotLabels } from "./ShopImage";
 import { usePhotoRead } from "./usePhotoRead";
 
+type ReviewScope = {
+  shopId: string;
+  fileId: string;
+  version: number;
+};
+
+type ReviewDraft = ReviewScope & {
+  correcting: boolean;
+  reason: string;
+};
+
+function samePendingPhoto(a: ReviewScope, b: ReviewScope) {
+  return a.shopId === b.shopId && a.fileId === b.fileId && a.version === b.version;
+}
+
 export function PhotoReviews({ role }: { role: "ops_admin" | "super_admin" }) {
   const preview = useDesignPreview();
   const fenced = useTestOperations();
@@ -27,13 +42,38 @@ export function PhotoReviews({ role }: { role: "ops_admin" | "super_admin" }) {
 
 function Queue() {
   const { data, signal, failure, reload, refused } = usePhotoRead(photoQueue);
-  const [index, setIndex] = useState(0);
+  const [selected, setSelected] = useState<ReviewScope | null>(null);
+  const [draft, setDraft] = useState<ReviewDraft | null>(null);
   const [notice, setNotice] = useState("");
-  function refresh(message = "") {
-    setIndex(0);
+
+  useEffect(() => {
+    if (!failure) return;
+    setSelected(null);
+    setDraft(null);
+  }, [failure]);
+
+  function refresh(message = "", preserve?: ReviewDraft) {
     setNotice(message);
+    setSelected(
+      preserve
+        ? {
+            shopId: preserve.shopId,
+            fileId: preserve.fileId,
+            version: preserve.version,
+          }
+        : null,
+    );
+    setDraft(preserve ?? null);
     reload();
   }
+
+  function handleRefused(err: unknown) {
+    if (!refused(err)) return false;
+    setSelected(null);
+    setDraft(null);
+    return true;
+  }
+
   if (failure)
     return (
       <ErrorState
@@ -43,7 +83,12 @@ function Queue() {
       />
     );
   if (!data || !signal) return <LoadingBlock label="Loading shop photos…" />;
+  const matchedIndex = selected
+    ? data.findIndex((item) => samePendingPhoto(item, selected))
+    : -1;
+  const index = matchedIndex >= 0 ? matchedIndex : 0;
   const photo = data[index];
+  const initialDraft = photo && draft && samePendingPhoto(photo, draft) ? draft : null;
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-3">
       {notice && (
@@ -53,16 +98,27 @@ function Queue() {
       )}
       {photo ? (
         <Review
-          key={photo.fileId}
+          key={`${photo.shopId}:${photo.fileId}:${photo.version}`}
           photo={photo}
+          initialDraft={initialDraft}
           signal={signal}
-          refused={refused}
+          refused={handleRefused}
           refresh={refresh}
           index={index}
           total={data.length}
           move={(next) => {
+            const target = data[next];
             setNotice("");
-            setIndex(next);
+            setDraft(null);
+            setSelected(
+              target
+                ? {
+                    shopId: target.shopId,
+                    fileId: target.fileId,
+                    version: target.version,
+                  }
+                : null,
+            );
           }}
         />
       ) : (
@@ -78,6 +134,7 @@ function Queue() {
 
 function Review({
   photo,
+  initialDraft,
   signal,
   refused,
   refresh,
@@ -86,17 +143,18 @@ function Review({
   move,
 }: {
   photo: PendingShopPhoto;
+  initialDraft: ReviewDraft | null;
   signal: AbortSignal;
   refused: (err: unknown) => boolean;
-  refresh: (notice?: string) => void;
+  refresh: (notice?: string, preserve?: ReviewDraft) => void;
   index: number;
   total: number;
   move: (index: number) => void;
 }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [reason, setReason] = useState("");
-  const [correcting, setCorrecting] = useState(false);
+  const [reason, setReason] = useState(initialDraft?.reason ?? "");
+  const [correcting, setCorrecting] = useState(initialDraft?.correcting ?? false);
   const [error, setError] = useState("");
   async function decide() {
     if (!ready || busy || (correcting && !reason.trim())) return;
@@ -143,7 +201,18 @@ function Review({
             </Button>
           </>
         )}
-        <Button disabled={busy} onClick={() => refresh()}>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            refresh("", {
+              shopId: photo.shopId,
+              fileId: photo.fileId,
+              version: photo.version,
+              correcting,
+              reason: correcting ? reason : "",
+            })
+          }
+        >
           Refresh
         </Button>
       </div>

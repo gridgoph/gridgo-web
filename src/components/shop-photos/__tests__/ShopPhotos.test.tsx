@@ -64,12 +64,15 @@ function desk(
   role: "ops_admin" | "super_admin",
   preview: PortalRole | null = role,
   fenced = false,
+  accountId?: string,
 ) {
   return (
     <DesignPreview.Provider value={preview}>
-      <TestOperationsProvider value={fenced}>
-        <PhotoReviews role={role} />
-      </TestOperationsProvider>
+      <ShopAccessProvider accountId={accountId} shop={null}>
+        <TestOperationsProvider value={fenced}>
+          <PhotoReviews role={role} />
+        </TestOperationsProvider>
+      </ShopAccessProvider>
     </DesignPreview.Provider>
   );
 }
@@ -314,4 +317,147 @@ it("allows moderation when the selected photo has already loaded from cache", as
     complete.mockRestore();
     width.mockRestore();
   }
+});
+
+it("names the failing slot when a multi-photo upload returns 415 or 422", async () => {
+  request.mockResolvedValueOnce(Response.json({ ...album, photos: [] }));
+  upload
+    .mockResolvedValueOnce(hostedFile("front_id"))
+    .mockResolvedValueOnce({
+      status: 422,
+      text: JSON.stringify({ error: "invalid_shop_photo" }),
+    });
+  render(owner());
+  await screen.findByText("Save");
+  select("Shopfront");
+  select("Inside");
+  fireEvent.click(screen.getByText("Save"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Inside photo could not be read. Choose another JPEG, PNG or WebP.",
+  );
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("keeps selected photo and typed feedback across refresh for the same pending version, requiring a loaded image", async () => {
+  history.replaceState({}, "", "/ops/shop-photos");
+  const second = {
+    ...photo,
+    shopId: "two",
+    shopName: "Shop B",
+    fileId: "file_second",
+    version: 4,
+    downloadUrl: "/private/second-old",
+  };
+  const secondFresh = {
+    ...second,
+    downloadUrl: "/private/second-fresh",
+    downloadUrlExpiresAt: new Date(Date.now() + 250000).toISOString(),
+  };
+  request
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
+    .mockResolvedValueOnce(Response.json({ photos: [photo, secondFresh] }))
+    .mockResolvedValueOnce(Response.json(album))
+    .mockResolvedValueOnce(Response.json({ photos: [photo] }));
+  render(desk("ops_admin", "ops_admin", false, "ops-1"));
+  await screen.findByText("Shop A");
+  fireEvent.click(screen.getByText("Next"));
+  expect(screen.getByText("Shop B")).toBeVisible();
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Hide the phone number." },
+  });
+  fireEvent.click(screen.getByText("Refresh"));
+  expect(await screen.findByText("Shop B")).toBeVisible();
+  expect(screen.getByText("2 of 2 · Oldest first")).toBeVisible();
+  expect(screen.getByRole("textbox")).toHaveValue("Hide the phone number.");
+  const send = screen.getByText("Send feedback");
+  expect(send).toBeDisabled();
+  fireEvent.load(screen.getByRole("img"));
+  expect(send).toBeEnabled();
+  fireEvent.click(send);
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  const [url, init] = request.mock.calls[2];
+  expect(url).toMatch(/\/ops\/shop-photos\/file_second$/);
+  expect(JSON.parse(init.body)).toEqual({
+    expectedVersion: 4,
+    status: "rejected",
+    reason: "Hide the phone number.",
+  });
+});
+
+it("resets selected photo and typed feedback on version change, item switch, account or role switch, and withdrawal", async () => {
+  history.replaceState({}, "", "/ops/shop-photos");
+  const second = {
+    ...photo,
+    shopId: "two",
+    shopName: "Shop B",
+    fileId: "file_second",
+    version: 4,
+  };
+  request
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
+    .mockResolvedValueOnce(
+      Response.json({ photos: [photo, { ...second, version: 5 }] }),
+    )
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }));
+  const view = render(desk("ops_admin", "ops_admin", false, "ops-1"));
+  await screen.findByText("Shop A");
+  fireEvent.click(screen.getByText("Next"));
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Old version note" },
+  });
+  // Version bump on refresh drops selection and feedback.
+  fireEvent.click(screen.getByText("Refresh"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+
+  // Moving to another item clears feedback.
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Item A note" },
+  });
+  fireEvent.click(screen.getByText("Next"));
+  expect(screen.getByText("Shop B")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+
+  // Switching account resets selection and feedback.
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Account 1 note" },
+  });
+  view.rerender(desk("ops_admin", "ops_admin", false, "ops-2"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+
+  // Switching role resets selection and feedback.
+  fireEvent.click(screen.getByText("Next"));
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Ops note" },
+  });
+  view.rerender(desk("super_admin", "super_admin", false, "ops-2"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+
+  // Withdrawing preview and re-entering resets selection and feedback.
+  fireEvent.click(screen.getByText("Next"));
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Before withdrawal" },
+  });
+  view.rerender(desk("super_admin", null, false, "ops-2"));
+  expect(screen.queryByText("Shop B")).toBeNull();
+  view.rerender(desk("super_admin", "super_admin", false, "ops-2"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
 });
