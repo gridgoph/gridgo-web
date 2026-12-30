@@ -14,7 +14,11 @@ import { PaperPricesPage } from "../PaperPricesPage";
 
 vi.stubGlobal("React", React);
 vi.stubGlobal("PointerEvent", MouseEvent);
-vi.mock("next/navigation", () => ({ notFound: () => null }));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  notFound: () => null,
+  useRouter: () => ({ replace }),
+}));
 
 const request = vi.fn();
 const shop: ShopSummary = {
@@ -116,6 +120,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   request.mockReset();
+  replace.mockReset();
   setTokenProvider(() => null);
 });
 
@@ -652,4 +657,21 @@ it("keeps Operations out of shop links and requires a reason for the remaining p
     reason: "Requested adjustment",
     listings: [{ itemId: "doc", expressPricing: { a4: { bw: 800 } } }],
   });
+});
+
+it("returns from guided pricing only after a successful save", async () => {
+  history.replaceState({}, "", "/supplier/paper-prices?setup=prices");
+  const user = userEvent.setup();
+  request
+    .mockResolvedValueOnce(reply(saved))
+    .mockResolvedValueOnce(reject(400, "invalid_paper_prices"))
+    .mockResolvedValueOnce(reply({ ...saved, version: "new" }));
+  render(page());
+  await user.click(await screen.findByLabelText("Documents sizes and prices"));
+  fill("Office A4 Full colour", "13");
+  await user.click(save());
+  await screen.findByText(/Changes rejected/);
+  expect(replace).not.toHaveBeenCalled();
+  await user.click(save());
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/supplier/dashboard"));
 });

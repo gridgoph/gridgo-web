@@ -52,7 +52,9 @@ type Props = {
   /** Closes or reopens the shop for now, asking first when it closes. */
   onClosedChange: (closed: boolean) => void;
   closedError: string | null;
-  /** Saves the week; resolves to a refusal, or null once saved. */
+  /** An owner coming from Today can explicitly accept the suggested week. */
+  onConfirmWeek?: () => Promise<string | null>;
+  /** Saves the week and resolves to a refusal, or null once saved. */
   onSaveWeek: (draft: WeekDraft) => Promise<string | null>;
 };
 
@@ -72,12 +74,14 @@ export function OpenNowCard({
   onExtend,
   onClosedChange,
   closedError,
+  onConfirmWeek,
   onSaveWeek,
 }: Props) {
   const status = shopStatus(hours, now, "shop");
   const tag = openNowTag(hours, now);
   // The rail and the switch below say "Closed for now"; the heading does too.
   const title = status.state === "temporarily_closed" ? "Closed for now" : status.title;
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [weekOpen, setWeekOpen] = useState(false);
 
   return (
@@ -165,12 +169,25 @@ export function OpenNowCard({
         </table>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
           <p className="text-caption text-text-muted m-0">Times are Philippine time.</p>
-          <Button disabled={saving} onClick={() => setWeekOpen(true)}>
+          {onConfirmWeek && (
+            <Button
+              variant="primary"
+              disabled={saving}
+              onClick={async () => {
+                setConfirmError(null);
+                setConfirmError(await onConfirmWeek());
+              }}
+            >
+              Use these hours
+            </Button>
+          )}
+          <Button disabled={saving} onClick={() => { setConfirmError(null); setWeekOpen(true); }}>
             {status.state === "unreadable" ? "Set weekly hours" : "Change weekly hours"}
           </Button>
         </div>
       </div>
 
+      {confirmError && <p role="alert" className="text-body text-error m-0">{confirmError}</p>}
       <Dialog open={weekOpen} onOpenChange={(open) => !saving && setWeekOpen(open)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

@@ -138,3 +138,20 @@ it("does not share caller-owned cancellation or a result across a write", async 
   await listOrders();
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
+
+it("keeps preview Jobs reads separate by shop and rejects a missing queue", async () => {
+  vi.stubGlobal("window", { location: { pathname: "/supplier/dashboard" } });
+  const fetchMock = vi.fn<typeof fetch>(async () => ok({ jobs: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { signal } = new AbortController();
+  await Promise.all(["first", "second"].map((shopId) => listJobs({ shopId, signal })));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls.map(([, init]) => init?.headers)).toMatchObject([
+    { "X-GRIDGO-Role": "supplier", "X-GRIDGO-Shop-Id": "first" },
+    { "X-GRIDGO-Role": "supplier", "X-GRIDGO-Shop-Id": "second" },
+  ]);
+  fetchMock.mockResolvedValueOnce(ok({}));
+  await expect(listJobs({ shopId: "second", signal })).rejects.toMatchObject({
+    code: "invalid_jobs_response",
+  });
+});

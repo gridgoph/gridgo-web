@@ -18,6 +18,7 @@
 import { Clock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useSetupScope, useSetupRequests } from "@/components/shop-setup/useSetupScope";
 import { PayoutQrPlate } from "@/components/orders/PayoutDestination";
 import { useConfirm } from "@/components/shop-hours/useConfirm";
 import { ChoiceList, TickRow } from "@/components/supplier-signup/controls";
@@ -180,17 +181,22 @@ function payoutErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export function SupplierPayoutSettings({
-  setup = false,
-  onSaved,
-  after,
-}: {
+type PayoutProps = {
   /** Opened from guided setup: says so in the save notice and calls `onSaved`. */
   setup?: boolean;
-  onSaved?: () => void;
+  onSaved?: (account: SupplierPayoutAccount) => void;
   /** Drawn under the form, above the save (guided setup puts job alerts here). */
   after?: ReactNode;
-} = {}) {
+};
+
+export function SupplierPayoutSettings(props: PayoutProps = {}) {
+  const { key, shopId, blocked } = useSetupScope(true);
+  if (blocked) return <ErrorState body="Choose a shop you own to edit your payout account." />;
+  return <PayoutEditor key={key} {...props} shopId={shopId} />;
+}
+
+function PayoutEditor({ setup = false, onSaved, after, shopId }: PayoutProps & { shopId?: string }) {
+  const scope = useSetupRequests(shopId);
   const [account, setAccount] = useState<SupplierPayoutAccount | null>(null);
   const [draft, setDraft] = useState<Draft>(draftFrom(null));
   const [loaded, setLoaded] = useState(false);
@@ -230,7 +236,7 @@ export function SupplierPayoutSettings({
     useCallback(async (adoptDraft = false) => {
       setError(null);
       try {
-        const next = await getMyPayoutAccount();
+        const next = await getMyPayoutAccount(...scope());
         const adopt = adoptDraft || !seeded.current;
         seeded.current = true;
         if (adopt) {
@@ -257,7 +263,7 @@ export function SupplierPayoutSettings({
       } catch (err) {
         setError(payoutErrorMessage(err, "Could not load where you get paid."));
       }
-    }, []),
+    }, [scope]),
   );
 
   useLiveReload(["identity"], load);
@@ -278,7 +284,7 @@ export function SupplierPayoutSettings({
     setQrError(null);
     setSaveOk(null);
     try {
-      const stored = await uploadPayoutQr(file);
+      const stored = await uploadPayoutQr(file, ...scope());
       edit({ pendingQrFileId: stored.fileId, qrRemoved: false });
     } catch (err) {
       setQrError(payoutErrorMessage(err, "Could not store that picture."));
@@ -335,10 +341,10 @@ export function SupplierPayoutSettings({
     setSaveError(null);
     setSaveOk(null);
     try {
-      const next = await updateMyPayoutAccount(account?.version ?? null, patch);
+      const next = await updateMyPayoutAccount(account?.version ?? null, patch, ...scope());
       setAccount(next);
       setDraft(draftFrom(next));
-      onSaved?.();
+      onSaved?.(next);
       setSaveOk(
         next.qr
           ? "Saved. Operations will scan this QR the next time it releases a payout to you."
@@ -400,6 +406,7 @@ export function SupplierPayoutSettings({
           <div className="w-56 max-w-full shrink-0">
             <PayoutQrPlate
               fileId={plateFileId}
+              scope={scope()[0]}
               shopName="Your"
               enlarge={Boolean(plateFileId)}
             />

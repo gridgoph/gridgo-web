@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useSetupScope, useSetupRequests } from "@/components/shop-setup/useSetupScope";
 import { SupplierPayoutSettings } from "@/components/settings/SupplierPayoutSettings";
 import { TeamManager } from "@/components/shop-team/TeamManager";
 import { useShopVerification } from "@/components/shop-verification/useShopVerification";
@@ -67,6 +68,13 @@ export function parseSetupStep(value: string | null): MissionId | null {
  * link. Staff never reach this page (`shopStaffAllowsPath`).
  */
 export function SetupWizard() {
+  const { key, shopId, blocked } = useSetupScope();
+  if (blocked) return <ErrorState body="Choose an active shop to continue setup." />;
+  return <Wizard key={key} shopId={shopId} />;
+}
+
+function Wizard({ shopId }: { shopId?: string }) {
+  const scope = useSetupRequests(shopId);
   const router = useRouter();
   const params = useSearchParams();
   const desktop = useSupplierDesktop();
@@ -79,7 +87,7 @@ export function SetupWizard() {
   const photosTried = useRef(false);
 
   const reload = useCallback(async () => {
-    const read = await loadShopSignup();
+    const read = await loadShopSignup(...scope());
     if (read.status === "not_open_yet" || (read.status === "ok" && !read.signup)) {
       setLoad({ kind: "none" });
       return null;
@@ -91,7 +99,7 @@ export function SetupWizard() {
     const signup = read.signup as GuidedSignup;
     setLoad({ kind: "ready", signup, payoutStatus: read.payoutStatus });
     return signup;
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     void (async () => {
@@ -180,7 +188,7 @@ export function SetupWizard() {
   let step: React.ReactNode = null;
   if (active === "hours") {
     const nav = navFrom("hours");
-    step = <SetupHours stepOpen={states.hours !== "done"} onSaved={() => void advance()} back={nav.back} next={nav.next} />;
+    step = <SetupHours shopId={shopId} stepOpen={states.hours !== "done"} onSaved={() => void advance()} back={nav.back} next={nav.next} />;
   } else if (active === "staff") {
     const nav = navFrom("staff");
     step = (

@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getShopKnock, isApiError, listShopKnocks } from "@/lib/api/client";
+import {
+  getShopKnock,
+  isApiError,
+  listShopKnocks,
+  type ShopRequest,
+} from "@/lib/api/client";
 import { getMyShopTeam } from "@/lib/api/shop-team";
 import type { ShopKnock } from "@/lib/api/types";
 import { useShopAccess, type ShopAccess } from "@/lib/auth/shop-access";
@@ -23,7 +28,7 @@ type Read = { scope: string; rows: ShopKnock[]; error?: string };
 
 /** No fallback poll. A new alert, a teammate's answer and a withdrawal all
  * invalidate notifications. Coalesce the alert and its invalidation. */
-export function useKnocks(id?: string) {
+export function useKnocks(id?: string, request?: () => [] | [ShopRequest]) {
   const access = useShopAccess();
   const scope = JSON.stringify([
     access.shop?.id,
@@ -36,16 +41,18 @@ export function useKnocks(id?: string) {
   const subscribe = live?.subscribe;
   const connected = live?.live;
   const latest = live?.notifications.find((n) => n.type === "express_knock")?.id;
+  const [refreshing, setRefreshing] = useState(false);
   const [read, setRead] = useState<Read>();
   const [now, setNow] = useState(Date.now);
   const disabled = useRef(false);
   const waitingUntil = useRef(0);
   const load = useSerializedLoad(
     useCallback(async () => {
+      if (request) setRefreshing(true);
       try {
         const rows = id
           ? [(await getShopKnock(id)).knock]
-          : (await listShopKnocks()).knocks;
+          : (await listShopKnocks(...(request?.() ?? []))).knocks;
         disabled.current = false;
         const visible = rows.length && (await canAnswer(access)) ? rows : [];
         waitingUntil.current = visible.reduce(
@@ -57,7 +64,10 @@ export function useKnocks(id?: string) {
         setNow(Date.now());
       } catch (err) {
         waitingUntil.current = 0;
-        disabled.current = isApiError(err) && (err.status === 404 || err.status === 403);
+        // A 404 means Knocks are switched off. A refused preview owner
+        // read cannot confirm an empty inbox.
+        disabled.current =
+          isApiError(err) && (err.status === 404 || (!request && err.status === 403));
         setRead({
           scope,
           rows: [],
@@ -65,8 +75,10 @@ export function useKnocks(id?: string) {
             ? undefined
             : "Could not load knocks. Check your connection and try again.",
         });
+      } finally {
+        if (request) setRefreshing(false);
       }
-    }, [access, id, scope]),
+    }, [access, id, scope, request]),
   );
 
   const refreshRef = useRef<() => void>(() => {});
@@ -134,6 +146,7 @@ export function useKnocks(id?: string) {
     knock: rows[0],
     waiting,
     loading: !current,
+    refreshing,
     error: current?.error,
     now,
     reload: load,
