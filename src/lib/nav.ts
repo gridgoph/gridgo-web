@@ -5,12 +5,10 @@
  * `navGroupsForRole(role)` only. Middleware + RoleGate still enforce
  * role path isolation — this list never grants cross-role access.
  *
- * `ROLE_NAV` is the flattened item list (titles, Coming Next, tests).
+ * `ROLE_NAV` is the flattened item list (titles, tests).
  * Do not maintain a second nav array in the shell.
  *
- * When `ready` is false, the route must serve a Coming Next placeholder so
- * the rail never 404s. Parallel page workers flip `ready` to true when the
- * real screen lands (or leave it false until then — the placeholder stays).
+ * When `ready` is false, AppShell shows a "Soon" badge on the rail row.
  */
 
 import type { Role } from "@/lib/api/types";
@@ -99,6 +97,8 @@ export type NavIconKey =
   | "team"
   | "today"
   | "my-shop"
+  | "shop-code"
+  | "shop-photos"
   | "price-changes"
   | "file-replacements"
   // Labeled rail groups: the parent row that folds a section's pages away.
@@ -127,8 +127,7 @@ export type NavItem = {
   /** Icon key rendered by AppShell. */
   icon: NavIconKey;
   /**
-   * When false, the route is a Coming Next placeholder.
-   * Real screens set this true (or leave false until implemented).
+   * When false, AppShell shows a "Soon" badge on the rail row.
    */
   ready: boolean;
   /** Placeholder body — what the screen will do and which client helpers to use. */
@@ -1728,6 +1727,7 @@ export function isPortalRole(role: Role | string): role is PortalRole {
  * (`gridgoph/gridgo-api` docs/REVIEW_DATA_API.md).
  */
 export type NavScope = {
+  designPreview?: boolean;
   orderDesks?: { bigOrders: boolean; heldPayments: boolean };
   testOperations?: boolean;
   /**
@@ -1790,9 +1790,9 @@ export const SHOP_STAFF_HOME = "/supplier/dashboard";
  * Anything else in the supplier tree shows "Owner only" without reading, so a
  * typed address does nothing.
  */
-export function shopStaffAllowsPath(pathname: string, manager = false): boolean {
+export function shopStaffAllowsPath(pathname: string, manager = false, designPreview = false): boolean {
   const path = pathname.replace(/\/+$/, "");
-  if (path === "/supplier") return true;
+  if (path === "/supplier" || (designPreview && path === "/supplier/paper-prices")) return true;
   const allowed = [
     ...navForRole("supplier", { shopStaff: true, shopManager: manager }).map((item) => item.href),
     ...SHOP_STAFF_EXTRA_PATHS,
@@ -1848,18 +1848,51 @@ export function navGroupsForRole(
 ): readonly NavGroup[] {
   if (!isPortalRole(role)) return [];
   const desks = scope.orderDesks;
-  const groups = desks
+  let groups = desks
     ? ROLE_NAV_GROUPS[role].map((group) => ({
         ...group,
         items: group.items.filter((item) => !item.orderDesk || desks[item.orderDesk]),
       }))
     : ROLE_NAV_GROUPS[role];
+  if (scope.designPreview && !scope.testOperations) {
+    const tree = role === "super_admin" ? "admin" : role === "ops_admin" ? "ops" : "supplier";
+    const paper: NavItem = {
+      id: `${tree}-paper-prices`, href: `/${tree}/paper-prices`,
+      label: "Paper and prices", title: "Paper and prices",
+      icon: "pricing", ready: true, placeholderBody: "",
+    };
+    if (role === "supplier") {
+      groups = groups.map(group => group.id === "supplier-shop"
+        ? { ...group, items: group.items.flatMap(item => item.id === "supplier-catalogue" ? [item, paper] : [item]) }
+        : group);
+    }
+    const id = `${tree}-shop-codes`;
+    const page = role === "supplier" ? "my-shop-qr" : "shop-codes";
+    const title = role === "supplier" ? "My shop QR" : "Shop codes";
+    const codes: NavGroup = {
+      id,
+      section: role === "supplier" ? "" : "Manage",
+      items: [{
+        id, href: `/${tree}/${page}`, label: title, title,
+        icon: "shop-code", ready: true, placeholderBody: "",
+      }],
+    };
+    const photos: NavItem = {
+      id: `${tree}-shop-photos`, href: `/${tree}/shop-photos`, label: "Shop photos",
+      title: "Shop photos", icon: "shop-photos", ready: true, placeholderBody: "",
+    };
+    groups = groups.flatMap((group) => {
+      if (group.id === "supplier-shop") return [{ ...group, items: [...group.items, photos] }];
+      if (group.id !== `${tree}-money`) return [group];
+      return role === "supplier" ? [codes, group] : [{ ...codes, items: [...codes.items, photos] }, { id: paper.id, section: "Manage", items: [paper] }, group];
+    });
+  }
   if ((scope.shopStaff || scope.shopManager) && role === "supplier") {
     const ids = scope.shopManager ? SHOP_MANAGER_NAV_IDS : SHOP_STAFF_NAV_IDS;
     return groups
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => ids.has(item.id)),
+        items: group.items.filter((item) => ids.has(item.id) || item.id === "supplier-paper-prices"),
       }))
       .filter((group) => group.items.length > 0);
   }
@@ -1906,9 +1939,10 @@ export function testOperationsAllowsPath(pathname: string): boolean {
 export function navItemForPath(
   pathname: string,
   role?: Role | string | null,
+  scope?: NavScope,
 ): NavItem | null {
   const pools: readonly NavItem[] = role
-    ? navForRole(role)
+    ? navForRole(role, scope)
     : Object.values(ROLE_NAV).flat();
 
   let best: NavItem | null = null;

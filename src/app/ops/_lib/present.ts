@@ -11,7 +11,6 @@ import type {
   VerificationStatus,
 } from "@/lib/api/types";
 import type { StatusIconName, StatusTone } from "@/lib/order-state";
-import { presentTimelineActor } from "@/lib/order-state";
 
 export type ChipPresentation = {
   label: string;
@@ -225,34 +224,6 @@ export function presentAuditAction(action: string): string {
     .join(" ");
 }
 
-export function presentEntityType(entityType: string | null | undefined): string {
-  if (!entityType) return "Record";
-  switch (entityType) {
-    case "claim":
-      return "Claim";
-    case "issue":
-      return "Issue";
-    case "order":
-      return "Order";
-    case "zone":
-      return "Zone";
-    case "credits":
-      return "Credits";
-    case "supplier_service":
-      return "Supplier service";
-    case "user":
-      return "User";
-    case "taxonomy":
-      return "Taxonomy";
-    default:
-      return entityType
-        .split(/[_-]/)
-        .filter(Boolean)
-        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-        .join(" ");
-  }
-}
-
 export function presentActorRole(role: string | null | undefined): string {
   switch (role) {
     case "ops_admin":
@@ -272,24 +243,4 @@ export function presentActorRole(role: string | null | undefined): string {
     default:
       return role;
   }
-}
-
-export function presentActor(
-  actorId: string | null | undefined,
-  actorRole?: string | null,
-): string {
-  if (!actorId || actorId === "system") {
-    return actorRole ? presentActorRole(actorRole) : "GRIDGO";
-  }
-  const fromId = presentTimelineActor(actorId);
-  if (fromId !== actorId) return fromId;
-  // Unknown actor id — prefer role label over dumping the raw id on screen.
-  return presentActorRole(actorRole);
-}
-
-/** Prefer display name without raw id when we only have a role map. */
-export function shortRecordId(id: string | null | undefined): string {
-  if (!id) return "—";
-  if (id.length <= 14) return id;
-  return `${id.slice(0, 10)}…`;
 }

@@ -18,7 +18,6 @@ import type {
   RiderListUser,
   RiderStarter,
   ApprovalCaseHistoryEntry,
-  ApprovalCaseQueueItem,
   RiderCommissionFree,
   RiderDocument,
   RiderDocumentKind,
@@ -139,12 +138,6 @@ export function presentRiderStatus(
     default:
       return { label: "Unknown", tone: "neutral", icon: "circle-help" };
   }
-}
-
-export function riderStatusOf(
-  item: Pick<ApprovalCaseQueueItem, "riderVerification" | "status">,
-): RiderVerificationStatus | string {
-  return item.riderVerification?.status ?? item.status;
 }
 
 /** Manila calendar date `YYYY-MM-DD` of an instant. */

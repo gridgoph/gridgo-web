@@ -6,8 +6,9 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useDesignPreview } from "@/lib/auth/design-preview";
 import { RoleGate } from "@/components/shell/RoleGate";
-import { ApiError, isTestOperationsSession } from "@/lib/api/client";
+import { ApiError, apiRequest, isTestOperationsSession, requestBlob } from "@/lib/api/client";
 
 const {
   authState,
@@ -529,5 +530,85 @@ describe("RoleGate test operations", () => {
       "false",
     );
     expect(isTestOperationsSession()).toBe(false);
+  });
+});
+
+function PreviewProbe() {
+  return <output>{useDesignPreview() ?? "ordinary"}</output>;
+}
+
+describe("design preview", () => {
+  const user = { ...projection("supplier").user, designPreview: { enabled: true } };
+
+  it.each([
+    ["supplier", "/me/shop-code/sign.pdf"],
+    ["super_admin", "/ops/shop-codes"],
+    ["ops_admin", "/ops/shop-codes/signs.pdf"],
+  ] as const)("clears %s signs immediately on a hidden route and rechecks the role", async (role, path) => {
+    const next = deferred();
+    getPortalRoleProjectionMock.mockResolvedValueOnce({ ...projection(role), user })
+      .mockReturnValueOnce(next.promise);
+    render(<RoleGate allow={role}><PreviewProbe /></RoleGate>);
+    expect(await screen.findByText(role)).toBeVisible();
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ error: "not_found" }, { status: 404 }));
+    try {
+      await act(async () => {
+        await expect(path.endsWith(".pdf") ? requestBlob(path) : apiRequest(path))
+          .rejects.toMatchObject({ status: 404, code: "not_found" });
+      });
+      expect(screen.getByText("ordinary")).toBeVisible();
+      expect(getPortalRoleProjectionMock).toHaveBeenLastCalledWith(role);
+      expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(2);
+      await act(async () => { next.resolve(projection(role)); });
+      expect(screen.getByText("ordinary")).toBeVisible();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it.each([
+    { user: { ...user, id: "different" } },
+    { user, membership: { role: "super_admin" } },
+    { user: { ...user, designPreview: { enabled: "true" } } },
+    { user, shop: { worker: { name: "PIN" } } },
+    { user: projection("supplier").user },
+  ])("requires explicit personal access on the role response", async (fields) => {
+    getPortalRoleProjectionMock.mockResolvedValue({ ...projection("supplier"), ...fields });
+    render(<RoleGate allow="supplier"><PreviewProbe /></RoleGate>);
+    expect(await screen.findByText("ordinary")).toBeVisible();
+  });
+
+  it("revokes preview on a failed foreground check but keeps ordinary work open", async () => {
+    getPortalRoleProjectionMock.mockResolvedValueOnce({ ...projection("super_admin"), user })
+      .mockRejectedValueOnce(new Error("Offline"));
+    render(<RoleGate allow="super_admin"><PreviewProbe /></RoleGate>);
+    expect(await screen.findByText("super_admin")).toBeVisible();
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(await screen.findByText("ordinary")).toBeVisible();
+  });
+
+  it("drops the last account immediately while another account is checked", async () => {
+    const next = deferred();
+    getPortalRoleProjectionMock.mockResolvedValueOnce({ ...projection("super_admin"), user })
+      .mockReturnValueOnce(next.promise);
+    const view = render(<RoleGate allow="super_admin"><PreviewProbe /></RoleGate>);
+    expect(await screen.findByText("super_admin")).toBeVisible();
+    authState.user = { ...authState.user, id: "next" };
+    view.rerender(<RoleGate allow="super_admin"><PreviewProbe /></RoleGate>);
+    expect(screen.getByText("ordinary")).toBeVisible();
+    await act(async () => { next.resolve({ ...projection("super_admin"), user }); });
+    expect(screen.getByText("ordinary")).toBeVisible();
+  });
+
+  it("ignores an older role reply after switching workspaces", async () => {
+    const old = deferred();
+    getPortalRoleProjectionMock.mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce(projection("ops_admin"));
+    const view = render(<RoleGate allow="supplier"><PreviewProbe /></RoleGate>);
+    view.rerender(<RoleGate allow="ops_admin"><PreviewProbe /></RoleGate>);
+    expect(await screen.findByText("ordinary")).toBeVisible();
+    await act(async () => { old.resolve({ ...projection("supplier"), user }); });
+    expect(screen.getByText("ordinary")).toBeVisible();
   });
 });

@@ -13,6 +13,7 @@ class FakePointerEvent extends MouseEvent {
   pointerType = "mouse";
 }
 vi.stubGlobal("PointerEvent", FakePointerEvent);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
 const api = vi.hoisted(() => ({
   getMyShopHours: vi.fn(),

@@ -1,4 +1,3 @@
-export const SUPPORT_CHAT_IMAGE_PURPOSE = "support_chat_image";
 export const SUPPORT_CHAT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const SUPPORT_CHAT_IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 export const SUPPORT_CHAT_IMAGE_MAX_COUNT = 4;

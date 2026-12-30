@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { useSetupRequests } from "@/components/shop-setup/useSetupScope";
 import { WeeklyHoursCard } from "@/app/supplier/shop-hours/_components/WeeklyHoursCard";
 import { StepFrame, StepProblem, type StepAction } from "@/components/supplier-signup/StepFrame";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,17 +23,20 @@ import { shopHoursErrorMessage } from "@/lib/shop-hours-errors";
  * own save is the one yellow button, and this one steps aside.
  */
 export function SetupHours({
+  shopId,
   stepOpen,
   onSaved,
   back,
   next,
 }: {
+  shopId?: string;
   /** GRIDGO still has the hours step open (`nextStep: "hours"`). */
   stepOpen: boolean;
   onSaved: () => void;
   back?: StepAction | null;
   next?: StepAction | null;
 }) {
+  const scope = useSetupRequests(shopId);
   const [hours, setHours] = useState<ShopHours | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -43,11 +47,11 @@ export function SetupHours({
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      setHours(await getMyShopHours());
+      setHours(await getMyShopHours(...scope()));
     } catch (err) {
       setLoadError(shopHoursErrorMessage(err, "shop", "Your shop hours did not load."));
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     void load();
@@ -58,7 +62,7 @@ export function SetupHours({
     setSaving(true);
     try {
       const { patch } = schedulePatch(hours, change, Date.now());
-      setHours(await updateMyShopHours(hours.version, patch));
+      setHours(await updateMyShopHours(hours.version, patch, ...scope()));
       onSaved();
       return null;
     } catch (err) {

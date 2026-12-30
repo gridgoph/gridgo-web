@@ -15,9 +15,8 @@ type CountMeaning = {
   /** "3 need action", "1 unread" — read after the row's label. */
   phrase: (count: number) => string;
   /**
-   * Yellow, by the captain's call, only for work that blocks an order until
-   * this desk moves it. Everything else is a quiet monochrome count so the
-   * rail never becomes a yellow column.
+   * Yellow for work that blocks an order until this desk moves it; other
+   * counts are monochrome.
    */
   attention: boolean;
 };
@@ -54,8 +53,7 @@ export const NAV_COUNT_MEANING: Record<NavCountKey, CountMeaning> = {
   "jobs-need-action": { phrase: needAction, attention: false },
   // An order is stopped until Operations decides, like the orders queue.
   "shop-changes-needs-ops": { phrase: needAction, attention: true },
-  // The captain's own calls: quiet, because no order waits on them.
-  // Monochrome: yellow is reserved for the orders queue.
+  // Monochrome: no order waits on them.
   "refunds-waiting": { phrase: needAction, attention: false },
   // No order waits on a listing review, so it stays monochrome.
   "listing-reviews-waiting": {

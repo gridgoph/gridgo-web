@@ -22,8 +22,8 @@ hand and nothing is built on the server.
 
 ```
 merge to main
-  └─ verify      typecheck · lint · test · next build + security assertions · assert API URL
-     └─ image    docker build → smoke test the built image → push sha-<12> and latest
+  └─ verify      typecheck · lint · test
+     └─ image    docker build (next build + security assertions · assert API URL) → smoke test the built image → push sha-<12> and latest
         └─ deploy  ssh <deploy key> "web"  (token piped on stdin)
            └─ server: docker compose pull && up -d --remove-orphans
               └─ confirm https://gridgo-dash.talasora.com/api/health reports the merged commit
@@ -98,8 +98,7 @@ account list to anyone who opens it.
 
 `scripts/assert-no-account-addresses.mjs` greps the client chunks and the server bundle for
 `…@gridgo.ph` / `…@gridgo.local` and the official Clerk supplier Gmail. It runs as part of
-`npm run build`, so both the workflow's verify job and the Docker `builder` stage get it
-for free — no separate step to forget.
+`npm run build`, so the Docker `builder` stage gets it for free — no separate step to forget.
 
 The portal no longer carries local credential pickers. Clerk owns Google and email/password
 sign-in, and the emitted-build assertion is the backstop against account disclosure. See
@@ -286,4 +285,4 @@ the pipeline ship it. Pinning is for when `main` cannot be fixed quickly enough.
 - API deployment and its CORS allowlist: `docs/DEPLOYMENT.md` in `gridgo-api`. The API must
   allow `https://gridgo-dash.talasora.com` as a browser origin, or the portal will load and
   then fail every call.
-- Design and product rules for anything user-facing: `AGENTS.md`.
+- Engineering guidance and project boundaries: `AGENTS.md`.

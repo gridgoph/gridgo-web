@@ -7,11 +7,13 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SupplierMyShopPage from "@/app/supplier/my-shop/page";
+import { DesignPreview } from "@/lib/auth/design-preview";
 import type { ShopRole } from "@/lib/api/types";
 
 const access = vi.hoisted(() => ({ role: "owner" as string }));
 const api = vi.hoisted(() => ({
   getMyShopStatus: vi.fn(),
+  ownerShopCode: vi.fn(),
   updateMyShopStatus: vi.fn(),
   getMyPayoutAccount: vi.fn(),
   getSupplierProfile: vi.fn(),
@@ -21,6 +23,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.stubGlobal("React", React);
+vi.mock("@/lib/api/shop-codes", () => ({ ownerShopCode: api.ownerShopCode }));
 vi.mock("@/lib/api/shop-status", () => ({
   getMyShopStatus: api.getMyShopStatus,
   updateMyShopStatus: api.updateMyShopStatus,
@@ -114,9 +117,20 @@ afterEach(() => {
 });
 
 describe("Shop details and team by role", () => {
+  it("keeps the counter code separate from the rotating invitation", async () => {
+    api.ownerShopCode.mockResolvedValue({ code: "AA-0123" });
+    render(<DesignPreview.Provider value="supplier"><SupplierMyShopPage /></DesignPreview.Provider>);
+    expect(await screen.findByRole("link", { name: /My shop QR AA-0123/ })).toHaveAttribute(
+      "href", "/supplier/my-shop-qr",
+    );
+    expect(api.ownerShopCode).toHaveBeenCalledWith("shop_1", "read");
+    expect(await screen.findByRole("button", { name: "Show the join QR" })).toBeVisible();
+  });
+
   it("gives the Owner the details, the team's week, the join QR and the status panel", async () => {
     render(<SupplierMyShopPage />);
     const details = await screen.findByTestId("shop-details");
+    expect(api.ownerShopCode).not.toHaveBeenCalled();
     expect(await within(details).findByText("Test Owner, 0917 ••• 0123")).toBeVisible();
     expect(within(details).getByText("Test Street, Test City")).toBeVisible();
     expect(within(details).getByRole("link", { name: /••4821, on business days at 4:00 PM/ })).toHaveAttribute(

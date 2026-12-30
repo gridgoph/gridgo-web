@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useSetupScope, useSetupRequests } from "@/components/shop-setup/useSetupScope";
+import { useSetupReturn } from "@/components/shop-setup/useSetupReturn";
 import { ClosureDatesCard } from "@/app/supplier/shop-hours/_components/ClosureDatesCard";
 import { OpenNowCard } from "@/app/supplier/shop-hours/_components/OpenNowCard";
 import { useConfirm, useTicker } from "@/components/shop-hours/useConfirm";
@@ -10,6 +12,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMyShopHours, getSettings, isApiError, updateMyShopHours } from "@/lib/api/client";
+import { usePreviewOwnerShop } from "@/lib/auth/design-preview";
 import { SHOP_STATUS_CHANGED } from "@/lib/shop-status";
 import type { ScheduleClosure, ShopHours, ShopHoursPatch, WeeklyWindow } from "@/lib/api/types";
 import { useLiveReload } from "@/lib/live/useLiveReload";
@@ -33,6 +36,15 @@ type Load =
  * has already accepted. Mirrors the shop app's Shop hours screen.
  */
 export default function SupplierShopHoursPage() {
+  const { key, shopId, blocked } = useSetupScope();
+  if (blocked) return <ErrorState body="Choose an active shop to edit opening hours." />;
+  return <HoursEditor key={key} shopId={shopId} />;
+}
+
+function HoursEditor({ shopId }: { shopId?: string }) {
+  const scope = useSetupRequests(shopId);
+  const returnToSetup = useSetupReturn("hours");
+  const ownerShop = usePreviewOwnerShop();
   const [hours, setHours] = useState<ShopHours | null>(null);
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [saving, setSaving] = useState(false);
@@ -48,7 +60,7 @@ export default function SupplierShopHoursPage() {
   const reload = useSerializedLoad(
     useCallback(async () => {
       try {
-        const next = await getMyShopHours();
+        const next = await getMyShopHours(...scope());
         setHours(next);
         setLoad({ status: "ready" });
       } catch (err) {
@@ -61,7 +73,7 @@ export default function SupplierShopHoursPage() {
           message: shopHoursErrorMessage(err, "shop", "Your shop hours did not load."),
         });
       }
-    }, []),
+    }, [scope]),
   );
 
   useEffect(() => {
@@ -93,7 +105,7 @@ export default function SupplierShopHoursPage() {
     savingRef.current = true;
     setSaving(true);
     try {
-      setHours(await updateMyShopHours(current.version, patch));
+      setHours(await updateMyShopHours(current.version, patch, ...scope()));
       // The rail's shop box reads "Open until …"; new hours or an extension move it.
       window.dispatchEvent(new Event(SHOP_STATUS_CHANGED));
       return null;
@@ -128,7 +140,9 @@ export default function SupplierShopHoursPage() {
       });
       if (!confirmed) return "Nothing was saved. Today's extension is unchanged.";
     }
-    return send(patch);
+    const problem = await send(patch);
+    if (!problem && change.week?.length) returnToSetup();
+    return problem;
   }
 
   async function setTemporarilyClosed(next: boolean) {
@@ -200,6 +214,11 @@ export default function SupplierShopHoursPage() {
           }
           onClosedChange={(closed) => void setTemporarilyClosed(closed)}
           closedError={closedError}
+          onConfirmWeek={
+            ownerShop && hours.week.length && new URLSearchParams(window.location.search).get("setup") === "hours"
+              ? () => saveSchedule({ week: hours.week })
+              : undefined
+          }
           onSaveWeek={(draft) =>
             saveSchedule({ week: weekFromDraft(draft), overrides: overridesFromDraft(draft) })
           }

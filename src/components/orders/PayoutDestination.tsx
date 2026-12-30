@@ -22,7 +22,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { getFileDownloadUrl } from "@/lib/api/client";
+import { getFileDownloadUrl, type ShopRequest } from "@/lib/api/client";
 import type { SupplierPayoutAccount } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +56,7 @@ export function describePayoutDestination(account: SupplierPayoutAccount): strin
 }
 
 type PlateProps = {
+  scope?: ShopRequest;
   fileId: string | null | undefined;
   /** The shop, for the picture's accessible name. */
   shopName?: string | null;
@@ -70,6 +71,7 @@ type PlateProps = {
 };
 
 export function PayoutQrPlate({
+  scope,
   fileId,
   shopName,
   className,
@@ -86,7 +88,7 @@ export function PayoutQrPlate({
     setFailed(false);
     if (!fileId) return;
     let cancelled = false;
-    getFileDownloadUrl(fileId)
+    getFileDownloadUrl(fileId, { scope })
       .then((next) => {
         if (!cancelled) setUrl(next);
       })
@@ -96,7 +98,7 @@ export function PayoutQrPlate({
     return () => {
       cancelled = true;
     };
-  }, [fileId]);
+  }, [fileId, scope]);
 
   const alt = altOverride ?? (shopName ? `${shopName}'s payout QR` : "Payout QR");
   const frame = cn(

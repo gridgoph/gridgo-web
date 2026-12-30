@@ -11,8 +11,8 @@ import type { RiderLocationView } from "@/lib/rider-tracking";
 import { FakeLeaflet, type FakeMarker } from "@/test/fakeLeaflet";
 import { degreesPerPixel, UM_BOLTON, UM_MATINA } from "@/test/pinGroupFixtures";
 
-// Riders whose pins overlap on the live rider map become one numbered pin
-// (captain, 7 December 2026). Leaflet loads from a CDN, so these run against a
+// Riders whose pins overlap on the live rider map become one numbered pin.
+// Leaflet loads from a CDN, so these run against a
 // stand-in with Leaflet's projection and event order (`@/test/fakeLeaflet`).
 
 vi.stubGlobal("React", React);

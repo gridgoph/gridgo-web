@@ -71,10 +71,12 @@ import {
   type CatalogListQuery,
 } from "@/lib/api/client";
 import type { Taxonomy } from "@/lib/api/types";
+import { usePreviewShop } from "@/lib/auth/design-preview";
 import { PRODUCTION_TIME_REVIEW_TITLE } from "@/lib/production-time-choice";
 
 export default function SupplierCataloguesPage() {
   const { user } = useAuth();
+  const previewShop = usePreviewShop();
   const shopApproved = user?.verificationStatus === "approved";
   const [query, setQuery] = useState<BoardQuery>(DEFAULT_BOARD_QUERY);
   const [listings, setListings] = useState<Listing[]>([]);
@@ -212,6 +214,11 @@ export default function SupplierCataloguesPage() {
             onChange={(standing) => ask({ standing })}
           />
         ) : null}
+        {previewShop && previewShop.role !== "staff" && (
+          <Button nativeButton={false} render={<Link href="/supplier/paper-prices" />}>
+            Paper and prices
+          </Button>
+        )}
         <div className="ml-auto flex items-center gap-2">
           {hasBoard || hunting ? (
             <div className="flex gap-1" role="group" aria-label="How to show listings">

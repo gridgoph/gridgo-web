@@ -30,7 +30,7 @@ import {
 } from "@/test/pinGroupFixtures";
 
 // Pins that sit on top of each other at the current zoom become one numbered
-// pin (captain, 7 December 2026). Ported from the client app's tests
+// pin. Ported from the client app's tests
 // (gridgo-client lib/__tests__/pinGroups.test.ts); the price, open-state and
 // text-scale cases have no rider equivalent and are left out.
 

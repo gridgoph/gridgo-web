@@ -338,7 +338,13 @@ export type RiderProfile = {
 
 export type AccountStatus = "active" | "suspended" | "removed";
 
+type DesignPreviewAccess = {
+  enabled: true;
+  minimumBuilds: { android: number; ios: number };
+};
+
 export type User = {
+  designPreview?: DesignPreviewAccess;
   id: string;
   email: string;
   name: string;
@@ -535,6 +541,7 @@ export type TesterRewardsPage = {
 
 /** Identity fields shared by every fixed `/auth/me/*` projection. */
 export type PortalIdentity = {
+  designPreview?: DesignPreviewAccess;
   id: string;
   email: string;
   name: string;
@@ -6257,4 +6264,122 @@ export type HeldPaymentRow = HeldPayment & {
     paidAt: string | null;
   }[];
   disputes: { id: string; status: string; createdAt: string; resolvedAt: string | null }[];
+};
+
+/** Permanent counter signs, separate from rotating team invitations. */
+export type SignStatus = "not_ordered" | "requested" | "printing" | "installed";
+
+export type ShopCode = {
+  code: string;
+  url: string;
+  shopId: string;
+  shopName: string;
+  paused: boolean;
+  version: number;
+  signStatus: SignStatus;
+  stats: { scansThisWeek: number; orders: number; newUsers: number };
+};
+
+export type StaffShopCode = ShopCode & {
+  targetShopId: string | null;
+  targetShopName: string | null;
+};
+
+export type ShopCodeChanges = Partial<Pick<StaffShopCode, "paused" | "signStatus">> & { targetShopId?: string };
+
+// PAPER_PRICES_API.md. Staff receive only the service switches.
+export type PaperServices = { documents: boolean; plans: boolean; scanCopy: boolean };
+export type PrintService = "documents" | "plans";
+export type PrinterWidth = 24 | 36 | 42;
+export type ScannerWidth = 297 | 610 | 914;
+export type PlanPaper = "whiteprint" | "blue_ink" | "blue_paper";
+export type PaperRates = Record<string, Record<string, number | null>>;
+export type PaperPricing = PaperRates | { plans: Partial<Record<PlanPaper, PaperRates>> };
+export type PaperListing = {
+  itemId: string;
+  supplierServiceId: string;
+  name: string;
+  productType: PrintService;
+  reviewStatus: string;
+  editable: boolean;
+  table: boolean;
+  expressPricing: PaperPricing | null;
+  approvedExpressPricing: PaperPricing | null;
+  conversionPrices?: PaperRates;
+  readOnlySizes?: Record<string, string>;
+  readOnlyReason?: string;
+};
+export type PaperScanner = {
+  supplierServiceId: string;
+  enabled: boolean;
+  // Existing scanner measurements may be narrower than the editable presets.
+  maxScanWidthMm: number | null;
+  scanFeesMinor: Record<string, number>;
+};
+export type PaperSettings = {
+  canEdit: true;
+  sizes: Record<PrintService, Record<string, boolean>>;
+  twoSided: boolean;
+  trueScale: boolean;
+  printerWidthInches: PrinterWidth | null;
+  needsPrinterWidth: boolean;
+  listings: PaperListing[];
+  scanners: PaperScanner[];
+  minimumScanFeeMinor: number;
+};
+export type PaperPrices = {
+  shopId: string;
+  version: string;
+  services: PaperServices;
+} & ({ canEdit: false } | PaperSettings);
+
+export type PaperChanges = {
+  services?: Partial<PaperServices>;
+  twoSided?: boolean;
+  trueScale?: boolean;
+  printerWidthInches?: PrinterWidth;
+  sizes?: Partial<PaperSettings["sizes"]>;
+  listings?: { itemId: string; expressPricing: PaperPricing }[];
+  scanners?: {
+    supplierServiceId: string;
+    enabled?: boolean;
+    maxScanWidthMm?: ScannerWidth;
+    scanFeesMinor?: Record<string, number | null>;
+  }[];
+};
+
+export type ShopSetupStep = "hours" | "prices" | "payoutQr" | "photo";
+export type ShopSetup = {
+  shopId: string;
+  steps: { key: ShopSetupStep; done: boolean }[];
+  completed: number;
+  total: number;
+  current: ShopSetupStep | null;
+  currentNumber: number | null;
+  complete: boolean;
+  snoozedUntil: string | null;
+  jobWaiting: boolean;
+  show: boolean;
+};
+
+export type ShopPhotoSlot = "front" | "inside" | "work";
+export type ShopPhoto = {
+  slot: ShopPhotoSlot;
+  fileId: string;
+  status: "pending" | "approved" | "rejected";
+  reason: string | null;
+  submittedAt: string;
+  downloadUrl: string | null;
+  downloadUrlExpiresAt: string | null;
+};
+export type ShopAlbum = {
+  shopId: string;
+  version: number;
+  photos: ShopPhoto[];
+};
+export type PendingShopPhoto = ShopPhoto & {
+  status: "pending";
+  shopId: string;
+  shopName: string;
+  version: number;
 };

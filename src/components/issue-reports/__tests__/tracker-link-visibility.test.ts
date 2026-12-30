@@ -1,6 +1,5 @@
 /**
- * GitHub tracker links on issue reports are Super Admin's (the captain, 19 Oct
- * 2026). The desk shows them only when its route passes `trackerLinks`, so
+ * GitHub tracker links on issue reports are Super Admin's. The desk shows them only when its route passes `trackerLinks`, so
  * this walks the Operations route tree and fails if any file turns them on.
  */
 

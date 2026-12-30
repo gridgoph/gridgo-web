@@ -340,33 +340,6 @@ function operatingHoursAuditLine(
   return parts.length ? parts.join(". ") : null;
 }
 
-export function presentAuditEntityType(
-  entityType: string | null | undefined,
-): string {
-  if (!entityType) return "—";
-  const map: Record<string, string> = {
-    user: "User",
-    credits: "Pilot Credits",
-    zone: "Zone",
-    category: "Category",
-    material: "Material",
-    finish: "Finish",
-    supplier_service: "Supplier service",
-    claim: "Claim",
-    issue: "Issue",
-    order: "Order",
-    legal_document: "Legal document",
-    privacy_request: "Privacy request",
-    settings: "Operational settings",
-  };
-  if (map[entityType]) return map[entityType];
-  return entityType
-    .replace(/[._]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^\w/, (c) => c.toUpperCase());
-}
-
 export function presentActorRole(role: string | null | undefined): string {
   if (!role) return "System";
   return presentRole(role);

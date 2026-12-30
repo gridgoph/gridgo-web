@@ -11,6 +11,7 @@ import {
   navSectionsForRole,
   ROLE_NAV,
   ROLE_NAV_GROUPS,
+  shopStaffAllowsPath,
   testOperationsAllowsPath,
 } from "@/lib/nav";
 
@@ -217,7 +218,7 @@ describe("ROLE_NAV", () => {
       .filter((entry) => existsSync(join(root, entry.name, "page.tsx")))
       .map((entry) => `/${tree}/${entry.name}`)
       .sort();
-    const rail = ROLE_NAV[role].map((item) => item.href).sort();
+    const rail = navForRole(role, { designPreview: true }).map((item) => item.href).sort();
     expect(rail).toEqual(pages);
   });
 
@@ -990,4 +991,20 @@ describe("supplier rail by shop role", () => {
       ["My shop", ["Shop details and team"]],
     ]);
   });
+});
+
+it.each(["ops_admin", "super_admin"] as const)("shows shop codes only to preview %s", (role) => {
+  expect(navForRole(role).some(item => item.icon === "shop-code")).toBe(false);
+  expect(navForRole(role, { designPreview: true }).some(item => item.icon === "shop-code")).toBe(true);
+  expect(navForRole(role, { designPreview: true, testOperations: true }).some(item => item.icon === "shop-code")).toBe(false);
+});
+
+it("hides My shop QR from the ordinary rail and both team roles", () => {
+  expect(navForRole("supplier").some(item => item.icon === "shop-code")).toBe(false);
+  expect(navForRole("supplier", { designPreview: true }).some(item => item.icon === "shop-code")).toBe(true);
+  for (const shopManager of [true, false]) {
+    expect(navForRole("supplier", { designPreview: true, shopStaff: true, shopManager })
+      .some(item => item.icon === "shop-code")).toBe(false);
+    expect(shopStaffAllowsPath("/supplier/my-shop-qr", shopManager)).toBe(false);
+  }
 });

@@ -83,6 +83,7 @@ import {
   Package,
   PackageCheck,
   PackageSearch,
+  Images,
   QrCode,
   ReceiptText,
   Route,
@@ -188,6 +189,7 @@ import { ShopOwnerOnly } from "@/components/shop-team/ShopOwnerOnly";
 import { endWorkerTurn, WorkerBar } from "@/components/shop-device/WorkerBar";
 import { useShopDevice } from "@/components/shop-device/useShopDevice";
 import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
+import { useDesignPreview, usePreviewShop } from "@/lib/auth/design-preview";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useShellNavPath } from "@/lib/board-search";
 import { LiveProvider } from "@/lib/live/LiveProvider";
@@ -241,6 +243,8 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   overview: LayoutDashboard,
   qa: ClipboardList,
   payments: QrCode,
+  "shop-code": QrCode,
+  "shop-photos": Images,
   approvals: UserRoundCheck,
   matching: UserSearch,
   recovery: AlertTriangle,
@@ -977,8 +981,11 @@ function RailNavGroups({
   const testOperations = useTestOperations();
   const { staff: shopStaff, manager: shopManager } = useShopAccess();
   const orderDesks = useOrderDesks(role);
-  const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager, orderDesks });
-  const parents = navGroupsForRole(role, { testOperations, shopStaff, shopManager }).filter(
+  const preview = useDesignPreview();
+  const shop = usePreviewShop();
+  const designPreview = preview === role && (role !== "supplier" || Boolean(shop));
+  const sections = navSectionsForRole(role, { testOperations, shopStaff, shopManager, orderDesks, designPreview });
+  const parents = navGroupsForRole(role, { testOperations, shopStaff, shopManager, designPreview }).filter(
     (group) => group.label,
   );
 
@@ -1135,6 +1142,7 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
   const closeMobile = () => setOpenMobile(false);
   const testOperations = useTestOperations();
   const shopAccess = useShopAccess();
+  const preview = useDesignPreview();
   const countSources = railCountSources(role, {
     testOperations,
     shopStaff: shopAccess.staff,
@@ -1170,7 +1178,7 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
                   className="text-body-lg truncate tracking-tight"
                   style={{ fontFamily: "var(--font-black)" }}
                 >
-                  GRIDGO
+                  {preview ? <>GRID<span className="gg-preview-go">GO</span></> : "GRIDGO"}
                 </span>
                 <span className="text-caption text-text-muted truncate">
                   {isSupplier ? "for shops" : workspaceLabel(role, shopAccess)}
@@ -1234,15 +1242,17 @@ function RailToggle() {
 
 export function AppShell({ role, testOperations = false, children }: Props) {
   const pathname = usePathname();
+  const preview = useDesignPreview();
   // A shop's Staff opens only the work pages. Any other supplier address
   // says "Owner only" without mounting the page, so it never reads; the API
   // refuses those routes on its own (`403 shop_owner_required`).
   const { staff: shopStaff, manager: shopManager, worker } = useShopAccess();
+  const previewShop = usePreviewShop();
   const staffLanding = shopStaff && pathname === "/supplier";
   const ownerOnly =
     shopStaff &&
     pathname.startsWith("/supplier") &&
-    !shopStaffAllowsPath(pathname, shopManager);
+    !shopStaffAllowsPath(pathname, shopManager, Boolean(previewShop));
   // A test operations login opens only the test desk's pages; anything else
   // in the tree says so instead of reading. A refusal on an allowed page
   // (`403 test_operations_forbidden`) adds one calm line for that page.
@@ -1267,10 +1277,16 @@ export function AppShell({ role, testOperations = false, children }: Props) {
   useEffect(() => {
     if (staffLanding) router.replace(SHOP_STAFF_HOME);
   }, [staffLanding, router]);
-  const title = ownerOnly ? "Owner only" : contextTitleForPath(pathname, role);
   // A job page opened from the Board keeps the Board as its parent.
   const navPath = useShellNavPath(pathname);
-  const parentItem = navItemForPath(navPath, role);
+  const parentItem = navItemForPath(navPath, role, {
+    shopStaff, shopManager,
+    designPreview: preview === role && (role !== "supplier" || Boolean(previewShop)),
+  });
+  const previewPage = parentItem?.icon === "shop-code" || parentItem?.icon === "shop-photos" || parentItem?.id.endsWith("-paper-prices");
+  const title = ownerOnly ? "Owner only" : previewPage && parentItem
+    ? parentItem.title
+    : contextTitleForPath(pathname, role);
   const isNested = Boolean(!ownerOnly && parentItem && pathname !== parentItem.href);
 
   // A shop's phone keeps its push subscription current with the API; this
@@ -1299,6 +1315,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
         }}
       >
         <SidebarProvider
+          data-design-preview={preview || undefined}
           open={railOpen}
           onOpenChange={onRailOpenChange}
           // The rail has to clear GRIDGO's 44x44 control floor. shadcn's 3rem

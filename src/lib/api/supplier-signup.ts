@@ -7,6 +7,8 @@
 
 import {
   apiRequest,
+  shopRequestInit,
+  type ShopRequest,
   attachCatalogItemPhoto,
   getSignupDocumentSample,
   isApiError,
@@ -129,10 +131,11 @@ export type ShopSignupRead =
   | { status: "failed"; message: string };
 
 /** `GET /me/supplier-signup`. A shop that did not use guided sign-up reads `signup: null`. */
-export async function loadShopSignup(): Promise<ShopSignupRead> {
+export async function loadShopSignup(scope?: ShopRequest): Promise<ShopSignupRead> {
   try {
-    const body = record(await apiRequest<unknown>("/me/supplier-signup"));
+    const body = record(await apiRequest<unknown>("/me/supplier-signup", shopRequestInit(scope)));
     const signup = readSignup(body?.signup);
+    if (scope && signup && signup.supplierId !== scope.shopId) throw new Error("Unexpected shop");
     return {
       status: "ok",
       signup: signup && signup.supplierId ? signup : null,

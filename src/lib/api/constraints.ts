@@ -3,7 +3,7 @@
  * Values match gridgo-api (observed + server source); money is always PHP minor units.
  *
  * Cash on delivery is gone from the platform. Every installment is digital only —
- * do not reintroduce a cash path, a cash ceiling, or a Pilot Credits payment route.
+ * there is no cash path, cash ceiling, or Pilot Credits payment route here.
  *
  * New orders are paid in full up front; orders placed on 75/25 keep a balance.
  * The split an order was placed under is read through `downpaymentPercentOf`

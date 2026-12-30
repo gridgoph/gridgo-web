@@ -2,7 +2,7 @@
  * Shop map visibility (gridgo-web#381, contract
  * `gridgo-api/docs/SHOP_MAP_VISIBILITY_API.md`). Operations and Super Admin
  * choose, per shop, whether Clients, Other shops and Riders see it on the
- * map. Hidden means off that role's map only (the captain's rule), never out
+ * map. Hidden means off that role's map only, not out
  * of lists: orders already placed carry on, staff can still assign it, and a
  * rider on an accepted job still sees that job's pickup. Every shop starts
  * shown.

@@ -1197,9 +1197,6 @@ export function normalizeListingReadiness(body: unknown): Map<string, ListingRea
   return out;
 }
 
-export const EMPTY_BOARD_TITLE = "Nothing on the board yet";
-export const EMPTY_BOARD_BODY = "Add a listing so clients can see what you print.";
-
 export function boardCountLine(count: number): string {
   if (count === 0) return "No listings yet";
   return count === 1 ? "1 listing" : `${count} listings`;

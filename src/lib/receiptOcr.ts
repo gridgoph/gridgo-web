@@ -14,7 +14,6 @@ const MIN_REFERENCE_LENGTH = 4;
 const MAX_REFERENCE_LENGTH = 64;
 
 export const OCR_UNREADABLE = "The number could not be read. Type it.";
-export const OCR_READING = "Reading the reference from your screenshot…";
 
 /** Overall Tesseract confidence below this, with a short unlabeled token, is discarded. */
 export const OCR_LOW_CONFIDENCE = 25;

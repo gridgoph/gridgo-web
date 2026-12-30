@@ -13,6 +13,8 @@ import {
   PortalAccessDenied,
   PortalAccessUnavailable,
 } from "@/components/auth/PortalAccessState";
+import { useShopDevice } from "@/components/shop-device/useShopDevice";
+import { DesignPreview } from "@/lib/auth/design-preview";
 import { AppShell } from "@/components/shell/AppShell";
 import { accountHold, type AccountHold } from "@/lib/accountHold";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
@@ -100,6 +102,9 @@ export function RoleGate({ allow, children }: Props) {
   const [projectionHold, setProjectionHold] = useState<AccountHold | null>(null);
   const [testOperations, setTestOperations] = useState(false);
   const [shop, setShop] = useState<ShopSummary | null>(null);
+  const device = useShopDevice();
+  const accountId = auth.user?.id;
+  const [preview, setPreview] = useState<{ accountId: string; role: PortalRole } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const lastForbiddenRecheck = useRef(0);
 
@@ -135,6 +140,21 @@ export function RoleGate({ allow, children }: Props) {
               ? ((projection as { shop?: ShopSummary | null }).shop ?? null)
               : null;
           setShop(shopSummary);
+          // A team sign-in can represent a different shop. Match the person,
+          // never the shop id or the primary role on the landing response.
+          // The shop team bootstrap returns an active shop in place of membership.
+          const matchingRole = projection.membership?.role === allow ||
+            (allow === "supplier" && !projection.membership && shopSummary?.status === "active");
+          setPreview(
+            accountId &&
+              projection.user.id === accountId &&
+              matchingRole &&
+              projection.user.designPreview?.enabled === true &&
+              !testOps &&
+              !shopSummary?.worker
+              ? { accountId, role: allow }
+              : null,
+          );
           if (shopSummary?.status === "pending") {
             setProjectionStatus("shop_pending");
             return;
@@ -156,6 +176,17 @@ export function RoleGate({ allow, children }: Props) {
           return;
         } catch (error) {
           if (!active) return;
+          // Keep the mounted workspace intact during the existing token retry.
+          if (
+            isApiError(error) &&
+            error.kind === "unauthorized" &&
+            unauthorizedRefreshes < MAX_UNAUTHORIZED_REFRESHES
+          ) {
+            unauthorizedRefreshes += 1;
+            refreshToken = true;
+            continue;
+          }
+          setPreview(null);
           if (isApiError(error) && error.code === "shop_access_removed") {
             setProjectionStatus("shop_removed");
             return;
@@ -166,17 +197,6 @@ export function RoleGate({ allow, children }: Props) {
           }
           if (isApiError(error) && error.kind === "forbidden") {
             setProjectionStatus("denied");
-            return;
-          }
-          if (isApiError(error) && error.kind === "unauthorized") {
-            if (unauthorizedRefreshes < MAX_UNAUTHORIZED_REFRESHES) {
-              unauthorizedRefreshes += 1;
-              refreshToken = true;
-              continue;
-            }
-            setProjectionStatus((current) =>
-              current === "allowed" ? current : "unavailable",
-            );
             return;
           }
           setProjectionStatus((current) =>
@@ -191,7 +211,15 @@ export function RoleGate({ allow, children }: Props) {
     return () => {
       active = false;
     };
-  }, [allow, attempt, auth.status, auth.revision, pathname, router]);
+  }, [accountId, allow, attempt, auth.status, auth.revision, pathname, router]);
+
+  useEffect(() => {
+    function onVisibility() {
+      if (document.visibilityState === "visible") setAttempt((n) => n + 1);
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   // Leaving this tree ends its test operations scope.
   useEffect(() => () => setTestOperationsSession(false), []);
@@ -199,6 +227,12 @@ export function RoleGate({ allow, children }: Props) {
   useEffect(() => {
     if (projectionStatus !== "allowed") return;
     return onForbidden((error) => {
+      if (error.status === 404 && error.code === "not_found") {
+        // Remove sensitive previews before the role fetch, also when it fails.
+        setPreview(null);
+        setAttempt((current) => current + 1);
+        return;
+      }
       // Any role re-checks on an account hold; only a shop re-checks on a
       // plain 403, because only its accreditation can withdraw it mid-session.
       if (allow !== "supplier" && !ACCOUNT_HOLD_CODES.has(error.code)) return;
@@ -360,11 +394,19 @@ export function RoleGate({ allow, children }: Props) {
     );
   }
 
+  const previewRole =
+    preview?.accountId === auth.user.id && preview.role === allow &&
+    !device.shared && !device.preparing && !device.worker
+      ? allow
+      : null;
+
   return (
     <ShopAccessProvider accountId={auth.user.id} shop={allow === "supplier" ? shop : null}>
-      <AppShell role={allow} testOperations={testOperations}>
-        {children}
-      </AppShell>
+      <DesignPreview.Provider value={previewRole}>
+        <AppShell role={allow} testOperations={testOperations}>
+          {children}
+        </AppShell>
+      </DesignPreview.Provider>
     </ShopAccessProvider>
   );
 }

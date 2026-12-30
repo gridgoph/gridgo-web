@@ -82,7 +82,7 @@ describe("rules", () => {
 });
 
 describe("what hiding means", () => {
-  // The captain's rule: a hidden shop leaves that audience's map only, never its lists.
+  // A hidden shop leaves that audience's map only, not its lists.
   it("says the map only, never lists", () => {
     expect(HIDDEN_MEANS).toMatch(/^Hidden takes the shop off the map for that role only, not out of lists\./);
     for (const row of SHOP_MAP_AUDIENCES) {
