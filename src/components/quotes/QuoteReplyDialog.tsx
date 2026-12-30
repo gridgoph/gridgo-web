@@ -64,15 +64,35 @@ export function shopChoices(users: readonly User[]): ShopChoice[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export type BoundShopScope = {
+  supplierId: string;
+  shopName?: string | null;
+  supplierServiceId?: string | null;
+};
+
+export type QuoteSelectionSummary = {
+  productName: string;
+  choices: string[];
+  approvedSize: string | null;
+  clientSize: string;
+  quantity: number;
+};
+
 export function QuoteReplyDialog({
   open,
   reply,
+  boundShop = null,
+  selectionSummary = null,
   onCancel,
   onSubmit,
 }: {
   open: boolean;
   /** The reply being changed; a new reply when absent. */
   reply: QuoteReply | null;
+  /** When set, the quote request is bound to this single shop and service. */
+  boundShop?: BoundShopScope | null;
+  /** When set, displays the client's product selection, options and size. */
+  selectionSummary?: QuoteSelectionSummary | null;
   onCancel: () => void;
   /** Throws an already-worded message on failure. */
   onSubmit: (body: ReplyBody) => Promise<void>;
@@ -87,13 +107,17 @@ export function QuoteReplyDialog({
 
   useEffect(() => {
     if (!open) return;
-    setDraft(reply ? replyDraftFrom(reply) : emptyReplyDraft());
+    setDraft(
+      reply
+        ? replyDraftFrom(reply)
+        : { ...emptyReplyDraft(), supplierId: boundShop?.supplierId ?? "" },
+    );
     setErrors({});
     setFailure(null);
-  }, [open, reply]);
+  }, [open, reply, boundShop?.supplierId]);
 
   useEffect(() => {
-    if (!open || editing || shops) return;
+    if (!open || editing || shops || boundShop?.shopName) return;
     let cancelled = false;
     setShopsFailed(false);
     (async () => {
@@ -107,12 +131,12 @@ export function QuoteReplyDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, editing, shops]);
+  }, [open, editing, shops, boundShop?.shopName]);
 
-  const shopName = useMemo(
-    () => shops?.find((shop) => shop.id === draft.supplierId)?.name ?? null,
-    [shops, draft.supplierId],
-  );
+  const shopName = useMemo(() => {
+    if (boundShop?.shopName) return boundShop.shopName;
+    return shops?.find((shop) => shop.id === draft.supplierId)?.name ?? null;
+  }, [boundShop?.shopName, shops, draft.supplierId]);
 
   function set<K extends keyof ReplyDraft>(key: K, value: ReplyDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -129,7 +153,11 @@ export function QuoteReplyDialog({
     setBusy(true);
     setFailure(null);
     try {
-      await onSubmit(read.body);
+      await onSubmit(
+        !editing && boundShop?.supplierServiceId
+          ? { ...read.body, supplierServiceId: boundShop.supplierServiceId }
+          : read.body,
+      );
     } catch (err) {
       setFailure(err instanceof Error ? err.message : "Could not save this reply. Try again.");
     } finally {
@@ -149,7 +177,53 @@ export function QuoteReplyDialog({
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
-          {editing ? null : (
+          {selectionSummary ? (
+            <div
+              className="rounded-field border border-outline bg-surface px-3 py-2.5 text-sm"
+              data-testid="quote-reply-selection"
+            >
+              <p className="text-body text-text-primary m-0 font-medium">
+                {selectionSummary.productName} · {selectionSummary.quantity.toLocaleString("en-PH")}
+              </p>
+              {selectionSummary.choices.length > 0 ? (
+                <p className="text-caption text-text-secondary m-0 mt-1">
+                  Selection: {selectionSummary.choices.join(" · ")}
+                </p>
+              ) : null}
+              {selectionSummary.approvedSize ? (
+                <p className="text-caption text-text-secondary m-0 mt-0.5">
+                  Approved size: {selectionSummary.approvedSize}
+                </p>
+              ) : null}
+              {selectionSummary.clientSize ? (
+                <p className="text-caption text-text-secondary m-0 mt-0.5">
+                  Requested size: {selectionSummary.clientSize}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {editing ? null : boundShop ? (
+            <Field>
+              <FieldLabel>Selected shop and service</FieldLabel>
+              <div
+                className="rounded-field border border-outline bg-surface px-3 py-2.5 text-sm"
+                data-testid="quote-reply-bound-shop"
+              >
+                <p className="text-body text-text-primary m-0 font-medium">
+                  {shopName ?? boundShop.supplierId}
+                </p>
+                {boundShop.supplierServiceId ? (
+                  <p className="text-caption text-text-secondary m-0 mt-0.5">
+                    Service: {boundShop.supplierServiceId}
+                  </p>
+                ) : null}
+              </div>
+              <FieldDescription>
+                Only the buyer&rsquo;s selected shop and service can reply to this request.
+              </FieldDescription>
+            </Field>
+          ) : (
             <Field data-invalid={errors.supplierId ? true : undefined}>
               <FieldLabel htmlFor="quote-reply-shop">Shop</FieldLabel>
               <Select

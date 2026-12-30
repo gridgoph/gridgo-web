@@ -44,6 +44,9 @@ function readOption(raw: QuoteOption): QuoteOption {
 export function readQuoteRequest(raw: QuoteRequest): QuoteRequest {
   return {
     ...raw,
+    productSelection: raw.productSelection ?? null,
+    supplierId: raw.supplierId ?? null,
+    supplierServiceId: raw.supplierServiceId ?? null,
     notes: raw.notes ?? "",
     budgetMinor: raw.budgetMinor ?? null,
     eventDate: raw.eventDate ?? null,
