@@ -82,6 +82,7 @@ describe("All jobs", () => {
       "Cash on counter2",
       "Done2",
     ]);
+    expect(chip(/^Done/)).toHaveAccessibleName(/Done\s*, 2 jobs/);
     expect(chip(/^All/)).toHaveAttribute("aria-pressed", "true");
     expect(chip(/^Express/)).toHaveAttribute("aria-pressed", "false");
   });
