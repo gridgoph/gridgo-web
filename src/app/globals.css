@@ -1347,14 +1347,23 @@ textarea:focus-visible,
   color: var(--color-action-yellow-on);
   background: rgb(0 0 0 / 9%);
 }
+:root {
+  --gg-preview-header-height: 4.5rem;
+}
 [data-design-preview] .gg-card,
 [data-design-preview] .gg-card-flush {
   border-radius: 18px;
 }
+[data-sidebar="sidebar"]:has(.gg-preview-go) [data-slot="sidebar-header"],
+[data-slot="sidebar-header"][data-design-preview] {
+  min-height: var(--gg-preview-header-height);
+  height: var(--gg-preview-header-height);
+  border-bottom: 1px solid var(--sidebar-border);
+}
 [data-design-preview] [data-slot="sidebar-inset"] > header {
   background: var(--color-canvas);
-  border-bottom: none;
-  min-height: 4.5rem;
+  border-bottom: 1px solid var(--color-outline-subtle);
+  min-height: var(--gg-preview-header-height);
   padding-inline: 1rem;
 }
 [data-design-preview] [data-slot="sidebar-inset"] > header h1 {

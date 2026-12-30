@@ -7,11 +7,15 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { AppShell } from "@/components/shell/AppShell";
 import {
   RAIL_GROUPS_STORAGE_KEY,
   RAIL_OPEN_STORAGE_KEY,
 } from "@/components/shell/rail-state";
+import { DesignPreview } from "@/lib/auth/design-preview";
 import { navForRole, navGroupsForRole, type PortalRole } from "@/lib/nav";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -1463,5 +1467,85 @@ describe("supplier rail and top bar redesign", () => {
       expect(header).not.toHaveTextContent(/Magandang (umaga|hapon|gabi)/);
       cleanup();
     }
+  });
+});
+
+describe("AppShell design preview header alignment", () => {
+  const globalsCss = readFileSync(
+    path.resolve(process.cwd(), "src/app/globals.css"),
+    "utf8",
+  );
+
+  it("aligns the sidebar header and page header to the same 4.5rem height and bottom divider in design preview only", () => {
+    expect(globalsCss).toMatch(/--gg-preview-header-height:\s*4\.5rem;/);
+    expect(globalsCss).toMatch(
+      /\[data-sidebar="sidebar"\]:has\(\.gg-preview-go\)\s+\[data-slot="sidebar-header"\],\s*\[data-slot="sidebar-header"\]\[data-design-preview\]\s*\{[^}]*min-height:\s*var\(--gg-preview-header-height\);[^}]*height:\s*var\(--gg-preview-header-height\);[^}]*border-bottom:\s*1px solid var\(--sidebar-border\);[^}]*\}/,
+    );
+    expect(globalsCss).toMatch(
+      /\[data-design-preview\]\s+\[data-slot="sidebar-inset"\]\s*>\s*header\s*\{[^}]*background:\s*var\(--color-canvas\);[^}]*border-bottom:\s*1px solid var\(--color-outline-subtle\);[^}]*min-height:\s*var\(--gg-preview-header-height\);[^}]*\}/,
+    );
+
+    for (const [pathname, role] of [
+      ["/ops/orders", "ops_admin"],
+      ["/admin/overview", "super_admin"],
+      ["/supplier/dashboard", "supplier"],
+    ] as const) {
+      pathnameRef.current = pathname;
+      const { container } = render(
+        <TooltipProvider>
+          <DesignPreview.Provider value={role}>
+            <AppShell role={role}>
+              <p>Workspace body</p>
+            </AppShell>
+          </DesignPreview.Provider>
+        </TooltipProvider>,
+      );
+
+      const wrapper = container.querySelector('[data-slot="sidebar-wrapper"]');
+      const sidebarHeader = container.querySelector('[data-slot="sidebar-header"]');
+      const pageHeader = container.querySelector('[data-slot="sidebar-inset"] > header');
+
+      expect(wrapper).toHaveAttribute("data-design-preview", role);
+      expect(sidebarHeader).toHaveAttribute("data-design-preview", role);
+      expect(sidebarHeader?.className).toMatch(/\bborder-b\b/);
+      expect(sidebarHeader?.className).toMatch(/\bborder-sidebar-border\b/);
+      expect(sidebarHeader?.querySelector(".gg-preview-go")).toBeInTheDocument();
+      expect(pageHeader).toBeInTheDocument();
+
+      cleanup();
+    }
+  });
+
+  it("keeps the ordinary shell headers unchanged across ops, admin and supplier", () => {
+    for (const pathname of ["/ops/orders", "/admin/overview"]) {
+      const { container } = renderShell(pathname);
+      const wrapper = container.querySelector('[data-slot="sidebar-wrapper"]');
+      const sidebarHeader = container.querySelector('[data-slot="sidebar-header"]');
+      const pageHeader = container.querySelector('[data-slot="sidebar-inset"] > header');
+
+      expect(wrapper).not.toHaveAttribute("data-design-preview");
+      expect(sidebarHeader).not.toHaveAttribute("data-design-preview");
+      expect(sidebarHeader?.className).toMatch(/\bh-14\b/);
+      expect(sidebarHeader?.className).toMatch(/\bborder-b\b/);
+      expect(sidebarHeader?.querySelector(".gg-preview-go")).toBeNull();
+      expect(pageHeader?.className).toMatch(/\bh-14\b/);
+      expect(pageHeader?.className).toMatch(/\bborder-b\b/);
+      expect(pageHeader?.className).toMatch(/\bborder-outline\b/);
+      cleanup();
+    }
+
+    const { container: supplier } = renderShell("/supplier/dashboard");
+    const supplierWrapper = supplier.querySelector('[data-slot="sidebar-wrapper"]');
+    const supplierSidebarHeader = supplier.querySelector('[data-slot="sidebar-header"]');
+    const supplierPageHeader = supplier.querySelector('[data-slot="sidebar-inset"] > header');
+
+    expect(supplierWrapper).not.toHaveAttribute("data-design-preview");
+    expect(supplierSidebarHeader).not.toHaveAttribute("data-design-preview");
+    expect(supplierSidebarHeader?.className).toMatch(/\bh-14\b/);
+    expect(supplierSidebarHeader?.className).not.toMatch(/\bborder-b\b/);
+    expect(supplierSidebarHeader?.querySelector(".gg-preview-go")).toBeNull();
+    expect(supplierPageHeader?.className).toMatch(/\bmin-h-16\b/);
+    expect(supplierPageHeader?.className).toMatch(/\bborder-b\b/);
+    expect(supplierPageHeader?.className).toMatch(/\bborder-outline-subtle\b/);
   });
 });

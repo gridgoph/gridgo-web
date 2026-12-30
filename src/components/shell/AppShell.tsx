@@ -1157,9 +1157,10 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
       {/* ── Identity: the mark is the rail's home control, and all that survives
              collapse. There is no second toggle here — the header owns that. ── */}
       <SidebarHeader
+        data-design-preview={preview || undefined}
         className={cn(
           "h-14 justify-center",
-          !isSupplier && "border-b border-sidebar-border",
+          (preview || !isSupplier) && "border-b border-sidebar-border",
         )}
       >
         <SidebarMenu>
