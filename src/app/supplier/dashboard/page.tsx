@@ -1,8 +1,11 @@
 "use client";
 
+import { useSetupRequests, useSetupScope } from "@/components/shop-setup/useSetupScope";
+import { usePreviewOwnerShop } from "@/lib/auth/design-preview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
+import { ShopSetupBanner, ShopSetupCheck, useRequestHeading } from "@/components/shop-setup/ShopSetupBanner";
 import { PhoneAppInvite } from "@/components/pwa/PhoneApp";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -40,6 +43,10 @@ import { VerifyNoticeCard } from "@/components/shop-verification/VerifyNoticeCar
 import { useShopVerification } from "@/components/shop-verification/useShopVerification";
 import { missingPapers, todoVerifyNotice } from "@/lib/shop-verification";
 
+function TodayTitle({ count }: { count: number }) {
+  return useRequestHeading() ?? todoTitle(count);
+}
+
 /**
  * Today (gridgoph/gridgo-web#327, rebuilt as one screen in the shop redesign,
  * plan PR 9): the one thing to do first, a small board of every job, the
@@ -54,9 +61,19 @@ import { missingPapers, todoVerifyNotice } from "@/lib/shop-verification";
  * yellow card, and the API strips the shop's price from their jobs too.
  */
 export default function SupplierTodayPage() {
+  // Never reuse a previous account's jobs, errors or pending retries.
+  const { key } = useSetupScope(true);
+  return <Today key={key} />;
+}
+
+function Today() {
   const { user } = useAuth();
-  const knocks = useKnocks();
-  const { staff, worker } = useShopAccess();
+  const ownerShop = usePreviewOwnerShop();
+  const preview = !!ownerShop;
+  const request = useSetupRequests(ownerShop ?? undefined);
+  const knocks = useKnocks(undefined, preview ? request : undefined);
+  const { staff: teamMember, worker } = useShopAccess();
+  const staff = teamMember || !!worker;
   const [jobs, setJobs] = useState<Order[] | null>(null);
   const [readiness, setReadiness] = useState<unknown>(null);
   const [money, setMoney] = useState<ShopMoneyRead | null>(null);
@@ -80,7 +97,7 @@ export default function SupplierTodayPage() {
       setLoading(true);
       try {
         const [nextJobs, nextReadiness] = await Promise.allSettled([
-          listJobs(),
+          listJobs(...request()),
           // Readiness is the Owner's (Staff are refused it).
           staff ? Promise.resolve(null) : getSupplierReadiness(),
         ]);
@@ -97,7 +114,7 @@ export default function SupplierTodayPage() {
       } finally {
         setLoading(false);
       }
-    }, [staff]),
+    }, [staff, request]),
   );
 
   // The Owner's money: never asked for by Staff or a Manager. A refusal, an
@@ -163,12 +180,17 @@ export default function SupplierTodayPage() {
     [load],
   );
 
+  function refreshQueues() {
+    void load();
+    void knocks.reload();
+  }
+
   if (error && !jobs) {
     return (
       <ErrorState
         body={error}
         action={
-          <Button variant="secondary" onClick={() => void load()}>
+          <Button variant="secondary" onClick={preview ? refreshQueues : () => void load()}>
             Try again
           </Button>
         }
@@ -177,79 +199,100 @@ export default function SupplierTodayPage() {
   }
   if (loading && !jobs) return <LoadingBlock label="Loading today's jobs" />;
 
+  // The reminder can take the quiet card's place, never a job or a knock.
+  const empty = !first && !knocks.waiting.length;
+  const quiet = empty && !knocks.loading && !knocks.error && !error &&
+    !columns.some((lane) => lane.id === "new" && lane.tickets.length);
+  // A successful checklist may arrive before either inbox. Until both
+  // confirm, withhold the all-clear.
+  const queue = !preview || !empty ? undefined
+    : loading || knocks.loading || knocks.refreshing ? "checking"
+    : error && knocks.error ? "Jobs and Knocks"
+    : error ? "Jobs"
+    : knocks.error ? "Knocks"
+    : undefined;
+  const actionCount = todoCount(columns, summary.needYou) + knocks.waiting.length;
+  const firstCard = first || !knocks.waiting.length ? (
+    <DoThisFirst
+      ticket={first}
+      showMoney={!staff}
+      shortcuts={drawer.openId === null}
+      now={now}
+      onOpen={openTicket}
+      onChanged={replace}
+      onHandedOver={(handed) => {
+        setDone(handed);
+        replace(handed.id, handed);
+      }}
+    />
+  ) : null;
+
   return (
     <div
       className="flex flex-col gap-3 lg:h-[calc(100dvh-5.5rem)] lg:min-h-0 lg:overflow-hidden"
       data-testid="today"
     >
-      <div className="flex shrink-0 flex-wrap items-end gap-x-4 gap-y-1">
-        <div className="flex min-w-0 flex-col">
-          <p className="text-caption text-text-muted m-0">{greeting(now, worker?.name ?? user?.name)}</p>
-          <h2 className="text-h2 text-text-primary m-0">
-            {todoTitle(todoCount(columns, summary.needYou) + knocks.waiting.length)}
-          </h2>
-        </div>
-        {setup ? (
-          <Link
-            href={setup.href}
-            className="text-body text-text-primary flex min-h-11 items-center underline underline-offset-2 md:ml-auto"
-            data-testid="today-setup"
-          >
-            {setup.message}
-          </Link>
-        ) : null}
-      </div>
-
-      {error ? (
-        <p role="alert" className="text-body text-text-secondary m-0 shrink-0">
-          Could not refresh. What you see is from the last load.{" "}
-          <Button variant="link" className="px-0" onClick={() => void load()}>
-            Try again
-          </Button>
-        </p>
-      ) : null}
-
-      {desktop ? null : verifyCard}
-
-      <div className="flex flex-col gap-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,19rem)]">
-        <div className="flex min-h-0 flex-col gap-3">
-          {first || !knocks.waiting.length ? (
-            <DoThisFirst
-              ticket={first}
-              showMoney={!staff}
-              shortcuts={drawer.openId === null}
-              now={now}
-              onOpen={openTicket}
-              onChanged={replace}
-              onHandedOver={(handed) => {
-                setDone(handed);
-                replace(handed.id, handed);
-              }}
-            />
+      <ShopSetupCheck enabled={quiet} queue={queue}>
+        <div className="flex shrink-0 flex-wrap items-end gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-col">
+            <p className="text-caption text-text-muted m-0">{greeting(now, worker?.name ?? user?.name)}</p>
+            <h2 className="text-h2 text-text-primary m-0">
+              <TodayTitle count={actionCount} />
+            </h2>
+          </div>
+          {setup ? (
+            <Link
+              href={setup.href}
+              className="text-body text-text-primary flex min-h-11 items-center underline underline-offset-2 md:ml-auto"
+              data-testid="today-setup"
+            >
+              {setup.message}
+            </Link>
           ) : null}
-          <KnockCards read={knocks} compact first={!first} />
-          <MiniBoard columns={columns} now={now} onOpen={openTicket} className="lg:flex-1" />
         </div>
 
-        <aside
-          aria-label="Money, team and sound"
-          className="relative flex min-h-0 flex-col gap-3 lg:overflow-y-auto"
-        >
-          {desktop ? verifyCard : null}
-          {staff ? null : (
-            <TodayMoneyCard
-              read={money}
-              schedule={schedule}
-              jobs={rows}
-              columns={columns}
-              earnedToday={earned}
-            />
-          )}
-          <TodayTeamCard />
-          {/* The team card sizes to what it says; the switch sits at the bottom. */}
-          <SoundSwitch className="lg:mt-auto" />
-        </aside>
-      </div>
+        {error && !queue ? (
+          <p role="alert" className="text-body text-text-secondary m-0 shrink-0">
+            Could not refresh. What you see is from the last load.{" "}
+            <Button variant="link" className="px-0" onClick={() => void load()}>
+              Try again
+            </Button>
+          </p>
+        ) : null}
+
+        {desktop ? null : verifyCard}
+
+        <div className="flex flex-col gap-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,19rem)]">
+          <div className="flex min-h-0 flex-col gap-3">
+            {quiet || queue ? (
+              <ShopSetupBanner onRefresh={refreshQueues}>
+                {firstCard}
+              </ShopSetupBanner>
+            ) : firstCard}
+            {!queue && <KnockCards read={knocks} compact first={!first} />}
+            <MiniBoard columns={columns} now={now} onOpen={openTicket} className="lg:flex-1" />
+          </div>
+
+          <aside
+            aria-label="Money, team and sound"
+            className="relative flex min-h-0 flex-col gap-3 lg:overflow-y-auto"
+          >
+            {desktop ? verifyCard : null}
+            {staff ? null : (
+              <TodayMoneyCard
+                read={money}
+                schedule={schedule}
+                jobs={rows}
+                columns={columns}
+                earnedToday={earned}
+              />
+            )}
+            <TodayTeamCard />
+            {/* The team card sizes to what it says; the switch sits at the bottom. */}
+            <SoundSwitch className="lg:mt-auto" />
+          </aside>
+        </div>
+      </ShopSetupCheck>
 
       {/* The phone app invite fits a phone's scrolling page, not the one-screen desk. */}
       <div className="lg:hidden">

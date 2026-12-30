@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, FileText, ScrollText, ScanLine } from "lucide-react";
+import { useSetupReturn } from "@/components/shop-setup/useSetupReturn";
+import { useShopAccess } from "@/lib/auth/shop-access";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +27,7 @@ import { paperChanges, paperDraft, type PaperDraft } from "@/lib/paper-prices";
 import { card, hint, Printer, PrintControls, ScannerControls, Toggle } from "./Controls";
 
 export function PaperPricesPage({ role }: { role: PortalRole }) {
+  const { accountId } = useShopAccess();
   const preview = useDesignPreview();
   const shop = usePreviewShop();
   const fenced = useTestOperations();
@@ -33,7 +36,7 @@ export function PaperPricesPage({ role }: { role: PortalRole }) {
   if (!shop || !["owner", "manager", "staff"].includes(shop.role)) return notFound();
   return (
     <Editor
-      key={shop.id + ":" + shop.role}
+      key={JSON.stringify([accountId, shop.id, shop.role])}
       role={role}
       staff={shop.role === "staff"}
       shopId={shop.id}
@@ -224,6 +227,7 @@ type FormProps = {
 };
 
 function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
+  const returnToSetup = useSetupReturn("prices");
   const supplier = scope.role === "supplier";
   const [draft, setDraft] = useState(() => paperDraft(saved));
   const [section, setSection] = useState<Service | null>(null);
@@ -253,6 +257,7 @@ function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
         changes: answer ? { printerWidthInches: answer } : changes,
         reason,
       });
+      if (!answer) returnToSetup();
       onSaved(
         result,
         answer

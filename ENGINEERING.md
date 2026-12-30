@@ -352,6 +352,31 @@ fenced test Operations stay outside it. The ordinary navigation is unchanged.
 - The page gates also protect direct links. The API authorizes every request.
   See `src/components/shop-codes/__tests__/` for synthetic request and recovery tests.
 
+## Owner setup on Today
+
+See `gridgo-api/docs/SHOP_SETUP_API.md`. Only active preview owners see the
+four-step banner. Jobs and Knocks take priority. Today uses the same
+`GET /me/shop-setup` result for its heading and card. A waiting request can
+precede an order, even after setup is complete or snoozed. Failed queue
+reads offer a retry and keep the all-clear hidden. Only `shop_not_found`
+falls back to checking enabled inboxes for owners without a storefront.
+A legacy request summary does not say who should reply.
+
+The server selects the next step and the reminder deadline. Remind me later
+posts an empty object to `/me/shop-setup/snooze`. Returning to the tab and
+live updates refresh progress. Skipping prices to inspect an unfinished
+payout QR or photo step makes no write. The photo action uses the registered
+preview Shop photos page when available. Until then the checklist still
+reports the cover status without offering an unavailable link.
+
+A matching `?setup=<step>` returns the owner to Today on a successful weekly
+hours, pricing or receiving QR save. Accepting the suggested week explicitly
+saves it. Temporary closures, printer width prompts and ordinary edits stay
+in their editors. Preview hours and payout requests carry the selected shop,
+including QR uploads and signed reads. Switching account, membership or shop
+discards drafts and cancels those requests. The checklist changes neither
+readiness nor map, matching or payout rules.
+
 ## Paper and prices in design preview
 
 When a printer narrows, resolve unsaved wider size switches and prices before saving. A saved scanner width such as 210 mm stays selectable while editing. Only a new preset goes in the patch. Fee-only edits keep the stored measurement.

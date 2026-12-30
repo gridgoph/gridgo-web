@@ -2,17 +2,20 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Order, ShopSummary } from "@/lib/api/types";
+import type { Order, ShopSetup, ShopSummary } from "@/lib/api/types";
 import type { ShopTeam } from "@/lib/api/shop-team";
 import type { ShopMoneyRead } from "@/lib/supplier-money";
 import { boardFixtures } from "@/test/board-fixtures";
+import { DesignPreview } from "@/lib/auth/design-preview";
+import { shopSetup } from "@/lib/api/shop-setup";
 import { ApiError } from "@/lib/api/client";
 
 vi.stubGlobal("React", React);
+vi.mock("@/lib/api/shop-setup", () => ({ shopSetup: vi.fn() }));
 
 const api = vi.hoisted(() => ({
   listShopKnocks: vi.fn(),
@@ -133,6 +136,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(shopSetup).mockReset();
 });
 
 describe("Today, one screen: the Owner", () => {
@@ -346,4 +350,267 @@ describe("Today: the same quantity words for every role (QA W4)", () => {
     expect(ticket).not.toHaveTextContent(/items/);
     expect(document.body.textContent).not.toMatch(/₱/);
   });
+});
+
+it.each(["knock", "express", "assignment"])("keeps setup behind a waiting %s", async (waiting) => {
+  const jobs = boardFixtures(new Date()).filter((job) => job.state === "supplier_assigned" && Boolean(job.expressOrder) === (waiting === "express"));
+  if (waiting === "knock") {
+    api.listJobs.mockResolvedValue([]);
+    api.listShopKnocks.mockResolvedValue({ knocks: [{
+      id: "k", status: "waiting", createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
+      job: { productType: "documents", fulfillmentMode: "pickup", items: [] },
+    }] });
+  } else {
+    expect(jobs.length).toBeGreaterThan(0);
+    api.listJobs.mockResolvedValue(jobs);
+  }
+  render(
+    <DesignPreview.Provider value="supplier">
+      <ShopAccessProvider shop={{ id: "one", name: "A", role: "owner", status: "active" }}>
+        <SupplierTodayPage />
+      </ShopAccessProvider>
+    </DesignPreview.Provider>,
+  );
+  expect(await screen.findByTestId("do-this-first")).toBeVisible();
+  expect(shopSetup).not.toHaveBeenCalled();
+});
+
+function previewToday() {
+  api.listJobs.mockResolvedValue([]);
+  return render(
+    <DesignPreview.Provider value="supplier">
+      <ShopAccessProvider shop={{ id: "one", name: "A", role: "owner", status: "active" }}>
+        <SupplierTodayPage />
+      </ShopAccessProvider>
+    </DesignPreview.Provider>,
+  );
+}
+
+it("waits for one server check and hides setup on an incoming request or failed read", async () => {
+  const pending = Promise.withResolvers<ShopSetup>();
+  const quiet = { shopId: "one", jobWaiting: false, show: true, current: "hours", currentNumber: 1,
+    steps: [{ key: "hours", done: false }], total: 4 } as ShopSetup;
+  vi.mocked(shopSetup).mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({ ...quiet, jobWaiting: true })
+    .mockResolvedValueOnce(quiet)
+    .mockRejectedValueOnce(new Error("offline"));
+  previewToday();
+  await screen.findByText("Checking for work…");
+  expect(shopSetup).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve(quiet));
+  expect(await screen.findByText("Set your opening hours")).toBeInTheDocument();
+  expect(shopSetup).toHaveBeenCalledTimes(1);
+  fireEvent(window, new Event("online"));
+  expect(screen.queryByText("Set your opening hours")).toBeNull();
+  expect(await screen.findByText("A request needs your reply")).toBeVisible();
+  expect(screen.getByText("Request waiting")).toBeVisible();
+  expect(screen.queryByText("All done for now")).toBeNull();
+  expect(screen.queryByTestId("do-this-first-empty")).toBeNull();
+  fireEvent(document, new Event("visibilitychange"));
+  await screen.findByText("Set your opening hours");
+  fireEvent(document, new Event("visibilitychange"));
+  expect(await screen.findByText("Could not check requests")).toBeVisible();
+  expect(screen.queryByTestId("do-this-first-empty")).toBeNull();
+  expect(shopSetup).toHaveBeenCalledTimes(4);
+});
+
+it("drops the setup prompt when a Knock arrives on Today", async () => {
+  vi.mocked(shopSetup).mockResolvedValue({
+    shopId: "one", jobWaiting: false, show: true, current: "hours", currentNumber: 1,
+    steps: [{ key: "hours", done: false }], total: 4,
+  } as ShopSetup);
+  previewToday();
+  await screen.findByText("Set your opening hours");
+  api.listShopKnocks.mockResolvedValue({ knocks: [{
+    id: "k", status: "waiting", createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 300000).toISOString(),
+    job: { productType: "documents", fulfillmentMode: "pickup", items: [] },
+  }] });
+  fireEvent(window, new Event("online"));
+  await screen.findByTestId("do-this-first");
+  expect(screen.queryByText("Set your opening hours")).toBeNull();
+  expect(screen.getByText("See the job")).toHaveAttribute("href", "/supplier/jobs/knocks/k");
+});
+
+
+it("shows a waiting request even after setup and checks again without snoozing", async () => {
+  const setup = { shopId: "one", show: false, complete: true, jobWaiting: true } as ShopSetup;
+  vi.mocked(shopSetup).mockResolvedValueOnce(setup).mockResolvedValueOnce({ ...setup, jobWaiting: false });
+  previewToday();
+  await screen.findByText("Request waiting");
+  expect(screen.queryByTestId("do-this-first-empty")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await screen.findByTestId("do-this-first-empty");
+  expect(screen.queryByText("Request waiting")).toBeNull();
+  expect(screen.getByTestId("do-this-first-empty")).toBeInTheDocument();
+  expect(shopSetup).toHaveBeenLastCalledWith("one", expect.any(AbortSignal), false);
+  expect(api.listJobs).toHaveBeenCalledTimes(2);
+  expect(api.listShopKnocks).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the all-clear hidden on a failed recheck until retry succeeds", async () => {
+  const setup = { shopId: "one", show: false, jobWaiting: true } as ShopSetup;
+  vi.mocked(shopSetup).mockResolvedValueOnce(setup)
+    .mockRejectedValueOnce(new ApiError(503, { error: "offline" }))
+    .mockResolvedValueOnce({ ...setup, jobWaiting: false });
+  previewToday();
+  await screen.findByText("Request waiting");
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  expect(await screen.findByText("Could not check requests")).toBeVisible();
+  expect(screen.queryByText("All done for now")).toBeNull();
+  expect(screen.queryByTestId("do-this-first-empty")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await screen.findByTestId("do-this-first-empty");
+  expect(screen.getByTestId("do-this-first-empty")).toBeInTheDocument();
+});
+
+function noAllClear() {
+  expect(screen.queryByText("All done for now")).toBeNull();
+  expect(screen.queryByTestId("do-this-first-empty")).toBeNull();
+}
+
+it.each(["Jobs", "Knocks"] as const)(
+  "does not clear a waiting request when %s is slow or fails, then retries every check",
+  async (name) => {
+    const queue = name === "Jobs" ? api.listJobs : api.listShopKnocks;
+    const late = Promise.withResolvers<never>();
+    const quiet = { shopId: "one", show: false, jobWaiting: false } as ShopSetup;
+    vi.mocked(shopSetup).mockResolvedValueOnce({ ...quiet, jobWaiting: true })
+      .mockResolvedValueOnce(quiet).mockResolvedValueOnce(quiet);
+    previewToday();
+    await screen.findByText("Request waiting");
+    queue.mockReturnValueOnce(late.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(shopSetup).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Checking for work…")).toBeVisible();
+    noAllClear();
+
+    await act(async () => late.reject(new Error("offline")));
+    expect(await screen.findByText("Request status unavailable")).toBeVisible();
+    expect(screen.getByText("Could not check " + name)).toBeVisible();
+    noAllClear();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await screen.findByTestId("do-this-first-empty");
+    expect(screen.getByTestId("do-this-first-empty")).toBeInTheDocument();
+    expect(api.listJobs).toHaveBeenCalledTimes(3);
+    expect(api.listShopKnocks).toHaveBeenCalledTimes(3);
+    expect(shopSetup).toHaveBeenCalledTimes(3);
+  },
+);
+
+it("waits for the first Knock read before showing any all-clear", async () => {
+  const initial = Promise.withResolvers<{knocks: []}>();
+  api.listShopKnocks.mockReturnValueOnce(initial.promise);
+  vi.mocked(shopSetup).mockResolvedValueOnce({ jobWaiting: true });
+  previewToday();
+  await screen.findByTestId("today");
+  noAllClear();
+  expect(shopSetup).not.toHaveBeenCalled();
+  await act(async () => initial.resolve({ knocks: [] }));
+  expect(await screen.findByText("Request waiting")).toBeVisible();
+  noAllClear();
+});
+
+it("discards late queue failures and the old checklist when accounts switch", async () => {
+  const jobs = Promise.withResolvers<never>();
+  const knocks = Promise.withResolvers<never>();
+  const checklist = Promise.withResolvers<ShopSetup>();
+  vi.mocked(shopSetup).mockResolvedValueOnce({ jobWaiting: true })
+    .mockReturnValueOnce(checklist.promise).mockResolvedValueOnce({ jobWaiting: true });
+  const { rerender } = previewToday();
+  await screen.findByText("Request waiting");
+  api.listJobs.mockReturnValueOnce(jobs.promise);
+  api.listShopKnocks.mockReturnValueOnce(knocks.promise);
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await waitFor(() => expect(shopSetup).toHaveBeenCalledTimes(2));
+  const oldSignal = vi.mocked(shopSetup).mock.calls[1][1];
+  rerender(
+    <DesignPreview.Provider value="supplier">
+      <ShopAccessProvider accountId="other" shop={{ id: "two", name: "B", role: "owner", status: "active" }}>
+        <SupplierTodayPage />
+      </ShopAccessProvider>
+    </DesignPreview.Provider>,
+  );
+  await screen.findByText("Request waiting");
+  expect(oldSignal.aborted).toBe(true);
+  expect(shopSetup).toHaveBeenLastCalledWith("two", expect.any(AbortSignal), false);
+  for (const queue of [api.listJobs, api.listShopKnocks]) {
+    expect(queue.mock.calls[1][0].signal.aborted).toBe(true);
+    expect(queue.mock.calls[2][0].shopId).toBe("two");
+  }
+  await act(async () => {
+    jobs.reject(new Error("offline"));
+    knocks.reject(new Error("offline"));
+    checklist.resolve({ shopId: "one", jobWaiting: false } as ShopSetup);
+  });
+  expect(screen.getByText("Request waiting")).toBeVisible();
+  expect(screen.queryByText("Request status unavailable")).toBeNull();
+  noAllClear();
+});
+
+it("keeps the ordinary retry and skips preview checks when Knocks fails", async () => {
+  api.listJobs.mockResolvedValue([]);
+  api.listShopKnocks.mockRejectedValueOnce(new Error("offline"));
+  renderAs("owner");
+  await screen.findByText(/Could not load knocks/);
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByText("Request status unavailable")).toBeNull();
+  expect(shopSetup).not.toHaveBeenCalled();
+});
+
+it("does not restore the all-clear during partial recovery of both inboxes", async () => {
+  const finalCheck = Promise.withResolvers<ShopSetup>();
+  vi.mocked(shopSetup).mockResolvedValueOnce({ jobWaiting: true })
+    .mockResolvedValueOnce({ jobWaiting: false }).mockReturnValueOnce(finalCheck.promise);
+  previewToday();
+  await screen.findByText("Request waiting");
+  api.listJobs.mockRejectedValueOnce(new Error("offline"));
+  api.listShopKnocks.mockRejectedValueOnce(new Error("offline"))
+    .mockRejectedValueOnce(new ApiError(403, { error: "forbidden" }));
+  const retry = () => fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  retry();
+  await screen.findByText("Could not check Jobs and Knocks");
+  noAllClear();
+  retry();
+  await screen.findByText("Could not check Knocks");
+  noAllClear();
+  retry();
+  await waitFor(() => expect(shopSetup).toHaveBeenCalledTimes(3));
+  noAllClear();
+  await act(async () => finalCheck.resolve({ shopId: "one", jobWaiting: false } as ShopSetup));
+  await screen.findByTestId("do-this-first-empty");
+  expect(screen.getByTestId("do-this-first-empty")).toBeInTheDocument();
+});
+
+it("describes an open request without assigning a reply to the shop on a legacy summary", async () => {
+  vi.mocked(shopSetup).mockResolvedValueOnce({ jobWaiting: true, turnUnknown: true })
+    .mockResolvedValueOnce({ jobWaiting: true });
+  previewToday();
+  await screen.findByText("Active request");
+  expect(screen.getByText("You have an open request")).toBeVisible();
+  expect(screen.queryByText(/reply/i)).toBeNull();
+  noAllClear();
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await screen.findByText("A request needs your reply");
+  expect(screen.getByText("Request waiting")).toBeVisible();
+  noAllClear();
+});
+
+it("does not load setup or owner money on a shared owner login during a PIN shift", async () => {
+  api.listJobs.mockResolvedValue([]);
+  render(
+    <DesignPreview.Provider value="supplier">
+      <ShopAccessProvider shop={{
+        id: "one", name: "A", role: "owner", status: "active",
+        worker: { pinStaffId: "pin", role: "staff", name: "Staff" },
+      }}>
+        <SupplierTodayPage />
+      </ShopAccessProvider>
+    </DesignPreview.Provider>,
+  );
+  await screen.findByTestId("do-this-first-empty");
+  expect(shopSetup).not.toHaveBeenCalled();
+  expect(api.getMyShopMoney).not.toHaveBeenCalled();
+  expect(api.getSupplierReadiness).not.toHaveBeenCalled();
 });

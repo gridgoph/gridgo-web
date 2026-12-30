@@ -6347,3 +6347,17 @@ export type PaperChanges = {
     scanFeesMinor?: Record<string, number | null>;
   }[];
 };
+
+export type ShopSetupStep = "hours" | "prices" | "payoutQr" | "photo";
+export type ShopSetup = {
+  shopId: string;
+  steps: { key: ShopSetupStep; done: boolean }[];
+  completed: number;
+  total: number;
+  current: ShopSetupStep | null;
+  currentNumber: number | null;
+  complete: boolean;
+  snoozedUntil: string | null;
+  jobWaiting: boolean;
+  show: boolean;
+};

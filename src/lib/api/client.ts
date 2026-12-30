@@ -468,7 +468,7 @@ function failed(path: string, status: number, body: unknown, sentUnder?: number)
   // A disabled preview is indistinguishable from a missing feature on purpose.
   // A missing individual code has its own error and must not end a preview.
   const hiddenPreview = status === 404 && error.code === "not_found" &&
-    /^\/(ops\/shop-codes|me\/shop-code|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices)(?:\/|$)/.test(path);
+    /^\/(ops\/shop-codes|me\/shop-code|me\/shop-setup|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices)(?:\/|$)/.test(path);
   if (hiddenPreview || (error.kind === "forbidden" && !path.startsWith("/auth/"))) notifyForbidden(error);
   return error;
 }
@@ -669,8 +669,10 @@ export async function listOrders(options?: { includeReviewData?: boolean }): Pro
 }
 
 /** Supplier job inbox — 403 for non-supplier roles. */
-export async function listJobs(): Promise<Order[]> {
-  const result = await request<{ jobs: Order[] }>("/jobs");
+export async function listJobs(scope?: ShopRequest): Promise<Order[]> {
+  const result = await request<{ jobs: Order[] }>("/jobs", shopRequestInit(scope));
+  if (scope && !Array.isArray(result?.jobs))
+    throw failed("/jobs", 502, { error: "invalid_jobs_response" });
   return normalizeOrders(result.jobs);
 }
 
@@ -1430,8 +1432,8 @@ function shopHoursOf(path: string, raw: unknown): ShopHours {
 // Express document jobs (gridgo-api docs/EXPRESS_API.md). Owner and Staff.
 // ---------------------------------------------------------------------------
 
-export function listShopKnocks() {
-  return request<{ count: number; knocks: ShopKnock[] }>("/me/knocks?limit=100");
+export function listShopKnocks(scope?: ShopRequest) {
+  return request<{ count: number; knocks: ShopKnock[] }>("/me/knocks?limit=100", shopRequestInit(scope));
 }
 
 export function getShopKnock(id: string) {
@@ -1528,8 +1530,13 @@ export async function updateExpressSettings(
   });
 }
 
-export async function getMyShopHours(): Promise<ShopHours> {
-  return shopHoursOf("/me/shop-hours", await request<unknown>("/me/shop-hours"));
+export type ShopRequest = { shopId: string; signal: AbortSignal };
+export function shopRequestInit(scope?: ShopRequest): RequestInit {
+  return scope ? { headers: { "X-GRIDGO-Shop-Id": scope.shopId }, signal: scope.signal, cache: "no-store" } : {};
+}
+
+export async function getMyShopHours(scope?: ShopRequest): Promise<ShopHours> {
+  return shopHoursOf("/me/shop-hours", await request<unknown>("/me/shop-hours", shopRequestInit(scope)));
 }
 
 export type SupplierShopPin = { lat: number; lng: number; label: string };
@@ -1650,10 +1657,12 @@ export async function listMyRescheduleRequests(): Promise<unknown> {
 export async function updateMyShopHours(
   expectedVersion: number,
   patch: ShopHoursPatch,
+  scope?: ShopRequest,
 ): Promise<ShopHours> {
   return shopHoursOf(
     "/me/shop-hours",
     await request<unknown>("/me/shop-hours", {
+      ...shopRequestInit(scope),
       method: "PATCH",
       body: JSON.stringify({ ...patch, expectedVersion }),
     }),
@@ -1892,10 +1901,13 @@ export async function uploadPaymentQr(file: File): Promise<PlatformSettings> {
 // ---------------------------------------------------------------------------
 
 /** Supplier. `null` until the shop has set one up. */
-export async function getMyPayoutAccount(): Promise<SupplierPayoutAccount | null> {
+export async function getMyPayoutAccount(scope?: ShopRequest): Promise<SupplierPayoutAccount | null> {
   const result = await request<{ payoutAccount: SupplierPayoutAccount | null }>(
     "/me/payout-account",
+    shopRequestInit(scope),
   );
+  if (scope && result.payoutAccount && result.payoutAccount.supplierId !== scope.shopId)
+    throw new Error("Unexpected payout account");
   return result.payoutAccount;
 }
 
@@ -1907,15 +1919,20 @@ export async function getMyPayoutAccount(): Promise<SupplierPayoutAccount | null
 export async function updateMyPayoutAccount(
   version: number | null,
   patch: SupplierPayoutAccountPatch,
+  scope?: ShopRequest,
 ): Promise<SupplierPayoutAccount> {
+  const init = shopRequestInit(scope);
   const result = await request<{ payoutAccount: SupplierPayoutAccount }>(
     "/me/payout-account",
     {
+      ...init,
       method: "PATCH",
-      headers: version != null ? { "If-Match": String(version) } : undefined,
+      headers: version != null ? { ...init.headers, "If-Match": String(version) } : init.headers,
       body: JSON.stringify({ ...patch, expectedVersion: version }),
     },
   );
+  if (scope && result.payoutAccount.supplierId !== scope.shopId)
+    throw new Error("Unexpected payout account");
   return result.payoutAccount;
 }
 
@@ -1931,11 +1948,12 @@ export async function removeMyPayoutAccount(version: number): Promise<void> {
  * Supplier. JPEG, PNG or WebP, 5 MiB. Stores the plate only; it becomes the
  * one Operations scans when its `fileId` is saved as `qrFileId`.
  */
-export async function uploadPayoutQr(file: File): Promise<StoredFile> {
+export async function uploadPayoutQr(file: File, scope?: ShopRequest): Promise<StoredFile> {
   const body = new FormData();
   body.append("purpose", "supplier_payout_qr");
   body.append("file", file);
   const uploaded = await request<{ file: StoredFile }>("/files", {
+    ...shopRequestInit(scope),
     method: "POST",
     body,
   });
@@ -1993,12 +2011,13 @@ export async function getFile(fileId: string): Promise<StoredFile> {
 /** Five-minute signed GET for the stored object. */
 export async function getFileDownloadUrl(
   fileId: string,
-  options: { deviceId?: string } = {},
+  options: { deviceId?: string; scope?: ShopRequest } = {},
 ): Promise<string> {
   // A shop's artwork read is recorded per device (gridgo-api EXPRESS_API.md).
+  const init = shopRequestInit(options.scope);
   const result = await request<{ url: string }>(
     `/files/${encodeURIComponent(fileId)}/download-url`,
-    options.deviceId ? { headers: { "X-GRIDGO-Device-Id": options.deviceId } } : {},
+    options.deviceId ? { ...init, headers: { ...init.headers, "X-GRIDGO-Device-Id": options.deviceId } } : init,
   );
   return result.url;
 }

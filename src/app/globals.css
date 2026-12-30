@@ -1363,3 +1363,16 @@ textarea:focus-visible,
     padding: 0 28px 28px;
   }
 }
+
+.gg-setup-icon {
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+.dark .gg-setup-icon {
+  --setup-icon: var(--dark-icon);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .gg-setup-icon {
+    --setup-icon: var(--dark-icon);
+  }
+}
