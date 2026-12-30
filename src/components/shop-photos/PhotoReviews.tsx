@@ -41,16 +41,17 @@ export function PhotoReviews({ role }: { role: "ops_admin" | "super_admin" }) {
 }
 
 function Queue() {
-  const { data, signal, failure, reload, refused } = usePhotoRead(photoQueue);
+  const { data, signal, failure, accessDenied, reload, refused } =
+    usePhotoRead(photoQueue);
   const [selected, setSelected] = useState<ReviewScope | null>(null);
   const [draft, setDraft] = useState<ReviewDraft | null>(null);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (!failure) return;
+    if (!accessDenied) return;
     setSelected(null);
     setDraft(null);
-  }, [failure]);
+  }, [accessDenied]);
 
   function refresh(message = "", preserve?: ReviewDraft) {
     setNotice(message);
@@ -79,21 +80,30 @@ function Queue() {
       <ErrorState
         title="Shop photos unavailable"
         body={failure}
-        action={<Button onClick={() => refresh()}>Try again</Button>}
+        action={
+          <Button
+            onClick={() => refresh("", accessDenied ? undefined : draft ?? undefined)}
+          >
+            Try again
+          </Button>
+        }
       />
     );
   if (!data || !signal) return <LoadingBlock label="Loading shop photos…" />;
   const matchedIndex = selected
     ? data.findIndex((item) => samePendingPhoto(item, selected))
     : -1;
+  const staleSelection = Boolean(selected && matchedIndex < 0);
   const index = matchedIndex >= 0 ? matchedIndex : 0;
   const photo = data[index];
   const initialDraft = photo && draft && samePendingPhoto(photo, draft) ? draft : null;
+  const statusNotice =
+    notice || (staleSelection ? "This photo changed. Check the latest queue." : "");
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-3">
-      {notice && (
+      {statusNotice && (
         <p role="status" className="text-body m-0">
-          {notice}
+          {statusNotice}
         </p>
       )}
       {photo ? (
@@ -158,6 +168,11 @@ function Review({
   const [error, setError] = useState("");
   async function decide() {
     if (!ready || busy || (correcting && !reason.trim())) return;
+    const expires = Date.parse(photo.downloadUrlExpiresAt ?? "");
+    if (!photo.downloadUrl || !(expires > Date.now())) {
+      setReady(false);
+      return;
+    }
     setBusy(true);
     setError("");
     try {

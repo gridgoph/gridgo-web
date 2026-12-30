@@ -319,24 +319,27 @@ it("allows moderation when the selected photo has already loaded from cache", as
   }
 });
 
-it("names the failing slot when a multi-photo upload returns 415 or 422", async () => {
-  request.mockResolvedValueOnce(Response.json({ ...album, photos: [] }));
-  upload
-    .mockResolvedValueOnce(hostedFile("front_id"))
-    .mockResolvedValueOnce({
-      status: 422,
-      text: JSON.stringify({ error: "invalid_shop_photo" }),
-    });
-  render(owner());
-  await screen.findByText("Save");
-  select("Shopfront");
-  select("Inside");
-  fireEvent.click(screen.getByText("Save"));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Inside photo could not be read. Choose another JPEG, PNG or WebP.",
-  );
-  expect(request).toHaveBeenCalledOnce();
-});
+it.each([415, 422] as const)(
+  "names the failing slot when a multi-photo upload returns %i",
+  async (status) => {
+    request.mockResolvedValueOnce(Response.json({ ...album, photos: [] }));
+    upload
+      .mockResolvedValueOnce(hostedFile("front_id"))
+      .mockResolvedValueOnce({
+        status,
+        text: JSON.stringify({ error: "invalid_shop_photo" }),
+      });
+    render(owner());
+    await screen.findByText("Save");
+    select("Shopfront");
+    select("Inside");
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Inside photo could not be read. Choose another JPEG, PNG or WebP.",
+    );
+    expect(request).toHaveBeenCalledOnce();
+  },
+);
 
 it("keeps selected photo and typed feedback across refresh for the same pending version, requiring a loaded image", async () => {
   history.replaceState({}, "", "/ops/shop-photos");
@@ -387,7 +390,118 @@ it("keeps selected photo and typed feedback across refresh for the same pending 
   });
 });
 
-it("resets selected photo and typed feedback on version change, item switch, account or role switch, and withdrawal", async () => {
+it("keeps feedback across a transient refresh failure and retry, but clears it on access refusal", async () => {
+  history.replaceState({}, "", "/ops/shop-photos");
+  const second = {
+    ...photo,
+    shopId: "two",
+    shopName: "Shop B",
+    fileId: "file_second",
+    version: 4,
+  };
+  request
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
+    .mockResolvedValueOnce(Response.json({ error: "server_error" }, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        photos: [photo, { ...second, downloadUrl: "/private/second-retry" }],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ error: "not_found" }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ photos: [photo, second] }));
+  render(desk("ops_admin", "ops_admin", false, "ops-1"));
+  await screen.findByText("Shop A");
+  fireEvent.click(screen.getByText("Next"));
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Keep this after retry." },
+  });
+  fireEvent.click(screen.getByText("Refresh"));
+  expect(await screen.findByText("Shop photos unavailable")).toBeVisible();
+  expect(screen.queryByText("Shop B")).toBeNull();
+  fireEvent.click(screen.getByText("Try again"));
+  expect(await screen.findByText("Shop B")).toBeVisible();
+  expect(screen.getByRole("textbox")).toHaveValue("Keep this after retry.");
+  expect(screen.getByText("Send feedback")).toBeDisabled();
+  fireEvent.load(screen.getByRole("img"));
+  expect(screen.getByText("Send feedback")).toBeEnabled();
+
+  // An access refusal wipes selection and feedback before any retry.
+  fireEvent.click(screen.getByText("Refresh"));
+  expect(await screen.findByText("Shop photos unavailable")).toBeVisible();
+  expect(screen.queryByText("Shop B")).toBeNull();
+  fireEvent.click(screen.getByText("Try again"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("disables decisions when the expiry timer fires while typing, and blocks decide if expiry passes before the timer", async () => {
+  history.replaceState({}, "", "/ops/shop-photos");
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-09-01T00:00:00Z"));
+    const expiring = {
+      ...photo,
+      shopId: "two",
+      shopName: "Shop B",
+      fileId: "file_expiring",
+      version: 4,
+      downloadUrlExpiresAt: "2026-09-01T00:01:00Z",
+    };
+    const refreshed = {
+      ...expiring,
+      downloadUrl: "/private/fresh",
+      downloadUrlExpiresAt: "2026-09-01T00:05:00Z",
+    };
+    request
+      .mockResolvedValueOnce(Response.json({ photos: [expiring] }))
+      .mockResolvedValueOnce(Response.json({ photos: [refreshed] }));
+    render(desk("ops_admin", "ops_admin", false, "ops-1"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.load(screen.getByRole("img"));
+    fireEvent.click(screen.getByText("Request changes"));
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Blur the face." },
+    });
+    expect(screen.getByText("Send feedback")).toBeEnabled();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(screen.getByText("SB")).toBeVisible();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByRole("textbox")).toHaveValue("Blur the face.");
+    expect(screen.getByText("Send feedback")).toBeDisabled();
+
+    fireEvent.click(screen.getByText("Refresh"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole("textbox")).toHaveValue("Blur the face.");
+    expect(screen.getByText("Send feedback")).toBeDisabled();
+    fireEvent.load(screen.getByRole("img"));
+    expect(screen.getByText("Send feedback")).toBeEnabled();
+
+    // Simulate a late timer where wall-clock time passed expiry before the callback ran.
+    const now = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2026-09-01T00:06:00Z"));
+    try {
+      fireEvent.click(screen.getByText("Send feedback"));
+      expect(screen.getByText("Send feedback")).toBeDisabled();
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("resets selected photo and typed feedback on version change, owner removal, item switch, account or role switch, and preview withdrawal", async () => {
   history.replaceState({}, "", "/ops/shop-photos");
   const second = {
     ...photo,
@@ -401,6 +515,7 @@ it("resets selected photo and typed feedback on version change, item switch, acc
     .mockResolvedValueOnce(
       Response.json({ photos: [photo, { ...second, version: 5 }] }),
     )
+    .mockResolvedValueOnce(Response.json({ photos: [photo] }))
     .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
     .mockResolvedValueOnce(Response.json({ photos: [photo, second] }))
     .mockResolvedValueOnce(Response.json({ photos: [photo, second] }));
@@ -412,8 +527,32 @@ it("resets selected photo and typed feedback on version change, item switch, acc
   fireEvent.change(screen.getByRole("textbox"), {
     target: { value: "Old version note" },
   });
-  // Version bump on refresh drops selection and feedback.
+  // Version bump on refresh drops selection and feedback and explains why.
   fireEvent.click(screen.getByText("Refresh"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.getByText(/This photo changed/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+
+  // Owner removing the selected photo before refresh drops feedback and explains why.
+  fireEvent.click(screen.getByText("Next"));
+  expect(screen.getByText("Shop B")).toBeVisible();
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Removed photo note" },
+  });
+  fireEvent.click(screen.getByText("Refresh"));
+  expect(await screen.findByText("Shop A")).toBeVisible();
+  expect(screen.getByText(/This photo changed/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+
+  // Switching account resets typed feedback.
+  fireEvent.load(screen.getByRole("img"));
+  fireEvent.click(screen.getByText("Request changes"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Account 1 note" },
+  });
+  view.rerender(desk("ops_admin", "ops_admin", false, "ops-2"));
   expect(await screen.findByText("Shop A")).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
 
@@ -427,18 +566,7 @@ it("resets selected photo and typed feedback on version change, item switch, acc
   expect(screen.getByText("Shop B")).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
 
-  // Switching account resets selection and feedback.
-  fireEvent.load(screen.getByRole("img"));
-  fireEvent.click(screen.getByText("Request changes"));
-  fireEvent.change(screen.getByRole("textbox"), {
-    target: { value: "Account 1 note" },
-  });
-  view.rerender(desk("ops_admin", "ops_admin", false, "ops-2"));
-  expect(await screen.findByText("Shop A")).toBeVisible();
-  expect(screen.queryByRole("textbox")).toBeNull();
-
   // Switching role resets selection and feedback.
-  fireEvent.click(screen.getByText("Next"));
   fireEvent.load(screen.getByRole("img"));
   fireEvent.click(screen.getByText("Request changes"));
   fireEvent.change(screen.getByRole("textbox"), {
