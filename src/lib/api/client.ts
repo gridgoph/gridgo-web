@@ -460,15 +460,15 @@ function parseBody(text: string): unknown {
   }
 }
 
-function failed(path: string, status: number, body: unknown, sentUnder?: number): ApiError {
+function failed(path: string, status: number, body: unknown, sentUnder?: number, previewUpload = false): ApiError {
   const error = new ApiError(status, body);
   // A worker refusal ends the turn that sent the request (never a later one)
   // before anyone can retry its token.
   if (error.kind === "forbidden") noteWorkerRefusal(error.code, sentUnder);
   // A disabled preview is indistinguishable from a missing feature on purpose.
-  // A missing individual code has its own error and must not end a preview.
+  // Missing individual records have their own errors and must not end a preview.
   const hiddenPreview = status === 404 && error.code === "not_found" &&
-    /^\/(ops\/shop-codes|me\/shop-code|me\/shop-setup|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices)(?:\/|$)/.test(path);
+    (previewUpload || /^\/(ops\/shop-codes|me\/shop-code|me\/shop-setup|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices|(?:ops|me)\/shop-photos)(?:\/|$)/.test(path.split("?")[0]));
   if (hiddenPreview || (error.kind === "forbidden" && !path.startsWith("/auth/"))) notifyForbidden(error);
   return error;
 }
@@ -568,7 +568,7 @@ async function multipartRequest<T>(
     );
     const data = parseBody(response.text);
     if (response.status < 200 || response.status >= 300)
-      throw failed(path, response.status, data, turnOf(headers));
+      throw failed(path, response.status, data, turnOf(headers), body.get("purpose") === "shop_photo");
     update({ phase: "stored" });
     return data as T;
   } catch (error) {
@@ -595,7 +595,7 @@ type ForbiddenListener = (error: ApiError) => void;
 const forbiddenListeners = new Set<ForbiddenListener>();
 
 /**
- * Hear workspace 403s and hidden sign routes. `RoleGate` uses it to re-check its
+ * Hear workspace 403s and hidden preview routes. `RoleGate` uses it to re-check its
  * projection, so access withdrawn mid-session (a suspended shop) ends the
  * workspace instead of being retried by every page and rail count. `/auth/*`
  * denials are excluded: `RoleGate` reads those directly.
