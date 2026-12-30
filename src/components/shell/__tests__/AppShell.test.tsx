@@ -1548,4 +1548,45 @@ describe("AppShell design preview header alignment", () => {
     expect(supplierPageHeader?.className).toMatch(/\bborder-b\b/);
     expect(supplierPageHeader?.className).toMatch(/\bborder-outline-subtle\b/);
   });
+
+  it("gives desktop design preview #main-content 12px top padding to clear the header divider while keeping 28px sides/bottom and ordinary layout unchanged", () => {
+    expect(globalsCss).toMatch(
+      /@media\s*\(min-width:\s*768px\)\s*\{\s*\[data-design-preview\]\s+#main-content\s*\{\s*padding:\s*12px\s+28px\s+28px;\s*\}\s*\}/,
+    );
+    expect(globalsCss).not.toMatch(
+      /\[data-design-preview\]\s+#main-content\s*\{[^}]*padding:\s*0\b/,
+    );
+
+    for (const [pathname, role] of [
+      ["/ops/orders", "ops_admin"],
+      ["/admin/overview", "super_admin"],
+      ["/supplier/dashboard", "supplier"],
+    ] as const) {
+      pathnameRef.current = pathname;
+      const { container } = render(
+        <TooltipProvider>
+          <DesignPreview.Provider value={role}>
+            <AppShell role={role}>
+              <p>Workspace body</p>
+            </AppShell>
+          </DesignPreview.Provider>
+        </TooltipProvider>,
+      );
+
+      const mainContent = container.querySelector('[data-design-preview] #main-content');
+      expect(mainContent).toBeInTheDocument();
+      expect(mainContent?.className).toMatch(/\bp-3\b/);
+      expect(mainContent?.className).toMatch(/\bmd:px-4\b/);
+      expect(mainContent?.className).toMatch(/\bmd:py-3\b/);
+      cleanup();
+    }
+
+    const { container: ordinary } = renderShell("/ops/orders");
+    expect(ordinary.querySelector("[data-design-preview]")).toBeNull();
+    const ordinaryMain = ordinary.querySelector("#main-content");
+    expect(ordinaryMain).toBeInTheDocument();
+    expect(ordinaryMain?.className).toMatch(/\bp-3\b/);
+    expect(ordinaryMain?.className).toMatch(/\bmd:px-4\b/);
+    expect(ordinaryMain?.className).toMatch(/\bmd:py-3\b/);
+  });
 });

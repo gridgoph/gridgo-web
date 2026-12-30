@@ -1373,7 +1373,7 @@ textarea:focus-visible,
 }
 @media (min-width: 768px) {
   [data-design-preview] #main-content {
-    padding: 0 28px 28px;
+    padding: 12px 28px 28px;
   }
 }
 

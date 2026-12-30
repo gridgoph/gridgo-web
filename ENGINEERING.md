@@ -348,8 +348,10 @@ fenced test Operations stay outside it. The ordinary navigation is unchanged.
   header) across Operations, Super Admin and supplier, both themes, expanded or
   collapsed rail and the portaled mobile drawer (`SidebarHeader` carries
   `data-design-preview` alongside the `:has(.gg-preview-go)` rail rule because
-  the mobile sheet portals to `document.body`). The ordinary shell layout stays
-  unchanged.
+  the mobile sheet portals to `document.body`). At `768px` and wider,
+  `[data-design-preview] #main-content` uses `12px` top padding (matching mobile
+  `p-3`) with `28px` side and bottom padding so page content clears the header
+  divider. The ordinary shell layout stays unchanged.
 
 - `/admin/shop-codes` and `/ops/shop-codes` show the same sign inventory and
   authenticated downloads. Only Super Admin can change the destination,
