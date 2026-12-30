@@ -143,7 +143,11 @@ function SupplierMessages() {
       }
     }, []),
   );
-  const useOrdinary = !team?.scope || !!team.error;
+  const teamOffline = Boolean(roster && team?.error === "offline");
+  const useOrdinary =
+    !team?.scope ||
+    team.error === "unavailable" ||
+    (!roster && team.error === "offline");
   const loadInbox = useCallback(() => {
     if (useOrdinary) return loadOrdinary();
   }, [useOrdinary, loadOrdinary]);
@@ -214,7 +218,7 @@ function SupplierMessages() {
   if (openTeam && team?.scope) {
     middle = (
       <TeamThread
-        key={openTeam}
+        key={team.scope.key + ":" + openTeam}
         id={openTeam}
         peer={peer}
         shopId={team.scope.shopId}
@@ -472,6 +476,8 @@ function SupplierMessages() {
               shopId={team.scope.shopId}
               selectedTeam={openTeam}
               selectedClient={selected?.kind === "client" ? selected.orderId : undefined}
+              offline={teamOffline}
+              onRetry={team.reload}
               onTeam={selectTeam}
               onClient={(orderId) => select({ kind: "client", orderId })}
             >

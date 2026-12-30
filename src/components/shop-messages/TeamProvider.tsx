@@ -25,6 +25,7 @@ export function TeamProvider({
   const feed = useShopFeed(
     messages ? teamInbox : teamSummary,
     messages ? 15_000 : 60_000,
+    { keepDataOnOffline: true },
   );
   const { scope, revoke } = feed;
   const shopId = feed.error === "unavailable" ? undefined : scope?.shopId;

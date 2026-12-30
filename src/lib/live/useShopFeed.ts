@@ -25,15 +25,19 @@ type Snapshot<T> = {
 export function useShopFeed<T>(
   read: (scope: ShopRequest) => Promise<T>,
   interval: number,
+  options?: { keepDataOnOffline?: boolean },
 ) {
+  const keepDataOnOffline = options?.keepDataOnOffline ?? false;
   const scope = usePersonalShop();
   const key = scope?.key;
   const shopId = scope?.shopId;
   const [snapshot, setSnapshot] = useState<Snapshot<T>>();
   const refresh = useRef<() => void>(() => {});
   const deny = useRef<() => void>(() => {});
+  const resetAndReload = useRef<() => void>(() => {});
   const revoke = useCallback(() => deny.current(), []);
   const reload = useCallback(() => refresh.current(), []);
+  const recheck = useCallback(() => resetAndReload.current(), []);
   useLiveReload(["jobs", "chat"], reload);
 
   useEffect(() => {
@@ -59,15 +63,18 @@ export function useShopFeed<T>(
         const data = await read({ shopId, signal });
         if (!signal.aborted) setSnapshot({ key, data, error: null });
       } catch (error) {
-        if (!signal.aborted)
-          setSnapshot({
+        if (!signal.aborted) {
+          const unavailable =
+            isApiError(error) && [401, 403, 404].includes(error.status);
+          setSnapshot((prev) => ({
             key,
-            data: null,
-            error:
-              isApiError(error) && [401, 403, 404].includes(error.status)
-                ? "unavailable"
-                : "offline",
-          });
+            data:
+              !unavailable && keepDataOnOffline && prev?.key === key
+                ? prev.data
+                : null,
+            error: unavailable ? "unavailable" : "offline",
+          }));
+        }
       } finally {
         if (!signal.aborted) {
           active = null;
@@ -83,6 +90,10 @@ export function useShopFeed<T>(
       stop();
       setSnapshot({ key, data: null, error: "unavailable" });
     };
+    resetAndReload.current = () => {
+      stop();
+      void load();
+    };
     refresh.current = load;
     void load();
     const timer = window.setInterval(load, interval);
@@ -90,19 +101,21 @@ export function useShopFeed<T>(
     window.addEventListener("online", load);
     return () => {
       deny.current = () => {};
+      resetAndReload.current = () => {};
       refresh.current = () => {};
       active?.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("online", load);
     };
-  }, [key, shopId, read, interval]);
+  }, [key, shopId, read, interval, keepDataOnOffline]);
   const current = snapshot?.key === key ? snapshot : null;
   return {
     scope,
     data: current?.data ?? null,
     error: current?.error ?? null,
     reload,
+    recheck,
     revoke,
   };
 }

@@ -609,10 +609,15 @@ The rail uses the server's combined unread count across all pages. Team reads
 follow delivery cursors and mark through the last line when the end of the
 transcript is visible. A team send is trimmed text only, up to 1,000 UTF-16
 units. Check the thread before retrying a failed confirmation. There is no
-automatic send retry, client notification or support copy. Switching accounts,
-roles or shops clears team state. Backgrounding closes the private view and
-stops polling. Reopen the conversation after returning. Without access the
-ordinary inbox remains available under its existing rules.
+automatic send retry, client notification or support copy. On a transient
+inbox refresh failure (e.g. 503) for the same verified account, role and shop,
+the selected team thread, unsent draft and any delivery-uncertain warning stay
+mounted while an offline retry banner appears and stale presence dots and
+timestamps are hidden. Confirmed access loss (401/403/404), peer removal,
+switching accounts, roles or shops, and backgrounding still clear team state
+immediately; a 404 on a single direct chat clears the view and rechecks team
+access before restoring remaining conversations. Without access the ordinary
+inbox remains available under its existing rules.
 
 Run `node scripts/preview-shop-work.mjs` with Playwright and Chromium available
 to capture ordinary and preview Messages views in `out/m5`. The harness intercepts all

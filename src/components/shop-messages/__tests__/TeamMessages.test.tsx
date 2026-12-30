@@ -322,3 +322,117 @@ it("retains the draft after throttling and closes the thread after a denied send
   expect(screen.queryByText("Former")).toBeNull();
   expect(screen.queryByText("4 total")).toBeNull();
 });
+
+it("keeps draft, uncertain send warning and selected chat across a 503 refresh, hides stale presence/times, and recovers", async () => {
+  const baseImpl = fetcher.getMockImplementation()!;
+  try {
+    render(tree());
+    fireEvent.click((await bubbles())[1]);
+    await screen.findByText("Former");
+    expect(screen.getAllByRole("img", { name: "Online" })).toHaveLength(1);
+    expect(screen.getAllByText("just now").length).toBeGreaterThan(0);
+
+    const field = screen.getByLabelText("Team message");
+    fireEvent.change(field, { target: { value: "unsent draft" } });
+
+    // Trigger an ambiguous send (503 on POST) so the delivery-uncertain warning is visible.
+    fetcher.mockImplementationOnce(async () =>
+      Response.json({ error: "service_unavailable" }, { status: 503 }),
+    );
+    fireEvent.click(screen.getByText("Send"));
+    await screen.findByText(/Couldn’t confirm delivery/);
+    expect(field).toHaveValue("unsent draft");
+
+    // Now fail GET /me/team-chats with 503.
+    let failInbox = true;
+    fetcher.mockImplementation(async (url: string, init: RequestInit) => {
+      const { pathname } = new URL(url, location.href);
+      if (pathname === "/me/team-chats" && failInbox) {
+        return Response.json({ error: "service_unavailable" }, { status: 503 });
+      }
+      return baseImpl(url, init);
+    });
+
+    fireEvent(window, new Event("online"));
+    await screen.findByText(/Offline — couldn’t refresh team messages/);
+    // Selected thread, draft, and unconfirmed-send warning stay mounted; ordinary inbox does not take over.
+    expect(screen.getByLabelText("Team message")).toHaveValue("unsent draft");
+    expect(screen.getByText(/Couldn’t confirm delivery/)).toBeVisible();
+    expect(calls("/me/shop-chats")).toHaveLength(0);
+    // Stale presence dots and relative timestamps are hidden while offline.
+    expect(screen.queryByRole("img", { name: "Online" })).toBeNull();
+    expect(screen.queryByText("just now")).toBeNull();
+
+    // Recovery via Retry restores presence & timestamps without dropping draft or thread.
+    failInbox = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/Offline — couldn’t refresh team messages/)).toBeNull(),
+    );
+    expect(screen.getByLabelText("Team message")).toHaveValue("unsent draft");
+    expect(screen.getAllByRole("img", { name: "Online" })).toHaveLength(1);
+    expect(screen.getAllByText("just now").length).toBeGreaterThan(0);
+
+    // Confirmed 403 access loss still clears everything and falls back to ordinary inbox.
+    fetcher.mockImplementation(async (url: string, init: RequestInit) => {
+      const { pathname } = new URL(url, location.href);
+      if (pathname === "/me/team-chats") {
+        return Response.json({ error: "forbidden" }, { status: 403 });
+      }
+      return baseImpl(url, init);
+    });
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(screen.queryByLabelText("Team message")).toBeNull());
+    expect(screen.queryByText("Group")).toBeNull();
+    await waitFor(() => expect(calls("/me/shop-chats").length).toBeGreaterThan(0));
+  } finally {
+    fetcher.mockImplementation(baseImpl);
+  }
+});
+
+it("clears and rechecks team access when a single direct chat returns 404 before restoring other chats", async () => {
+  const baseImpl = fetcher.getMockImplementation()!;
+  try {
+    render(tree());
+    fireEvent.click((await bubbles())[1]);
+    await screen.findByText("Former");
+    fireEvent.change(screen.getByLabelText("Team message"), {
+      target: { value: "dm draft" },
+    });
+
+    let resolveRecheck!: (r: Response) => void;
+    fetcher.mockImplementation(async (url: string, init: RequestInit) => {
+      const { pathname } = new URL(url, location.href);
+      if (pathname === "/me/team-chats/peer0/messages") {
+        return Response.json({ error: "not_found" }, { status: 404 });
+      }
+      if (pathname === "/me/team-chats") {
+        return new Promise((resolve) => {
+          resolveRecheck = resolve;
+        });
+      }
+      return baseImpl(url, init);
+    });
+
+    fireEvent.click(screen.getByText("Send"));
+    // Immediately clears open DM and other team conversations while rechecking access.
+    await waitFor(() => expect(screen.queryByLabelText("Team message")).toBeNull());
+    expect(screen.queryByRole("group", { name: "Team conversations" })).toBeNull();
+
+    // Confirmed 200 without peer0 restores remaining conversations (Team + Lead) while peer0 stays gone.
+    await act(async () =>
+      resolveRecheck(
+        Response.json({
+          ...roster,
+          members: [roster.members[1]],
+          threads: [client],
+        }),
+      ),
+    );
+    const remaining = await bubbles();
+    expect(remaining.map((b) => b.textContent)).toEqual(["2TeamGroup", "LLeadOwner"]);
+    expect(screen.queryByText("Crew")).toBeNull();
+  } finally {
+    fetcher.mockImplementation(baseImpl);
+  }
+});

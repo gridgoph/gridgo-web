@@ -46,12 +46,14 @@ function Bubble({
   shopId,
   peer,
   unread,
+  offline,
   onClick,
   active,
 }: {
   shopId: string;
   peer?: Peer;
   unread: number;
+  offline?: boolean;
   onClick: () => void;
   active: boolean;
 }) {
@@ -74,7 +76,7 @@ function Bubble({
         {peer?.photoFileId && (
           <Photo key={peer.photoFileId} shopId={shopId} fileId={peer.photoFileId} />
         )}
-        {peer?.online && peer.lastActiveAt && (
+        {!offline && peer?.online && peer.lastActiveAt && (
           <span
             aria-label="Online"
             role="img"
@@ -98,6 +100,8 @@ export function TeamList({
   shopId,
   selectedTeam,
   selectedClient,
+  offline = false,
+  onRetry,
   onTeam,
   onClient,
   children,
@@ -106,6 +110,8 @@ export function TeamList({
   shopId: string;
   selectedTeam: string | null;
   selectedClient?: string;
+  offline?: boolean;
+  onRetry?: () => void;
   onTeam: (id: string) => void;
   onClient: (id: string) => void;
   children: ReactNode;
@@ -120,6 +126,19 @@ export function TeamList({
   );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
+      {offline && (
+        <div
+          role="alert"
+          className="border-outline-subtle bg-surface-variant flex items-center justify-between gap-2 border-b px-3 py-2 text-xs text-text-secondary"
+        >
+          <span>Offline — couldn’t refresh team messages.</span>
+          {onRetry && (
+            <Button variant="ghost" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
       <div
         className="flex gap-2 overflow-x-auto px-3 py-4"
         aria-label="Team conversations"
@@ -128,6 +147,7 @@ export function TeamList({
         <Bubble
           shopId={shopId}
           unread={data.group.unread}
+          offline={offline}
           active={selectedTeam === "group"}
           onClick={() => onTeam("group")}
         />
@@ -137,6 +157,7 @@ export function TeamList({
             shopId={shopId}
             peer={peer}
             unread={peer.unread}
+            offline={offline}
             active={peer.threadId === selectedTeam}
             onClick={() => onTeam(peer.threadId)}
           />
@@ -207,9 +228,11 @@ export function TeamList({
                     className="size-2.5 shrink-0 rounded-full bg-action-yellow ring-1 ring-black/20"
                   />
                 )}
-                <span className="text-text-muted ml-auto shrink-0 text-[11px]">
-                  {formatRelativeTime(row.updatedAt)}
-                </span>
+                {!offline && (
+                  <span className="text-text-muted ml-auto shrink-0 text-[11px]">
+                    {formatRelativeTime(row.updatedAt)}
+                  </span>
+                )}
               </span>
               {client && (
                 <span className="truncate text-xs text-text-secondary">

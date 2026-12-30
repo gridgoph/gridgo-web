@@ -25,7 +25,7 @@ export function TeamThread({
   peer?: Peer;
   onBack: () => void;
 }) {
-  const { reload, revoke } = useTeam()!;
+  const { reload, recheck, revoke } = useTeam()!;
   const [messages, setMessages] = useState<TeamMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -42,10 +42,13 @@ export function TeamThread({
   const deny = useCallback(
     (err: unknown) => {
       if (!accessLost(err)) return false;
-      revoke();
+      // A single direct chat returning 404 may mean only that peer left; clear
+      // immediately and recheck team access before restoring other chats.
+      if (isApiError(err) && err.status === 404 && id !== "group") recheck();
+      else revoke();
       return true;
     },
-    [revoke],
+    [id, recheck, revoke],
   );
 
   useEffect(() => {
