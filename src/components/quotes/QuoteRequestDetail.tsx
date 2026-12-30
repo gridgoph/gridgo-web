@@ -19,13 +19,13 @@ import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { opsErrorMessage } from "@/app/ops/_lib/errors";
 import { EvidenceStrip } from "@/components/orders/EvidencePreview";
 import { CancelQuoteDialog, PublishQuoteDialog, QuoteValidityDialog } from "@/components/quotes/QuoteDialogs";
-import { QuoteReplyDialog } from "@/components/quotes/QuoteReplyDialog";
+import { QuoteReplyDialog, type BoundShopScope, type QuoteSelectionSummary } from "@/components/quotes/QuoteReplyDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonCards } from "@/components/ui/loading";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { getSettings, isApiError } from "@/lib/api/client";
+import { getSettings, isApiError, listUsers } from "@/lib/api/client";
 import {
   addQuoteReply,
   cancelQuoteRequest,
@@ -44,6 +44,9 @@ import {
   eventDateWarningCopy,
   eventFitLabel,
   formatEventDate,
+  formatProductSelectionChoices,
+  formatProductSelectionSize,
+  isBoundProductQuote,
   money,
   placementLabel,
   presentQuoteStatus,
@@ -103,6 +106,7 @@ export function QuoteRequestDetail({ tree }: { tree: Tree }) {
   const [done, setDone] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState<string | null>(null);
+  const [boundShopName, setBoundShopName] = useState<string | null>(null);
 
   const load = useSerializedLoad(
     useCallback(async () => {
@@ -135,6 +139,40 @@ export function QuoteRequestDetail({ tree }: { tree: Tree }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const boundSupplierId = request?.supplierId?.trim() || null;
+  const knownBoundShopName = useMemo(() => {
+    if (!request || !boundSupplierId) return null;
+    const fromReply = (request.replies ?? []).find(
+      (r) => r.supplierId === boundSupplierId && r.shopName?.trim(),
+    )?.shopName;
+    if (fromReply) return fromReply.trim();
+    const fromOption = request.options.find(
+      (o) => o.supplierId === boundSupplierId && o.shopName?.trim(),
+    )?.shopName;
+    return fromOption?.trim() ?? null;
+  }, [request, boundSupplierId]);
+
+  useEffect(() => {
+    if (!boundSupplierId || knownBoundShopName) {
+      setBoundShopName(knownBoundShopName);
+      return;
+    }
+    let cancelled = false;
+    setBoundShopName(null);
+    listUsers("supplier")
+      .then((users) => {
+        if (cancelled) return;
+        const match = users.find((user) => user.id === boundSupplierId);
+        setBoundShopName(match?.supplierName?.trim() || match?.name?.trim() || null);
+      })
+      .catch(() => {
+        if (!cancelled) setBoundShopName(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [boundSupplierId, knownBoundShopName]);
 
   // A reply that left the choice (withdrawn, removed) drops out of it.
   useEffect(() => {
@@ -201,7 +239,26 @@ export function QuoteRequestDetail({ tree }: { tree: Tree }) {
   const editable = repliesEditable(request.status);
   const publishable = canPublish(request.status);
   const warning = eventDateWarningCopy(request.eventDateWarning);
-  const title = `${productTypeLabel(request)} · ${request.quantity.toLocaleString("en-PH")} × ${request.size}`;
+  const bound = isBoundProductQuote(request);
+  const boundShop: BoundShopScope | null = bound && boundSupplierId
+    ? {
+        supplierId: boundSupplierId,
+        shopName: knownBoundShopName ?? boundShopName,
+        supplierServiceId: request.supplierServiceId ?? null,
+      }
+    : null;
+  const selectionChoices = formatProductSelectionChoices(request.productSelection);
+  const approvedSize = formatProductSelectionSize(request.productSelection);
+  const selectionSummary: QuoteSelectionSummary | null = request.productSelection
+    ? {
+        productName: request.productSelection.name || productTypeLabel(request),
+        choices: selectionChoices,
+        approvedSize,
+        clientSize: request.size,
+        quantity: request.quantity,
+      }
+    : null;
+  const title = `${request.productSelection?.name || productTypeLabel(request)} · ${request.quantity.toLocaleString("en-PH")} × ${request.size}`;
 
   async function submitReply(reply: QuoteReply | null, body: ReplyBody) {
     if (!request) return;
@@ -315,7 +372,12 @@ export function QuoteRequestDetail({ tree }: { tree: Tree }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <BriefCard request={request} />
+          <BriefCard
+            request={request}
+            boundShop={boundShop}
+            selectionChoices={selectionChoices}
+            approvedSize={approvedSize}
+          />
           <section className="gg-card p-3" aria-labelledby="quote-files-heading">
             <h2 id="quote-files-heading" className="text-h3 text-text-primary m-0">
               Reference files
@@ -358,11 +420,17 @@ export function QuoteRequestDetail({ tree }: { tree: Tree }) {
               ) : null}
             </div>
             <p className="text-caption text-text-muted m-0 mt-1">
-              {publishable
-                ? "Tick up to three, one per shop, to publish."
-                : editable
-                  ? "Ask suitable shops for a price, then add each reply here."
-                  : "Replies are fixed once the client accepts."}
+              {bound
+                ? publishable
+                  ? "This request is for the selected shop and service. Tick its reply to publish."
+                  : editable
+                    ? "Ask the selected shop for a price, then add its reply here."
+                    : "Replies are fixed once the client accepts."
+                : publishable
+                  ? "Tick up to three, one per shop, to publish."
+                  : editable
+                    ? "Ask suitable shops for a price, then add each reply here."
+                    : "Replies are fixed once the client accepts."}
             </p>
             {replies.length ? (
               <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
@@ -413,6 +481,8 @@ export function QuoteRequestDetail({ tree }: { tree: Tree }) {
       <QuoteReplyDialog
         open={dialog?.kind === "reply"}
         reply={dialog?.kind === "reply" ? dialog.reply : null}
+        boundShop={boundShop}
+        selectionSummary={selectionSummary}
         onCancel={() => setDialog(null)}
         onSubmit={(body) => submitReply(dialog?.kind === "reply" ? dialog.reply : null, body)}
       />
@@ -474,7 +544,17 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function BriefCard({ request }: { request: QuoteRequest }) {
+function BriefCard({
+  request,
+  boundShop,
+  selectionChoices,
+  approvedSize,
+}: {
+  request: QuoteRequest;
+  boundShop: BoundShopScope | null;
+  selectionChoices: string[];
+  approvedSize: string | null;
+}) {
   const fulfillment = request.requestFulfillment;
   const delivery =
     fulfillment?.fulfillmentMode === "pickup"
@@ -482,13 +562,30 @@ function BriefCard({ request }: { request: QuoteRequest }) {
       : fulfillment?.dropoff?.label
         ? `Delivery to ${fulfillment.dropoff.label}`
         : "Delivery";
+  const selectedProductName = request.productSelection?.name?.trim() || null;
+  const typeLabel = productTypeLabel(request);
   return (
     <section className="gg-card p-3" aria-labelledby="quote-brief-heading">
       <h2 id="quote-brief-heading" className="text-h3 text-text-primary m-0">
         The client&rsquo;s brief
       </h2>
       <dl className="m-0 mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
-        <Row label="Product">{productTypeLabel(request)}</Row>
+        <Row label="Product">{selectedProductName ?? typeLabel}</Row>
+        {selectedProductName && selectedProductName !== typeLabel ? (
+          <Row label="Product type">{typeLabel}</Row>
+        ) : null}
+        {boundShop ? (
+          <Row label="Selected shop">
+            {boundShop.shopName ?? boundShop.supplierId}
+            {boundShop.supplierServiceId ? (
+              <span className="text-text-secondary"> · Service {boundShop.supplierServiceId}</span>
+            ) : null}
+          </Row>
+        ) : null}
+        {selectionChoices.length > 0 ? (
+          <Row label="Selection">{selectionChoices.join(" · ")}</Row>
+        ) : null}
+        {approvedSize ? <Row label="Approved size">{approvedSize}</Row> : null}
         <Row label="Use">{request.use}</Row>
         <Row label="Placement">{placementLabel(request.placement)}</Row>
         <Row label="Size">{request.size}</Row>
@@ -699,7 +796,9 @@ function PublishPanel({
         </>
       ) : (
         <p className="text-body text-text-secondary m-0 mt-3">
-          Tick the replies to send. Up to three, one per shop.
+          {isBoundProductQuote(request)
+            ? "Tick the selected shop's reply to send."
+            : "Tick the replies to send. Up to three, one per shop."}
         </p>
       )}
       {selected.length && problem ? (

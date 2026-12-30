@@ -86,12 +86,32 @@ export type QuoteOption = {
   catalogItemId?: string;
 };
 
+export type QuoteProductSelection = {
+  productId: string;
+  version: number;
+  name: string;
+  description?: string;
+  mode: string;
+  quantity: number;
+  choices?: { id: string; group: string; name: string }[];
+  cellId?: string;
+  size?: string;
+  material?: string;
+  packQty?: number;
+  widthMilli?: number;
+  heightMilli?: number;
+  lengthMilli?: number;
+  unit?: string;
+  rush?: boolean;
+};
+
 export type QuoteRequest = {
   id: string;
   status: QuoteStatus;
   version: number;
   productType: string;
   productTypeName: string | null;
+  productSelection?: QuoteProductSelection | null;
   use: string;
   placement: "indoor" | "outdoor";
   size: string;
@@ -122,10 +142,52 @@ export type QuoteRequest = {
   createdAt: string;
   updatedAt: string;
   // Operations only.
+  supplierId?: string | null;
+  supplierServiceId?: string | null;
   client?: { id: string; name: string | null; email: string | null };
   replies?: QuoteReply[];
   eventDateWarning?: QuoteEventDateWarning | null;
 };
+
+/** True when the client asked from a specific preview product bound to one shop. */
+export function isBoundProductQuote(
+  request: Pick<QuoteRequest, "supplierId" | "supplierServiceId">,
+): boolean {
+  return Boolean(request.supplierId?.trim());
+}
+
+/** Human-readable choice lines from a server-supplied productSelection, with no inference. */
+export function formatProductSelectionChoices(
+  selection: QuoteProductSelection | null | undefined,
+): string[] {
+  if (!selection) return [];
+  const items = (selection.choices ?? [])
+    .filter((choice) => Boolean(choice?.name?.trim()))
+    .map((choice) =>
+      choice.group?.trim() ? `${choice.group.trim()}: ${choice.name.trim()}` : choice.name.trim(),
+    );
+  if (selection.rush) items.push("Rush");
+  return items;
+}
+
+/** Approved/selected size or measurement from productSelection when present on the server record. */
+export function formatProductSelectionSize(
+  selection: QuoteProductSelection | null | undefined,
+): string | null {
+  if (!selection) return null;
+  const tableParts = [selection.size?.trim(), selection.material?.trim()].filter(Boolean);
+  if (tableParts.length) return tableParts.join(" · ");
+  if (selection.widthMilli != null && selection.heightMilli != null) {
+    return `${selection.widthMilli / 1000} × ${selection.heightMilli / 1000} ${selection.unit?.trim() || "ft"}`;
+  }
+  if (selection.lengthMilli != null) {
+    return `${selection.lengthMilli / 1000} ${selection.unit?.trim() || "m"}`;
+  }
+  if (selection.packQty != null) {
+    return `Pack of ${selection.packQty.toLocaleString("en-PH")}`;
+  }
+  return null;
+}
 
 /** Reads a reply's or option's production time; anything unreadable is null. */
 export function quoteProductionTime(value: unknown): ProductionTimeChoice | null {
@@ -268,11 +330,16 @@ export function productionTimeLine(time: ProductionTimeChoice | null | undefined
 /** What the request waits on, one line. */
 export function quoteNextStep(request: QuoteRequest): string {
   const replies = (request.replies ?? []).filter((reply) => reply.status === "active").length;
+  const bound = isBoundProductQuote(request);
   switch (request.status) {
     case "requested":
-      return "Ask suitable shops for a price, then record each reply.";
+      return bound
+        ? "Ask the selected shop for a price, then record its reply."
+        : "Ask suitable shops for a price, then record each reply.";
     case "quoting":
-      return `${replies} ${replies === 1 ? "reply" : "replies"} recorded. Publish 1 to 3 to the client.`;
+      return bound
+        ? `${replies} ${replies === 1 ? "reply" : "replies"} recorded. Publish the reply to the client.`
+        : `${replies} ${replies === 1 ? "reply" : "replies"} recorded. Publish 1 to 3 to the client.`;
     case "published":
       return `With the client until ${formatDate(request.validUntil)}.`;
     case "accepted":
@@ -311,6 +378,7 @@ export type ReplyField = "supplierId" | "price" | "productionTime" | "recommende
 
 export type ReplyBody = {
   supplierId?: string;
+  supplierServiceId?: string;
   priceMinor: number;
   productionTime: ProductionTimeChoice;
   recommendedOptions: string;
