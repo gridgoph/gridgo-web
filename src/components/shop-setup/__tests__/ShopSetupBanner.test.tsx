@@ -21,7 +21,12 @@ import { useSetupReturn } from "../useSetupReturn";
 vi.stubGlobal("React", React);
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
-vi.mock("@/lib/live/useLiveReload", () => ({ useLiveReload: () => {} }));
+let refresh: () => Promise<void>;
+vi.mock("@/lib/live/useLiveReload", () => ({
+  useLiveReload: (_resources: string[], reload: typeof refresh) => {
+    refresh = reload;
+  },
+}));
 const request = vi.fn();
 const owner: ShopSummary = { id: "one", name: "A", role: "owner", status: "active" };
 function wrapper({
@@ -133,6 +138,115 @@ it("follows the server's missing step on foreground, including nonconsecutive ti
     expect(init.cache).toBe("no-store");
   }
 });
+it("fills the bars through the selected position and ticks only completed steps", async () => {
+  request.mockResolvedValueOnce(reply(1));
+  render(page());
+  await screen.findByText("Set your prices");
+  function expectProgress(position: number) {
+    const header = screen.getByText(`${position} of 4 · shop setup`);
+    const bars = header.querySelectorAll('[aria-hidden="true"] > span');
+    expect(bars).toHaveLength(4);
+    bars.forEach((bar, index) => {
+      expect(bar).toHaveClass(index < position ? "bg-action-yellow" : "bg-border");
+    });
+    expect(screen.getByRole("list")).toHaveAccessibleName("2 of 4 done");
+    const items = screen.getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Done Opening hours",
+      "Your prices",
+      "Done Payout QR",
+      "Shop photo",
+    ]);
+    expect(items[position - 1]).toHaveAttribute("aria-current", "step");
+  }
+  expectProgress(2);
+  fireEvent.click(screen.getByText("Next: shop photo"));
+  expectProgress(4);
+  fireEvent.click(screen.getByText("Back to prices"));
+  expectProgress(2);
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("rechecks once for incoming work when updates arrive during snooze", async () => {
+  const write = Promise.withResolvers<Response>();
+  const followUp = Promise.withResolvers<Response>();
+  const snoozed = {
+    show: false,
+    snoozedUntil: new Date(Date.now() + 60000).toISOString(),
+  };
+  request
+    .mockResolvedValueOnce(reply(1))
+    .mockReturnValueOnce(write.promise)
+    .mockReturnValueOnce(followUp.promise);
+  render(page());
+  fireEvent.click(await screen.findByText("Remind me later"));
+  await act(async () => {
+    await refresh();
+    await refresh();
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1][1].signal.aborted).toBe(false);
+  await act(async () => write.resolve(reply(1, snoozed)));
+  expect(screen.queryByText("Quiet")).toBeNull();
+  expect(screen.getByText("Checking requests…")).toBeVisible();
+  expect(
+    request.mock.calls.map(([url, init]) => [
+      new URL(url, location.href).pathname.split("/me/")[1],
+      init.method ?? "GET",
+      init.headers["X-GRIDGO-Shop-Id"],
+    ]),
+  ).toEqual([
+    ["shop-setup", "GET", "one"],
+    ["shop-setup/snooze", "POST", "one"],
+    ["shop-setup", "GET", "one"],
+  ]);
+  await act(async () => followUp.resolve(reply(1, { ...snoozed, jobWaiting: true })));
+  expect(screen.getByText("A request needs your reply")).toBeVisible();
+  expect(screen.queryByText("Quiet")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it("keeps a snooze failure visible if the queued read still shows setup", async () => {
+  const write = Promise.withResolvers<Response>();
+  request
+    .mockResolvedValueOnce(reply(0))
+    .mockReturnValueOnce(write.promise)
+    .mockResolvedValueOnce(reply(0));
+  render(page());
+  fireEvent.click(await screen.findByText("Remind me later"));
+  fireEvent(window, new Event("online"));
+  await act(async () => write.resolve(Response.json({}, { status: 503 })));
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not save your reminder");
+  expect(screen.getByText("Remind me later")).toBeEnabled();
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it("does not replay a queued read after a hidden preview response", async () => {
+  const write = Promise.withResolvers<Response>();
+  request.mockResolvedValueOnce(reply(0)).mockReturnValueOnce(write.promise);
+  render(page());
+  fireEvent.click(await screen.findByText("Remind me later"));
+  await act(async () => refresh());
+  await act(async () =>
+    write.resolve(Response.json({ error: "not_found" }, { status: 404 })),
+  );
+  expect(screen.getByText("Quiet")).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("discards a queued refresh when the active owner loses preview during snooze", async () => {
+  const write = Promise.withResolvers<Response>();
+  request.mockResolvedValueOnce(reply(0)).mockReturnValueOnce(write.promise);
+  const view = render(page());
+  fireEvent.click(await screen.findByText("Remind me later"));
+  await act(async () => refresh());
+  view.rerender(page(owner, false));
+  expect(request.mock.calls[1][1].signal.aborted).toBe(true);
+  await act(async () => write.resolve(reply(0, { jobWaiting: true })));
+  expect(screen.getByText("Quiet")).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 it("snoozes on the server and wakes up at its deadline", async () => {
   vi.useFakeTimers();
   request

@@ -364,10 +364,12 @@ A legacy request summary does not say who should reply.
 
 The server selects the next step and the reminder deadline. Remind me later
 posts an empty object to `/me/shop-setup/snooze`. Returning to the tab and
-live updates refresh progress. Skipping prices to inspect an unfinished
-payout QR or photo step makes no write. The photo action uses the registered
-preview Shop photos page when available. Until then the checklist still
-reports the cover status without offering an unavailable link.
+live updates refresh progress. Updates during snooze trigger one fresh read
+after the write, unless access was lost. The bars show the selected position.
+Only the checklist ticks show completion. Skipping prices to inspect an
+unfinished payout QR or photo step makes no write. The photo action uses
+the registered preview Shop photos page when available. Until then the
+checklist still reports cover status without offering an unavailable link.
 
 A matching `?setup=<step>` returns the owner to Today on a successful weekly
 hours, pricing or receiving QR save. Accepting the suggested week explicitly

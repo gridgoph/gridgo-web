@@ -160,39 +160,50 @@ function SetupReader({
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const active = useRef<AbortController | null>(null);
-  const writing = useRef(false);
+  const writing = useRef<{ refresh: boolean } | null>(null);
   const load = useCallback(
-    async (snooze = false) => {
-      if (!shopId || writing.current) return;
+    async function load(snooze = false): Promise<void> {
+      if (!shopId) return;
+      // A notification can arrive after the server has computed the snooze
+      // response. Coalesce those refreshes without interrupting the write.
+      if (writing.current) {
+        if (!snooze) writing.current.refresh = true;
+        return;
+      }
       active.current?.abort();
       const request = new AbortController();
       active.current = request;
-      if (!snooze) setSetup(undefined);
-      if (snooze) {
-        writing.current = true;
+      const write = snooze ? { refresh: false } : null;
+      if (write) {
+        writing.current = write;
         setSaving(true);
+      } else {
+        setSetup(undefined);
       }
       try {
         const next = await shopSetup(shopId, request.signal, snooze);
         if (request.signal.aborted) return;
-        setSetup(next);
-        setFailed(false);
+        if (!write?.refresh) setSetup(next);
+        if (snooze || !("show" in next) || !next.show) setFailed(false);
       } catch (error) {
         if (request.signal.aborted) return;
         if (
           isApiError(error) &&
           ([401, 403].includes(error.status) ||
             (error.status === 404 && error.code === "not_found"))
-        )
+        ) {
           setSetup(null);
-        else if (!snooze) setSetup("unavailable");
+          return;
+        }
+        if (!snooze) setSetup("unavailable");
         setFailed(snooze);
       } finally {
-        if (snooze) {
-          writing.current = false;
+        if (write && writing.current === write) {
+          writing.current = null;
           setSaving(false);
         }
       }
+      if (write?.refresh) await load();
     },
     [shopId],
   );
@@ -206,7 +217,7 @@ function SetupReader({
       // Re-enabling a reader must start in the pending state, including
       // when a queue failed during a snooze request.
       setSetup(undefined);
-      writing.current = false;
+      writing.current = null;
       setSaving(false);
       return;
     }
@@ -298,7 +309,7 @@ export function ShopSetupBanner({
       : undefined;
   const selected = skipPrices && next ? next : setup.current;
   const number =
-    selected === setup.current
+    selected === setup.current && setup.currentNumber != null
       ? setup.currentNumber
       : setup.steps.findIndex((item) => item.key === selected) + 1;
   const step = steps[selected];
@@ -310,12 +321,12 @@ export function ShopSetupBanner({
       <div className="text-body text-text-secondary flex items-center gap-3">
         {number} of {setup.total} · shop setup
         <span aria-hidden className="flex flex-1 gap-1">
-          {setup.steps.map(({ key, done }) => (
+          {setup.steps.map(({ key }, index) => (
             <span
               key={key}
               className={cn(
                 "h-1 flex-1 rounded-full",
-                done || key === selected ? "bg-action-yellow" : "bg-border",
+                index < number ? "bg-action-yellow" : "bg-border",
               )}
             />
           ))}
