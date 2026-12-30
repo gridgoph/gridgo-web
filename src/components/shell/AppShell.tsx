@@ -83,6 +83,7 @@ import {
   Package,
   PackageCheck,
   PackageSearch,
+  Images,
   QrCode,
   ReceiptText,
   Route,
@@ -243,6 +244,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   qa: ClipboardList,
   payments: QrCode,
   "shop-code": QrCode,
+  "shop-photos": Images,
   approvals: UserRoundCheck,
   matching: UserSearch,
   recovery: AlertTriangle,
@@ -1281,7 +1283,8 @@ export function AppShell({ role, testOperations = false, children }: Props) {
     shopStaff, shopManager,
     designPreview: preview === role && (role !== "supplier" || Boolean(previewShop)),
   });
-  const title = ownerOnly ? "Owner only" : parentItem?.icon === "shop-code" || parentItem?.id.endsWith("-paper-prices")
+  const previewPage = parentItem?.icon === "shop-code" || parentItem?.icon === "shop-photos" || parentItem?.id.endsWith("-paper-prices");
+  const title = ownerOnly ? "Owner only" : previewPage && parentItem
     ? parentItem.title
     : contextTitleForPath(pathname, role);
   const isNested = Boolean(!ownerOnly && parentItem && pathname !== parentItem.href);

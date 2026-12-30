@@ -98,6 +98,7 @@ export type NavIconKey =
   | "today"
   | "my-shop"
   | "shop-code"
+  | "shop-photos"
   | "price-changes"
   | "file-replacements"
   // Labeled rail groups: the parent row that folds a section's pages away.
@@ -1876,8 +1877,15 @@ export function navGroupsForRole(
         icon: "shop-code", ready: true, placeholderBody: "",
       }],
     };
-    const additions = role === "supplier" ? [codes] : [codes, { id: paper.id, section: "Manage", items: [paper] }];
-    groups = groups.flatMap(group => group.id === `${tree}-money` ? [...additions, group] : [group]);
+    const photos: NavItem = {
+      id: `${tree}-shop-photos`, href: `/${tree}/shop-photos`, label: "Shop photos",
+      title: "Shop photos", icon: "shop-photos", ready: true, placeholderBody: "",
+    };
+    groups = groups.flatMap((group) => {
+      if (group.id === "supplier-shop") return [{ ...group, items: [...group.items, photos] }];
+      if (group.id !== `${tree}-money`) return [group];
+      return role === "supplier" ? [codes, group] : [{ ...codes, items: [...codes.items, photos] }, { id: paper.id, section: "Manage", items: [paper] }, group];
+    });
   }
   if ((scope.shopStaff || scope.shopManager) && role === "supplier") {
     const ids = scope.shopManager ? SHOP_MANAGER_NAV_IDS : SHOP_STAFF_NAV_IDS;

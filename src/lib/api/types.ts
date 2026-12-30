@@ -6361,3 +6361,25 @@ export type ShopSetup = {
   jobWaiting: boolean;
   show: boolean;
 };
+
+export type ShopPhotoSlot = "front" | "inside" | "work";
+export type ShopPhoto = {
+  slot: ShopPhotoSlot;
+  fileId: string;
+  status: "pending" | "approved" | "rejected";
+  reason: string | null;
+  submittedAt: string;
+  downloadUrl: string | null;
+  downloadUrlExpiresAt: string | null;
+};
+export type ShopAlbum = {
+  shopId: string;
+  version: number;
+  photos: ShopPhoto[];
+};
+export type PendingShopPhoto = ShopPhoto & {
+  status: "pending";
+  shopId: string;
+  shopName: string;
+  version: number;
+};

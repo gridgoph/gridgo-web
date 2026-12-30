@@ -424,6 +424,19 @@ the local integrated baseline and intercepts all requests. Local Playwright
 and Chromium can be selected with `PLAYWRIGHT_PATH` and `CHROMIUM`. Light and
 dark fixtures at 390 × 844 and 1440 × 960 go to the ignored `out/r12/` folder.
 
+## Shop photos
+
+Preview owners open Shop photos under My shop or from Today. Uploads to
+`/files` use `shop_photo` and the selected shop. Only changed slots go to
+`PATCH /me/shop-photos` with the album version. A replacement stays separate
+from the last approved map photo until review. The new slots do not replace
+the ordinary cover or logo.
+
+Operations and Super Admin share the gated `/ops/shop-photos` queue in
+`PhotoReviews`. Decisions require a loaded image and the displayed version.
+Reload after every decision or conflict. Signed image links stay in memory
+and expire to shop initials. See `gridgo-api/docs/SHOP_SETUP_API.md`.
+
 ## Navigation contract
 
 **Single source:** `src/lib/nav.ts` → `ROLE_NAV_GROUPS` (rail sections) and flattened `ROLE_NAV` (items). Overview / Orders / Jobs stay top-level as plain rows; every labeled group (Work queue / Field & delivery / Express / People & shops / Money / Marketing / Legal & privacy for ops; Work queue / Field & delivery / Express / People & shops / Catalogue / Money / Marketing / Legal & privacy / System for admin; To do / Money / My shop for suppliers, with Messages a plain row between them, the phone app's four sections; a `railHidden` item stays routable and is linked from My shop instead of the rail) is a collapsible parent row — group `icon` + label + chevron — with its pages as indented sub-rows on a guide line. The group holding the current page opens itself; other groups remember the person's choice, and the whole-rail fold is remembered too (`src/components/shell/rail-state.ts`, localStorage). In the icon rail a group opens its pages in a flyout. Small muted section headings (sidebar-07) sit above runs of groups — each `NavGroup.section`; ops Desk / Work / Manage, admin Desk / Work / Manage / Platform, none for suppliers — and drop out on the icon rail. Count badges sit inline right after a label, never at the far edge: `NavItem.count` names the source, `src/lib/nav-counts.ts` owns sums, wording ("Orders, 3 need action" as the row's `aria-label`) and 99+, and `src/lib/live/useNavCounts.tsx` reads each source once per rail from an existing list endpoint (never a rail-only endpoint). Yellow only for orders waiting on Operations; other counts are monochrome. A folded group shows its filled total; an open group shows an outlined total only when two or more rows are counted; the icon rail puts the total on the group icon and per-page counts in the flyout. Screenshots: `docs/screenshots/sidebar/`.
