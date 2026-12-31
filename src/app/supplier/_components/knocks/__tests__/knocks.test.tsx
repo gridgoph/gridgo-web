@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
@@ -9,6 +17,7 @@ import { ShopAccessProvider } from "@/lib/auth/shop-access";
 import { useSupplierJob } from "../../job/useShopJob";
 import { KnockPanel } from "../KnockPanel";
 import { JobKnocks, jobFacts } from "../KnockCards";
+import { useKnocks } from "../useKnocks";
 
 vi.stubGlobal("React", React);
 const mocks = vi.hoisted(() => ({
@@ -316,6 +325,36 @@ describe("Closed shop knocks", () => {
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(mocks.listShopKnocks).toHaveBeenCalledTimes(2);
+  });
+  it.each([
+    ["fails", (read: PromiseWithResolvers<unknown>) => read.reject(new Error("offline"))],
+    [
+      "arrives",
+      (read: PromiseWithResolvers<unknown>) => read.resolve({ count: 1, knocks: [request()] }),
+    ],
+  ])("drops a read that %s after the page is gone, and the one queued behind it", async (_, settle) => {
+    const { result, unmount } = renderHook(() => useKnocks());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const read = Promise.withResolvers<unknown>();
+    mocks.listShopKnocks.mockReturnValueOnce(read.promise);
+    const running = result.current.reload();
+    const queued = result.current.reload();
+    expect(mocks.listShopKnocks).toHaveBeenCalledTimes(2);
+    unmount();
+    // React reads `window` on every state update, so a late one rejects here.
+    const page = Object.getOwnPropertyDescriptor(globalThis, "window")!;
+    Reflect.deleteProperty(globalThis, "window");
+    try {
+      settle(read);
+      await expect(Promise.all([running, queued])).resolves.toBeDefined();
+    } finally {
+      Object.defineProperty(globalThis, "window", page);
+    }
+    expect(mocks.listShopKnocks).toHaveBeenCalledTimes(2);
+  });
+  it("still shows the read when React remounts the effects", async () => {
+    render(<JobKnocks />, { wrapper: React.StrictMode });
+    expect(await screen.findByText("See the job")).toBeVisible();
   });
   it("hides older servers and refreshes after the settings and notifications events", async () => {
     vi.useFakeTimers();

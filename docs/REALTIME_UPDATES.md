@@ -23,6 +23,8 @@ on foreground return and poll as a fallback. Existing Refresh buttons remain ava
 `useLiveReload` coalesces matching events and permits one follow-up refresh during a load.
 Pages using `useSerializedLoad` share that boundary with initial and manual loads: there is
 one running request and at most one pending callback, replaced by the latest invocation.
+`useSerializedLoad` does not cancel on unmount. `useKnocks` drops an answer, and the read
+queued behind it, once its page is gone.
 The API client also shares identical shell/desk list reads within a refresh batch, including
 their settled result through the current event-loop turn. Keys include API origin, workspace
 and the complete query (including review-data flags and cursors). Session changes, writes and
