@@ -24,6 +24,7 @@ import {
   workLine,
 } from "@/lib/express-shop";
 import { BOARD_LANES, PAYMENT_WAIT, boardHome, type BoardLaneId } from "@/lib/shop-board";
+import { orderSelectionSummary } from "@/lib/product-selection";
 import { ticketQuantity } from "@/lib/shop-board-ticket";
 import { presentOrderState, type StatePresentation } from "@/lib/order-state";
 import { ridersPack, shopFinishedStep } from "@/lib/shop-handover";
@@ -81,6 +82,8 @@ export function whatToMake(order: Order): string {
   if (isExpressDocumentOrder(order)) {
     return [workLine(order), settingsLine(order)].filter(Boolean).join(" · ");
   }
+  const selection = orderSelectionSummary(order);
+  if (selection) return selection;
   // The board ticket's own words for the unit ("200 packs of 100").
   const count = ticketQuantity(order);
   const quantity = count ? `${count.count} ${count.unit}` : null;

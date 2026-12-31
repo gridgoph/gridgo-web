@@ -19,6 +19,7 @@ import {
   workLine,
 } from "@/lib/express-shop";
 import { orderReference } from "@/lib/order-reference";
+import { orderSelectionTicketQuantity } from "@/lib/product-selection";
 import { orderQuantityUnit, quantityBounds } from "@/lib/quantity";
 import {
   NOT_CHOSEN_WORDS,
@@ -48,6 +49,8 @@ export function ticketQuantity(order: Order): TicketQuantity | null {
     if (pages == null) return null;
     return { count: COUNT.format(pages), unit: pages === 1 ? "page" : "pages" };
   }
+  const selection = orderSelectionTicketQuantity(order);
+  if (selection) return selection;
   const value = order.quantity;
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
   const bounds = quantityBounds(orderQuantityUnit(order));

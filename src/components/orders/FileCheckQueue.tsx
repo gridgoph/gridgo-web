@@ -92,7 +92,7 @@ import { SampleTagChip } from "@/components/orders/SampleFirst";
 import { TestOrderChip } from "@/components/orders/TestOrders";
 import { ExpressChip } from "@/components/ui/ExpressChip";
 import { isExpressOrder } from "@/lib/express";
-import { describeQuantity } from "@/lib/quantity";
+import { orderDisplayQuantity } from "@/lib/product-selection";
 import { OrderReference, orderSearchText } from "@/components/orders/QueueOrderCell";
 import { arrivalsFirst, useOrderArrivals, type OrderArrivals } from "./useOrderArrivals";
 
@@ -273,7 +273,7 @@ export function FileCheckQueue({
               <OrderReference id={row.order.id} />
             </p>
             <p className="text-caption text-text-muted m-0 mt-0.5 truncate">
-              {describeQuantity(row.order.quantity, row.order.unit)}
+              {orderDisplayQuantity(row.order)}
               {row.order.requestFulfillment?.fulfillmentMode === "pickup"
                 ? " · Pick-up"
                 : ""}

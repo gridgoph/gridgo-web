@@ -9,6 +9,13 @@
 import type { DetectedArtwork, Order, ProductionItem, StoredFile } from "@/lib/api/types";
 import { formatPhp } from "@/lib/format";
 import { itemInstructions } from "@/lib/order-changes";
+import {
+  allLinesHaveProductSelection,
+  lineHasProductSelection,
+  orderSelectionItems,
+  orderSelectionQuantity,
+  selectionDetailRows,
+} from "@/lib/product-selection";
 import { describeQuantity } from "@/lib/quantity";
 
 export type Grade = "good" | "warning" | "problem";
@@ -401,10 +408,28 @@ export function specComparison(
       ? "Match"
       : "Different";
 
+  const selectionItems = orderSelectionItems(order);
+  const allSelection = allLinesHaveProductSelection(order);
+  const singleSelection = selectionItems.length === 1 ? selectionItems[0] : null;
+  const singleSelectionRows = singleSelection ? selectionDetailRows(singleSelection) : [];
+  const singleSizeChoice =
+    singleSelectionRows.find((row) => row.label.toLowerCase() === "size")?.value ?? null;
+  const baseSizeLabel = orderedSizeLabel(order);
+  const usedSingleSizeInTopRow =
+    baseSizeLabel === "Not on the order" && singleSizeChoice !== null;
+  const topSizeLabel = usedSingleSizeInTopRow ? singleSizeChoice : baseSizeLabel;
+
+  const paperValue = text(order.material) || specText(order, "material");
+  const finishValue = text(order.finish) || specText(order, "finish");
+  const bindingValue = carries(order, ["binding"]) || bindingOption(order);
+  const singleMaterialValue =
+    singleSelectionRows.find((row) => row.label.toLowerCase() === "material")?.value ??
+    null;
+
   const rows: CompareRow[] = [
     {
       item: "Size",
-      ordered: orderedSizeLabel(order),
+      ordered: topSizeLabel,
       file: detected ? pageSizeValue(detected) : "Not in the file",
       match: sizeMatch,
     },
@@ -420,25 +445,37 @@ export function specComparison(
       file: filePages == null ? "Not in the file" : String(filePages),
       match: pageMatch,
     },
-    {
-      item: "Paper",
-      ordered: text(order.material) || specText(order, "material") || "Not on the order",
-      file: "Check by eye",
-      match: "Check by eye",
-    },
-    {
-      item: "Finish",
-      ordered: text(order.finish) || specText(order, "finish") || "Not on the order",
-      file: "Check by eye",
-      match: "Check by eye",
-    },
-    {
-      item: "Binding",
-      ordered: carries(order, ["binding"]) || bindingOption(order) || "Not on the order",
-      file: "Check by eye",
-      match: "Check by eye",
-    },
   ];
+
+  if (
+    !allSelection ||
+    (paperValue &&
+      (!singleMaterialValue ||
+        paperValue.toLowerCase() !== singleMaterialValue.toLowerCase()))
+  ) {
+    rows.push({
+      item: "Paper",
+      ordered: paperValue || "Not on the order",
+      file: "Check by eye",
+      match: "Check by eye",
+    });
+  }
+  if (!allSelection || finishValue) {
+    rows.push({
+      item: "Finish",
+      ordered: finishValue || "Not on the order",
+      file: "Check by eye",
+      match: "Check by eye",
+    });
+  }
+  if (!allSelection || bindingValue) {
+    rows.push({
+      item: "Binding",
+      ordered: bindingValue || "Not on the order",
+      file: "Check by eye",
+      match: "Check by eye",
+    });
+  }
 
   const optional: { item: string; keys: string[] }[] = [
     { item: "Colour mode", keys: ["colorMode", "colourMode"] },
@@ -457,11 +494,75 @@ export function specComparison(
     });
   }
 
+  if (singleSelection) {
+    const usedItems = new Set(rows.map((r) => r.item.toLowerCase()));
+    const pushUniqueRow = (label: string, value: string) => {
+      let itemLabel = label;
+      if (usedItems.has(itemLabel.toLowerCase())) {
+        itemLabel =
+          label.toLowerCase() === "size" ? "Size choice" : `${label} (selected)`;
+      }
+      let suffix = 2;
+      const base = itemLabel;
+      while (usedItems.has(itemLabel.toLowerCase())) {
+        itemLabel = `${base} ${suffix}`;
+        suffix += 1;
+      }
+      usedItems.add(itemLabel.toLowerCase());
+      rows.push({
+        item: itemLabel,
+        ordered: value,
+        file: "Check by eye",
+        match: "Check by eye",
+      });
+    };
+
+    pushUniqueRow("Product", singleSelection.selection.name);
+    for (const row of singleSelectionRows) {
+      if (row.kind === "quantity") continue;
+      if (
+        (row.kind === "size" ||
+          row.kind === "requested_size" ||
+          (row.kind === "choice" && row.label.toLowerCase() === "size")) &&
+        (usedSingleSizeInTopRow ||
+          topSizeLabel.toLowerCase() === row.value.toLowerCase() ||
+          topSizeLabel.toLowerCase().startsWith(`${row.value.toLowerCase()} (`))
+      ) {
+        continue;
+      }
+      pushUniqueRow(row.label, row.value);
+    }
+  } else if (selectionItems.length > 1) {
+    const usedItems = new Set(rows.map((r) => r.item.toLowerCase()));
+    for (const item of selectionItems) {
+      const prefix = item.selection.name;
+      const pushPrefixed = (label: string, value: string) => {
+        let itemLabel = `${prefix} · ${label}`;
+        let suffix = 2;
+        while (usedItems.has(itemLabel.toLowerCase())) {
+          itemLabel = `${prefix} · ${label} ${suffix}`;
+          suffix += 1;
+        }
+        usedItems.add(itemLabel.toLowerCase());
+        rows.push({
+          item: itemLabel,
+          ordered: value,
+          file: "Check by eye",
+          match: "Check by eye",
+        });
+      };
+      for (const row of selectionDetailRows(item)) {
+        pushPrefixed(row.label, row.value);
+      }
+    }
+  }
+
   return { rows, instructions: specialInstructions(order) };
 }
 
 function bindingOption(order: Pick<Order, "productionItems">): string | null {
   for (const item of order.productionItems || []) {
+    if (lineHasProductSelection(item)) continue;
     const option = item.options?.find((entry) => /binding/i.test(entry.groupName || ""));
     if (option?.label) return option.label;
   }
@@ -491,6 +592,7 @@ function specialInstructions(
 
 export type QuantityFacts = {
   quantity: string;
+  unitPriceLabel: "Unit price" | "Job price";
   unitPrice: string;
   total: string;
 };
@@ -502,12 +604,21 @@ export function quantityFacts(
     ? order.quantity
     : null;
   const line = order.productionItems?.find((item) => typeof item.effectiveUnitPriceMinor === "number");
+  const allSelection = allLinesHaveProductSelection(order);
   let unitMinor: number | null = line?.effectiveUnitPriceMinor ?? null;
-  if (unitMinor == null && count && count > 0 && typeof order.subtotalMinor === "number") {
+  if (allSelection) {
+    if (unitMinor == null && typeof order.subtotalMinor === "number") {
+      unitMinor = order.subtotalMinor;
+    }
+  } else if (unitMinor == null && count && count > 0 && typeof order.subtotalMinor === "number") {
     if (order.subtotalMinor % count === 0) unitMinor = order.subtotalMinor / count;
   }
+  const selectionQty = orderSelectionQuantity(order);
   return {
-    quantity: count == null ? "Not on the order" : describeQuantity(count, order.unit),
+    quantity:
+      selectionQty ??
+      (count == null ? "Not on the order" : describeQuantity(count, order.unit)),
+    unitPriceLabel: allSelection ? "Job price" : "Unit price",
     unitPrice: unitMinor == null ? "Not on the order" : formatPhp(unitMinor),
     total: typeof order.totalMinor === "number" ? formatPhp(order.totalMinor) : "Not on the order",
   };

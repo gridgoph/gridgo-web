@@ -67,6 +67,7 @@ import {
 import { ArtworkAttachments } from "@/components/orders/ArtworkAttachments";
 import { ArtworkGuidanceRecord } from "@/components/orders/ArtworkGuidanceRecord";
 import { PrintLayoutRecord } from "@/components/orders/PrintLayoutRecord";
+import { ProductSelectionRecord } from "@/components/orders/ProductSelectionRecord";
 import { CoverSpineRecord } from "@/components/orders/CoverSpineRecord";
 import { ExactColoursRecord } from "@/components/orders/ExactColours";
 import { ColourPricingRecord } from "@/components/orders/ColourPricingRecord";
@@ -250,6 +251,10 @@ import {
   progressReached,
   type ProductionCorrection,
 } from "@/lib/production-progress";
+import {
+  allLinesHaveProductSelection,
+  orderSelectionSummary,
+} from "@/lib/product-selection";
 import { describeQuantity } from "@/lib/quantity";
 import {
   FORCED_BY_GRIDGO,
@@ -2823,6 +2828,8 @@ function usePhoneLayout(): boolean {
 
 /** Closed line for the phone's order file: what is being made, without the plates. */
 function orderFileSummary(order: Order): string {
+  const selection = orderSelectionSummary(order);
+  if (selection) return selection;
   const made = [describeQuantity(order.quantity, order.unit), order.size, order.material]
     .filter((part) => part && part !== "—")
     .join(", ");
@@ -2883,6 +2890,7 @@ function SpecRail({
   const plan = paymentPlanLabel(order);
   const payout = payoutProgress(order);
   const hasArtwork = artworkSource(order) !== "none";
+  const allSelection = allLinesHaveProductSelection(order);
   return (
     <aside
       className="flex flex-col gap-3 lg:sticky lg:top-4 lg:self-start"
@@ -2896,25 +2904,32 @@ function SpecRail({
         >
           {order.title || "Untitled order"}
         </p>
-        <p className="text-body text-text-secondary m-0 mt-1">
-          {describeQuantity(order.quantity, order.unit)}
-        </p>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 m-0 mt-2">
-          {(
-            [
-              ["Size", order.size],
-              ["Material", order.material],
-              ["Finish", order.finish],
-            ] as const
-          )
-            .filter(([, value]) => value)
-            .map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-caption text-text-muted">{label}</dt>
-                <dd className="text-body text-text-secondary m-0">{value}</dd>
-              </div>
-            ))}
-        </dl>
+        {allSelection ? (
+          <ProductSelectionRecord order={order} className="mt-2" />
+        ) : (
+          <>
+            <p className="text-body text-text-secondary m-0 mt-1">
+              {describeQuantity(order.quantity, order.unit)}
+            </p>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 m-0 mt-2">
+              {(
+                [
+                  ["Size", order.size],
+                  ["Material", order.material],
+                  ["Finish", order.finish],
+                ] as const
+              )
+                .filter(([, value]) => value)
+                .map(([label, value]) => (
+                  <div key={label} className="contents">
+                    <dt className="text-caption text-text-muted">{label}</dt>
+                    <dd className="text-body text-text-secondary m-0">{value}</dd>
+                  </div>
+                ))}
+            </dl>
+            <ProductSelectionRecord order={order} className="mt-3" />
+          </>
+        )}
         {/* The client's layout is part of the agreed spec, frozen at checkout. */}
         <PrintLayoutRecord order={order} className="mt-3" />
         {/* A hardbound book's cover and spine, frozen at checkout. */}

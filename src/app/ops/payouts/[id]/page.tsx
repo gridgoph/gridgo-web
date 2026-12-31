@@ -46,7 +46,7 @@ import { formatDateTime, formatPhp } from "@/lib/format";
 import { presentOrderState } from "@/lib/order-state";
 import { isCounterPickupStage, windowStageOf } from "@/lib/payout-plan";
 import { activeHolds, payoutProgress, payoutSummary, sharesHeading } from "@/lib/payouts";
-import { describeQuantity } from "@/lib/quantity";
+import { orderDisplayQuantity } from "@/lib/product-selection";
 import { deliveryPositionLabel } from "@/lib/baskets";
 
 type Loaded = {
@@ -356,7 +356,7 @@ export default function OpsPayoutReviewPage() {
               {order.title || "Untitled order"}
             </p>
             <p className="text-body text-text-secondary m-0 mt-1">
-              {describeQuantity(order.quantity, order.unit)}
+              {orderDisplayQuantity(order)}
             </p>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 m-0 mt-2">
               {(

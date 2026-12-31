@@ -37,6 +37,13 @@ import { isExpressCounterPickup } from "@/lib/express-shop";
 import { artworkSource } from "@/lib/design-links";
 import { formatDateTime } from "@/lib/format";
 import { isKnownLayout, layoutSpec, ticketLayoutLine } from "@/lib/print-layout";
+import {
+  allLinesHaveProductSelection,
+  orderDisplayQuantity,
+  parseSelectionItem,
+  selectionDetailRows,
+  selectionQuantityLabel,
+} from "@/lib/product-selection";
 import { describeQuantity } from "@/lib/quantity";
 import {
   FINISHED_REVIEW_CHECKS,
@@ -234,7 +241,9 @@ export function FinishedReviewPanel({
 }
 
 /** One line as the shop printed it: name, how much, and the options picked. */
-function lineSummary(item: ProductionItem): string {
+function lineSummary(item: ProductionItem, order: Order): string {
+  const selected = parseSelectionItem(item, order);
+  if (selected) return selectionQuantityLabel(selected.selection);
   const pages = item.measurement?.pages;
   const amount = pages
     ? `${pages.toLocaleString("en-PH")} ${pages === 1 ? "page" : "pages"}`
@@ -287,13 +296,16 @@ function TicketCoverSpine({ item }: { item: ProductionItem }) {
  */
 export function JobTicket({ order }: { order: Order }) {
   const lines = order.productionItems ?? [];
-  const spec = (
-    [
-      ["Size", order.size],
-      ["Material", order.material],
-      ["Finish", order.finish],
-    ] as const
-  ).filter(([, value]) => value);
+  const allSelection = allLinesHaveProductSelection(order);
+  const spec = allSelection
+    ? []
+    : (
+        [
+          ["Size", order.size],
+          ["Material", order.material],
+          ["Finish", order.finish],
+        ] as const
+      ).filter(([, value]) => value);
   return (
     <aside
       aria-label="Job ticket"
@@ -302,33 +314,54 @@ export function JobTicket({ order }: { order: Order }) {
       <h3 className="text-overline text-text-muted m-0">Job ticket</h3>
       {lines.length ? (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {lines.map((item) => (
-            <li key={item.id} className="flex flex-col gap-0.5">
-              <span
-                className="text-body text-text-primary"
-                style={{ fontFamily: "var(--font-medium)" }}
-              >
-                {item.itemName}
-              </span>
-              <span className="text-body text-text-secondary tabular-nums">
-                {lineSummary(item)}
-              </span>
-              {item.options?.length ? (
-                <span className="text-caption text-text-muted">
-                  {item.options
-                    .map((option) => `${option.groupName}: ${option.label}`)
-                    .join(", ")}
+          {lines.map((item) => {
+            const selected = parseSelectionItem(item, order);
+            const detailRows = selected
+              ? selectionDetailRows(selected).filter((row) => row.kind !== "quantity")
+              : [];
+            return (
+              <li key={item.id} className="flex flex-col gap-0.5">
+                <span
+                  className="text-body text-text-primary"
+                  style={{ fontFamily: "var(--font-medium)" }}
+                >
+                  {selected ? selected.selection.name : item.itemName}
                 </span>
-              ) : null}
-              <TicketLayout item={item} />
-              <TicketColours item={item} />
-              <TicketCoverSpine item={item} />
-            </li>
-          ))}
+                <span className="text-body text-text-secondary tabular-nums">
+                  {lineSummary(item, order)}
+                </span>
+                {selected ? (
+                  <>
+                    {detailRows.length ? (
+                      <span className="text-caption text-text-muted">
+                        {detailRows
+                          .map((row) => `${row.label}: ${row.value}`)
+                          .join(" · ")}
+                      </span>
+                    ) : null}
+                    {selected.selection.description ? (
+                      <span className="text-caption text-text-muted">
+                        Listing description: {selected.selection.description}
+                      </span>
+                    ) : null}
+                  </>
+                ) : item.options?.length ? (
+                  <span className="text-caption text-text-muted">
+                    {item.options
+                      .map((option) => `${option.groupName}: ${option.label}`)
+                      .join(", ")}
+                  </span>
+                ) : null}
+                <TicketLayout item={item} />
+                <TicketColours item={item} />
+                <TicketCoverSpine item={item} />
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="text-body text-text-secondary m-0">
-          {order.title || "This order"}, {describeQuantity(order.quantity, order.unit)}
+          {order.title || "This order"}, {orderDisplayQuantity(order)}
         </p>
       )}
       {spec.length ? (
