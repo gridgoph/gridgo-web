@@ -192,6 +192,7 @@ import { TEST_OPERATIONS_FORBIDDEN } from "@/lib/review-data";
 import { useDesignPreview, usePreviewShop } from "@/lib/auth/design-preview";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useShellNavPath } from "@/lib/board-search";
+import { TeamProvider } from "@/components/shop-messages/TeamProvider";
 import { LiveProvider } from "@/lib/live/LiveProvider";
 import { syncWebPush } from "@/lib/pwa/webPush";
 import { NavCountsProvider, useNavCounts } from "@/lib/live/useNavCounts";
@@ -1156,9 +1157,10 @@ function PortalSidebar({ role }: Pick<Props, "role">) {
       {/* ── Identity: the mark is the rail's home control, and all that survives
              collapse. There is no second toggle here — the header owns that. ── */}
       <SidebarHeader
+        data-design-preview={preview || undefined}
         className={cn(
           "h-14 justify-center",
-          !isSupplier && "border-b border-sidebar-border",
+          (preview || !isSupplier) && "border-b border-sidebar-border",
         )}
       >
         <SidebarMenu>
@@ -1314,6 +1316,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
           if (href) router.push(href);
         }}
       >
+        <TeamProvider messages={pathname === "/supplier/chat"}>
         <SidebarProvider
           data-design-preview={preview || undefined}
           open={railOpen}
@@ -1380,6 +1383,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
             </div>
           </SidebarInset>
         </SidebarProvider>
+        </TeamProvider>
       </LiveProvider>
     </TestOperationsProvider>
   );

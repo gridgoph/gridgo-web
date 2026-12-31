@@ -342,6 +342,17 @@ account and literal `user.designPreview.enabled === true` are required. A failed
 check removes the preview, including on return to the tab. PIN workers and
 fenced test Operations stay outside it. The ordinary navigation is unchanged.
 
+- In design preview, the sidebar brand header (`SidebarHeader`) and page header
+  share `--gg-preview-header-height` (`4.5rem`) and a 1 px subtle bottom divider
+  (`--sidebar-border` on the dark rail, `--color-outline-subtle` on the page
+  header) across Operations, Super Admin and supplier, both themes, expanded or
+  collapsed rail and the portaled mobile drawer (`SidebarHeader` carries
+  `data-design-preview` alongside the `:has(.gg-preview-go)` rail rule because
+  the mobile sheet portals to `document.body`). At `768px` and wider,
+  `[data-design-preview] #main-content` uses `12px` top padding (matching mobile
+  `p-3`) with `28px` side and bottom padding so page content clears the header
+  divider. The ordinary shell layout stays unchanged.
+
 - `/admin/shop-codes` and `/ops/shop-codes` show the same sign inventory and
   authenticated downloads. Only Super Admin can change the destination,
   paused state or sign status. Each save carries the displayed version, changed
@@ -593,3 +604,32 @@ Three facts that are easy to break and expensive to discover:
 `/api/health` is liveness for _this process only_ and deliberately does not call the GRIDGO
 API — otherwise an API outage would mark a healthy portal unhealthy and block shipping the
 fix. It echoes the build commit and the baked `apiBase`, which is how a deploy is confirmed.
+
+### Team messages
+
+For enrolled personal shop logins, Messages opens the combined inbox from
+TEAM_CHATS_API.md. Team opens the group, and each other bubble opens one
+private conversation. Green means active in the last five minutes according
+to the server. The signed-in person renews presence only in a visible shop
+tab. A yellow dot means the client still needs a human reply. All and Clients
+keep those rows first. The accepting worker stays on the row, including after
+a teammate replies. The existing order chat and ticket handle all client work.
+Rider conversations and the owner’s GRIDGO support controls stay below All.
+
+The rail uses the server's combined unread count across all pages. Team reads
+follow delivery cursors and mark through the last line when the end of the
+transcript is visible. A team send is trimmed text only, up to 1,000 UTF-16
+units. Check the thread before retrying a failed confirmation. There is no
+automatic send retry, client notification or support copy. On a transient
+inbox refresh failure (e.g. 503) for the same verified account, role and shop,
+the selected team thread, unsent draft and any delivery-uncertain warning stay
+mounted while an offline retry banner appears and stale presence dots and
+timestamps are hidden. Confirmed access loss (401/403/404), peer removal,
+switching accounts, roles or shops, and backgrounding still clear team state
+immediately; a 404 on a single direct chat clears the view and rechecks team
+access before restoring remaining conversations. Without access the ordinary
+inbox remains available under its existing rules.
+
+Run `node scripts/preview-shop-work.mjs` with Playwright and Chromium available
+to capture ordinary and preview Messages views in `out/m5`. The harness intercepts all
+requests. Set PLAYWRIGHT_PATH and CHROMIUM to use existing local installations.
