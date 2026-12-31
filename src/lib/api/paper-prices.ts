@@ -1,10 +1,15 @@
 import { apiRequest } from "./client";
 import type { PaperChanges, PaperPrices, PortalRole } from "./types";
 
-export type PaperScope = { role: PortalRole; shopId: string; staff: boolean };
+export type PaperScope = {
+  role: PortalRole;
+  shopId: string;
+  staff: boolean;
+  signal?: AbortSignal;
+};
 
 export async function paperPrices(
-  { role, shopId, staff }: PaperScope,
+  { role, shopId, staff, signal }: PaperScope,
   edit?: { version: string; changes: PaperChanges; reason: string },
 ) {
   const supplier = role === "supplier";
@@ -13,6 +18,7 @@ export async function paperPrices(
     : `/ops/shops/${encodeURIComponent(shopId)}/paper-prices`;
   const { paperPrices: result } = await apiRequest<{ paperPrices: PaperPrices }>(path, {
     cache: "no-store",
+    signal,
     headers: supplier ? { "X-GRIDGO-Shop-Id": shopId } : {},
     method: edit ? "PATCH" : "GET",
     body:
@@ -23,6 +29,7 @@ export async function paperPrices(
         ...(!supplier && { reason: edit.reason.trim() }),
       }),
   });
+  signal?.throwIfAborted();
   if (
     result.shopId !== shopId ||
     !result.version ||

@@ -34,6 +34,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { navigationHeld } from "@/lib/leave-guard";
 import type { Notification, Role } from "@/lib/api/types";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { useLive } from "@/lib/live/LiveProvider";
@@ -385,7 +386,7 @@ export function InboxBell({ role }: { role: Role }) {
       }
     }
     const href = notificationHref(role, notification);
-    if (href) router.push(href);
+    if (href && !navigationHeld(href)) router.push(href);
   }
 
   // Deleting is on every device and cannot be undone, so it is confirmed. The

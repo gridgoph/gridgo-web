@@ -85,6 +85,7 @@ import {
   PackageSearch,
   Images,
   QrCode,
+  Shapes,
   ReceiptText,
   Route,
   Scale,
@@ -181,6 +182,7 @@ import {
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
 import { HeaderJobSearch } from "@/components/shell/HeaderJobSearch";
 import { ShopStatusPill } from "@/components/shell/ShopStatusPill";
+import { navigationHeld } from "@/lib/leave-guard";
 import { onForbidden } from "@/lib/api/client";
 import { TestOperationsProvider, useTestOperations } from "@/lib/auth/test-operations";
 import { useShopAccess, type ShopAccess } from "@/lib/auth/shop-access";
@@ -246,6 +248,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
   payments: QrCode,
   "shop-code": QrCode,
   "shop-photos": Images,
+  "preview-products": Shapes,
   approvals: UserRoundCheck,
   matching: UserSearch,
   recovery: AlertTriangle,
@@ -1285,7 +1288,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
     shopStaff, shopManager,
     designPreview: preview === role && (role !== "supplier" || Boolean(previewShop)),
   });
-  const previewPage = parentItem?.icon === "shop-code" || parentItem?.icon === "shop-photos" || parentItem?.id.endsWith("-paper-prices");
+  const previewPage = parentItem?.icon === "preview-products" || parentItem?.icon === "shop-code" || parentItem?.icon === "shop-photos" || parentItem?.id.endsWith("-paper-prices");
   const title = ownerOnly ? "Owner only" : previewPage && parentItem
     ? parentItem.title
     : contextTitleForPath(pathname, role);
@@ -1313,7 +1316,7 @@ export function AppShell({ role, testOperations = false, children }: Props) {
         disabled={sharedDevice}
         onOpenNotification={(notification) => {
           const href = notificationHref(role, notification);
-          if (href) router.push(href);
+          if (href && !navigationHeld(href)) router.push(href);
         }}
       >
         <TeamProvider messages={pathname === "/supplier/chat"}>

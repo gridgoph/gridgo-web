@@ -1,10 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { legalGateAllows } from "@/lib/supplier-legal";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { AccountStandingNotice } from "@/components/auth/AccountStandingNotice";
@@ -61,8 +69,14 @@ export const SHOP_REMOVED_LOGIN = "/login?left=shop";
 const ACCOUNT_HOLD_CODES = new Set(["account_suspended", "account_removed"]);
 
 const MAX_UNAUTHORIZED_REFRESHES = 1;
+const MAX_TRANSIENT_RETRIES = 1;
 /** A burst of refused reads (the page and the rail together) costs one re-check. */
 const FORBIDDEN_RECHECK_GAP_MS = 5_000;
+
+function isTransientProjectionError(error: unknown): boolean {
+  if (!isApiError(error)) return true;
+  return error.kind === "server" || error.kind === "unknown";
+}
 
 /**
  * Each role tree authorizes from its fixed Postgres-backed API projection.
@@ -105,8 +119,30 @@ export function RoleGate({ allow, children }: Props) {
   const device = useShopDevice();
   const accountId = auth.user?.id;
   const [preview, setPreview] = useState<{ accountId: string; role: PortalRole } | null>(null);
+  const [previewCheck, setPreviewCheck] = useState<"verified" | "retrying" | "uncertain">("verified");
+  const [leavingPreview, setLeavingPreview] = useState(false);
+  const [leaveResetKey, setLeaveResetKey] = useState(0);
+  const previewRef = useRef<{ accountId: string; role: PortalRole } | null>(null);
+  previewRef.current = preview;
+  const lastFocusedRef = useRef<{ accountId: string; element: HTMLElement } | null>(null);
+  const hadTransientRecheckRef = useRef(false);
+  const checkInFlightRef = useRef(false);
+  const checkAgainRef = useRef<HTMLButtonElement | null>(null);
   const [attempt, setAttempt] = useState(0);
   const lastForbiddenRecheck = useRef(0);
+
+  useEffect(() => {
+    setPreviewCheck("verified");
+    setLeavingPreview(false);
+    hadTransientRecheckRef.current = false;
+    lastFocusedRef.current = null;
+  }, [accountId, allow]);
+
+  useEffect(() => {
+    if (leavingPreview && pathname === homeForRole(allow)) {
+      setLeavingPreview(false);
+    }
+  }, [leavingPreview, pathname, allow]);
 
   useEffect(() => {
     if (auth.status === "signed_out") {
@@ -114,104 +150,172 @@ export function RoleGate({ allow, children }: Props) {
       return;
     }
     if (auth.status !== "mapped") return;
+    if (leavingPreview && pathname !== homeForRole(allow)) return;
 
     let active = true;
 
     const checkProjection = async () => {
+      checkInFlightRef.current = true;
       let unauthorizedRefreshes = 0;
+      let transientRetries = 0;
       let refreshToken = false;
+      const hadVerifiedPreview = Boolean(
+        accountId &&
+          previewRef.current?.accountId === accountId &&
+          previewRef.current.role === allow,
+      );
       setProjectionStatus((current) => (current === "allowed" ? current : "checking"));
 
-      while (active) {
-        try {
-          const projection = refreshToken
-            ? await getPortalRoleProjection(allow, { refreshToken: true })
-            : await getPortalRoleProjection(allow);
-          if (!active) return;
-          // Set before the tree mounts, so its first reads already ask for
-          // test data only.
-          const testOps =
-            allow === "ops_admin" &&
-            (projection as { testOperations?: boolean }).testOperations === true;
-          setTestOperationsSession(testOps);
-          setTestOperations(testOps);
-          const shopSummary =
-            allow === "supplier"
-              ? ((projection as { shop?: ShopSummary | null }).shop ?? null)
-              : null;
-          setShop(shopSummary);
-          // A team sign-in can represent a different shop. Match the person,
-          // never the shop id or the primary role on the landing response.
-          // The shop team bootstrap returns an active shop in place of membership.
-          const matchingRole = projection.membership?.role === allow ||
-            (allow === "supplier" && !projection.membership && shopSummary?.status === "active");
-          setPreview(
-            accountId &&
+      try {
+        while (active) {
+          try {
+            const projection = refreshToken
+              ? await getPortalRoleProjection(allow, { refreshToken: true })
+              : await getPortalRoleProjection(allow);
+            if (!active) return;
+            // Set before the tree mounts, so its first reads already ask for
+            // test data only.
+            const testOps =
+              allow === "ops_admin" &&
+              (projection as { testOperations?: boolean }).testOperations === true;
+            setTestOperationsSession(testOps);
+            setTestOperations(testOps);
+            const shopSummary =
+              allow === "supplier"
+                ? ((projection as { shop?: ShopSummary | null }).shop ?? null)
+                : null;
+            setShop(shopSummary);
+            // A team sign-in can represent a different shop. Match the person,
+            // never the shop id or the primary role on the landing response.
+            // The shop team bootstrap returns an active shop in place of membership.
+            const matchingRole = projection.membership?.role === allow ||
+              (allow === "supplier" && !projection.membership && shopSummary?.status === "active");
+            const nextPreview =
+              accountId &&
               projection.user.id === accountId &&
               matchingRole &&
               projection.user.designPreview?.enabled === true &&
               !testOps &&
               !shopSummary?.worker
-              ? { accountId, role: allow }
-              : null,
-          );
-          if (shopSummary?.status === "pending") {
-            setProjectionStatus("shop_pending");
+                ? { accountId, role: allow }
+                : null;
+            previewRef.current = nextPreview;
+            setPreview(nextPreview);
+            setPreviewCheck("verified");
+            if (!nextPreview) {
+              hadTransientRecheckRef.current = false;
+              lastFocusedRef.current = null;
+            } else if (hadTransientRecheckRef.current) {
+              hadTransientRecheckRef.current = false;
+              queueMicrotask(() => {
+                const currentPreview = previewRef.current;
+                const saved = lastFocusedRef.current;
+                if (
+                  accountId &&
+                  currentPreview &&
+                  saved &&
+                  currentPreview.accountId === accountId &&
+                  currentPreview.role === allow &&
+                  saved.accountId === accountId &&
+                  saved.element.isConnected &&
+                  !saved.element.closest("[inert]") &&
+                  document.activeElement !== saved.element
+                ) {
+                  saved.element.focus({ preventScroll: true });
+                }
+              });
+            }
+            if (shopSummary?.status === "pending") {
+              setProjectionStatus("shop_pending");
+              return;
+            }
+            if (shopSummary?.status === "removed") {
+              setProjectionStatus("shop_removed");
+              return;
+            }
+            const held = accountHold(projection.user);
+            setProjectionHold(held);
+            if (held) {
+              setStanding(null);
+              setProjectionStatus("held");
+              return;
+            }
+            const withdrawn = withdrawnStanding(projection);
+            setStanding(withdrawn);
+            setProjectionStatus(withdrawn ? "withdrawn" : "allowed");
+            return;
+          } catch (error) {
+            if (!active) return;
+            // Keep the mounted workspace intact during the existing token retry.
+            if (
+              isApiError(error) &&
+              error.kind === "unauthorized" &&
+              unauthorizedRefreshes < MAX_UNAUTHORIZED_REFRESHES
+            ) {
+              unauthorizedRefreshes += 1;
+              refreshToken = true;
+              continue;
+            }
+            // On a transient recheck failure for the same verified principal and
+            // role, mask unverified preview content and make one bounded retry
+            // before waiting for refocus or an explicit retry.
+            if (hadVerifiedPreview && isTransientProjectionError(error)) {
+              hadTransientRecheckRef.current = true;
+              if (!lastFocusedRef.current && accountId) {
+                const activeEl = document.activeElement;
+                if (
+                  activeEl instanceof HTMLElement &&
+                  activeEl !== document.body &&
+                  !activeEl.closest("[data-rolegate-mask]")
+                ) {
+                  lastFocusedRef.current = { accountId, element: activeEl };
+                }
+              }
+              if (transientRetries < MAX_TRANSIENT_RETRIES) {
+                transientRetries += 1;
+                setPreviewCheck("retrying");
+                continue;
+              }
+              setPreviewCheck("uncertain");
+              setProjectionStatus((current) =>
+                current === "allowed" ? current : "unavailable",
+              );
+              return;
+            }
+            previewRef.current = null;
+            setPreview(null);
+            setPreviewCheck("verified");
+            hadTransientRecheckRef.current = false;
+            lastFocusedRef.current = null;
+            if (isApiError(error) && error.code === "shop_access_removed") {
+              setProjectionStatus("shop_removed");
+              return;
+            }
+            if (isApiError(error) && error.code === "shop_approval_pending") {
+              setProjectionStatus("shop_pending");
+              return;
+            }
+            if (isApiError(error) && error.kind === "forbidden") {
+              setProjectionStatus("denied");
+              return;
+            }
+            setProjectionStatus((current) =>
+              current === "allowed" ? current : "unavailable",
+            );
             return;
           }
-          if (shopSummary?.status === "removed") {
-            setProjectionStatus("shop_removed");
-            return;
-          }
-          const held = accountHold(projection.user);
-          setProjectionHold(held);
-          if (held) {
-            setStanding(null);
-            setProjectionStatus("held");
-            return;
-          }
-          const withdrawn = withdrawnStanding(projection);
-          setStanding(withdrawn);
-          setProjectionStatus(withdrawn ? "withdrawn" : "allowed");
-          return;
-        } catch (error) {
-          if (!active) return;
-          // Keep the mounted workspace intact during the existing token retry.
-          if (
-            isApiError(error) &&
-            error.kind === "unauthorized" &&
-            unauthorizedRefreshes < MAX_UNAUTHORIZED_REFRESHES
-          ) {
-            unauthorizedRefreshes += 1;
-            refreshToken = true;
-            continue;
-          }
-          setPreview(null);
-          if (isApiError(error) && error.code === "shop_access_removed") {
-            setProjectionStatus("shop_removed");
-            return;
-          }
-          if (isApiError(error) && error.code === "shop_approval_pending") {
-            setProjectionStatus("shop_pending");
-            return;
-          }
-          if (isApiError(error) && error.kind === "forbidden") {
-            setProjectionStatus("denied");
-            return;
-          }
-          setProjectionStatus((current) =>
-            current === "allowed" ? current : "unavailable",
-          );
-          return;
         }
+      } finally {
+        if (active) checkInFlightRef.current = false;
       }
     };
 
     void checkProjection();
     return () => {
       active = false;
+      checkInFlightRef.current = false;
     };
-  }, [accountId, allow, attempt, auth.status, auth.revision, pathname, router]);
+  }, [accountId, allow, attempt, auth.status, auth.revision, leavingPreview, pathname, router]);
 
   useEffect(() => {
     function onVisibility() {
@@ -221,15 +325,34 @@ export function RoleGate({ allow, children }: Props) {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
+  useEffect(() => {
+    if (previewCheck !== "uncertain") return;
+    const retryOnReturn = () => {
+      if (document.visibilityState === "visible" && !checkInFlightRef.current) {
+        setAttempt((n) => n + 1);
+      }
+    };
+    window.addEventListener("focus", retryOnReturn);
+    window.addEventListener("online", retryOnReturn);
+    return () => {
+      window.removeEventListener("focus", retryOnReturn);
+      window.removeEventListener("online", retryOnReturn);
+    };
+  }, [previewCheck]);
+
   // Leaving this tree ends its test operations scope.
   useEffect(() => () => setTestOperationsSession(false), []);
 
-  useEffect(() => {
+  // Listen before the newly mounted desk can begin its first private read.
+  useLayoutEffect(() => {
     if (projectionStatus !== "allowed") return;
     return onForbidden((error) => {
       if (error.status === 404 && error.code === "not_found") {
         // Remove sensitive previews before the role fetch, also when it fails.
+        previewRef.current = null;
         setPreview(null);
+        setPreviewCheck("verified");
+        lastFocusedRef.current = null;
         setAttempt((current) => current + 1);
         return;
       }
@@ -244,6 +367,116 @@ export function RoleGate({ allow, children }: Props) {
   }, [allow, projectionStatus]);
 
   const recheck = useCallback(() => setAttempt((current) => current + 1), []);
+  const leavePreview = useCallback(() => {
+    const home = homeForRole(allow);
+    previewRef.current = null;
+    setPreview(null);
+    setPreviewCheck("verified");
+    lastFocusedRef.current = null;
+    if (pathname === home) {
+      setLeaveResetKey((n) => n + 1);
+      return;
+    }
+    setLeavingPreview(true);
+    router.replace(home);
+  }, [allow, pathname, router]);
+
+  const previewRole =
+    auth.status === "mapped" &&
+    projectionStatus === "allowed" &&
+    auth.user &&
+    preview?.accountId === auth.user.id &&
+    preview.role === allow &&
+    !device.shared &&
+    !device.preparing &&
+    !device.worker
+      ? allow
+      : null;
+  const previewMasked = Boolean(previewRole && previewCheck !== "verified");
+
+  // Track the last focused workspace control while unmasked so focus survives
+  // natural blur during hidden tabs as well as immediate transient retries.
+  useEffect(() => {
+    if (previewMasked || !accountId) return;
+    const rememberFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target !== document.body &&
+        !target.closest("[data-rolegate-mask]")
+      ) {
+        lastFocusedRef.current = { accountId, element: target };
+      }
+    };
+    document.addEventListener("focusin", rememberFocus, true);
+    return () => document.removeEventListener("focusin", rememberFocus, true);
+  }, [previewMasked, accountId]);
+
+  // Block and hide every other body layer (including open Base UI Dialog/Sheet
+  // portals) while the preview access mask is active, and restore cleanly.
+  useEffect(() => {
+    if (!previewMasked) return;
+    const restored: Array<{
+      el: HTMLElement;
+      hadInert: boolean;
+      prevAriaHidden: string | null;
+    }> = [];
+    for (const child of Array.from(document.body.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      if (
+        child.hasAttribute("data-rolegate-mask") ||
+        child.querySelector("[data-rolegate-mask]")
+      ) {
+        continue;
+      }
+      restored.push({
+        el: child,
+        hadInert: Boolean(child.inert),
+        prevAriaHidden: child.getAttribute("aria-hidden"),
+      });
+      child.inert = true;
+      child.setAttribute("aria-hidden", "true");
+    }
+    return () => {
+      for (const { el, hadInert, prevAriaHidden } of restored) {
+        el.inert = hadInert;
+        if (prevAriaHidden === null) el.removeAttribute("aria-hidden");
+        else el.setAttribute("aria-hidden", prevAriaHidden);
+      }
+    };
+  }, [previewMasked]);
+
+  // Focus the primary recovery action when retry exhaustion opens the prompt.
+  useEffect(() => {
+    if (previewMasked && previewCheck === "uncertain") {
+      checkAgainRef.current?.focus();
+    }
+  }, [previewMasked, previewCheck]);
+
+  const restoreFocusTarget = useCallback((): HTMLElement | false => {
+    const currentPreview = previewRef.current;
+    const saved = lastFocusedRef.current;
+    if (
+      accountId &&
+      currentPreview &&
+      saved &&
+      currentPreview.accountId === accountId &&
+      currentPreview.role === allow &&
+      saved.accountId === accountId &&
+      saved.element.isConnected
+    ) {
+      return saved.element;
+    }
+    return false;
+  }, [accountId, allow]);
+
+  const restoreSavedFocus = useCallback(() => {
+    const target = restoreFocusTarget();
+    if (!target || target.closest("[inert]")) return;
+    if (document.activeElement !== target) {
+      target.focus({ preventScroll: true });
+    }
+  }, [restoreFocusTarget]);
 
   // A removed shop login ends its session (the API also closes its stream and
   // refuses every request). Someone with another GRIDGO workspace keeps that.
@@ -394,18 +627,80 @@ export function RoleGate({ allow, children }: Props) {
     );
   }
 
-  const previewRole =
-    preview?.accountId === auth.user.id && preview.role === allow &&
-    !device.shared && !device.preparing && !device.worker
-      ? allow
-      : null;
+  if (leavingPreview && pathname !== homeForRole(allow)) {
+    return (
+      <div className="min-h-dvh bg-canvas p-4">
+        <LoadingBlock label="Returning to workspace…" />
+      </div>
+    );
+  }
 
   return (
-    <ShopAccessProvider accountId={auth.user.id} shop={allow === "supplier" ? shop : null}>
+    <ShopAccessProvider
+      key={`${auth.user.id}:${leaveResetKey}`}
+      accountId={auth.user.id}
+      shop={allow === "supplier" ? shop : null}
+    >
       <DesignPreview.Provider value={previewRole}>
-        <AppShell role={allow} testOperations={testOperations}>
-          {children}
-        </AppShell>
+        <div className="relative min-h-dvh">
+          <div
+            aria-hidden={previewMasked || undefined}
+            inert={previewMasked || undefined}
+            className={previewMasked ? "pointer-events-none select-none invisible" : undefined}
+          >
+            <AppShell role={allow} testOperations={testOperations}>
+              {children}
+            </AppShell>
+          </div>
+          <AlertDialog
+            open={previewMasked}
+            onOpenChange={() => {}}
+            onOpenChangeComplete={(open) => {
+              if (!open) restoreSavedFocus();
+            }}
+          >
+            <AlertDialogContent
+              data-rolegate-mask="true"
+              overlayClassName="bg-canvas z-[200]"
+              className="z-[200] sm:max-w-md"
+              initialFocus={previewCheck === "uncertain" ? checkAgainRef : undefined}
+              finalFocus={restoreFocusTarget}
+            >
+              {previewCheck === "retrying" ? (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Checking preview access</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Your unsaved changes are still on this screen while we recheck your access.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <LoadingBlock label="Rechecking preview access…" />
+                </>
+              ) : (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Couldn’t confirm preview access</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Your unsaved changes are still on this screen. Check again once the connection returns, or leave preview to return to your workspace home (unsaved changes will be lost).
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={leavePreview}
+                    >
+                      Leave preview (discard changes)
+                    </Button>
+                    <Button ref={checkAgainRef} type="button" onClick={recheck}>
+                      Check again
+                    </Button>
+                  </AlertDialogFooter>
+                </>
+              )}
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </DesignPreview.Provider>
     </ShopAccessProvider>
   );

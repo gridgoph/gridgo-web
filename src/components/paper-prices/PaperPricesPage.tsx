@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, FileText, ScrollText, ScanLine } from "lucide-react";
@@ -155,23 +155,24 @@ function ShopPicker({ role }: { role: "ops_admin" | "super_admin" }) {
 
 function Editor(scope: PaperScope) {
   const { role, shopId, staff } = scope;
-  const [data, setData] = useState<PaperPrices | null>(null);
+  const [data, setData] = useState<{ row: PaperPrices; signal: AbortSignal } | null>(
+    null,
+  );
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
-  useEffect(() => {
-    let active = true;
-    paperPrices({ role, shopId, staff }).then(
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    paperPrices({ role, shopId, staff, signal }).then(
       (row) => {
-        if (active) setData(row);
+        if (!signal.aborted) setData({ row, signal });
       },
       () => {
-        if (active) setFailed(true);
+        if (!signal.aborted) setFailed(true);
       },
     );
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [role, shopId, staff, attempt]);
   function reload() {
     setData(null);
@@ -190,14 +191,14 @@ function Editor(scope: PaperScope) {
   if (!data) return <LoadingBlock label="Loading paper and prices…" />;
   return (
     <Form
-      key={data.version}
-      saved={data}
-      scope={scope}
+      key={data.row.version}
+      saved={data.row}
+      scope={{ ...scope, signal: data.signal }}
       reload={reload}
       notice={notice}
       onSaved={(row, message) => {
         setNotice(message);
-        setData(row);
+        setData({ ...data, row });
       }}
     />
   );
@@ -230,7 +231,13 @@ function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
   const returnToSetup = useSetupReturn("prices");
   const supplier = scope.role === "supplier";
   const [draft, setDraft] = useState(() => paperDraft(saved));
-  const [section, setSection] = useState<Service | null>(null);
+  const [section, setSection] = useState<Service | null>(() => {
+    if (!supplier || !saved.canEdit) return null;
+    const requested = new URLSearchParams(window.location.search).get("section");
+    return requested === "documents" || requested === "plans" || requested === "scanCopy"
+      ? requested
+      : null;
+  });
   const [prompt, setPrompt] = useState(
     supplier && saved.canEdit && saved.needsPrinterWidth,
   );
@@ -306,7 +313,7 @@ function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
   const off = !Object.values(draft.services).some(Boolean);
   return (
     <div className="grid max-w-3xl grid-cols-1 gap-3 [overflow-wrap:anywhere]">
-      {notice && !dirty && !section && !problem && (
+      {notice && !dirty && !problem && (
         <p role="status" className="gg-sign-success font-bold">
           {notice}
         </p>
@@ -318,7 +325,14 @@ function Form({ saved, scope, reload, notice, onSaved }: FormProps) {
               <Button
                 aria-label="Back to services"
                 size="icon"
-                onClick={() => setSection(null)}
+                onClick={() => {
+                  setSection(null);
+                  // Each save remounts the form. Never reopen a section the shop left.
+                  const url = new URL(window.location.href);
+                  if (!url.searchParams.has("section")) return;
+                  url.searchParams.delete("section");
+                  window.history.replaceState(window.history.state, "", url);
+                }}
               >
                 <ArrowLeft aria-hidden />
               </Button>

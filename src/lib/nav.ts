@@ -99,6 +99,7 @@ export type NavIconKey =
   | "my-shop"
   | "shop-code"
   | "shop-photos"
+  | "preview-products"
   | "price-changes"
   | "file-replacements"
   // Labeled rail groups: the parent row that folds a section's pages away.
@@ -1866,6 +1867,19 @@ export function navGroupsForRole(
         ? { ...group, items: group.items.flatMap(item => item.id === "supplier-catalogue" ? [item, paper] : [item]) }
         : group);
     }
+    const supplier = role === "supplier";
+    const productsTitle = supplier ? "Products" : "Product reviews";
+    const products: NavItem = {
+      id: `${tree}-preview-products`,
+      href: supplier ? "/supplier/products" : `/${tree}/product-reviews`,
+      label: productsTitle, title: productsTitle,
+      icon: "preview-products", ready: true, placeholderBody: "",
+    };
+    const beside = supplier ? "supplier-catalogue" : `${tree}-listing-reviews`;
+    groups = groups.map(group => ({
+      ...group,
+      items: group.items.flatMap(item => item.id === beside ? [products, item] : [item]),
+    }));
     const id = `${tree}-shop-codes`;
     const page = role === "supplier" ? "my-shop-qr" : "shop-codes";
     const title = role === "supplier" ? "My shop QR" : "Shop codes";

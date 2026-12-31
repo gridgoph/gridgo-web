@@ -467,8 +467,12 @@ function failed(path: string, status: number, body: unknown, sentUnder?: number,
   if (error.kind === "forbidden") noteWorkerRefusal(error.code, sentUnder);
   // A disabled preview is indistinguishable from a missing feature on purpose.
   // Missing individual records have their own errors and must not end a preview.
-  const hiddenPreview = status === 404 && error.code === "not_found" &&
-    (previewUpload || /^\/(ops\/shop-codes|me\/shop-code|me\/shop-setup|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices|(?:ops|me)\/shop-photos)(?:\/|$)/.test(path.split("?")[0]));
+  // One preview product answers the same 404 when it was deleted, so
+  // `preview-products.ts` confirms access on its list before ending the preview.
+  const route = path.split("?")[0];
+  const previewProduct = /^\/(?:ops|me)\/preview-products\/(?!(?:options|preview|price-preview)(?:\/|$))[^/]/.test(route);
+  const hiddenPreview = status === 404 && error.code === "not_found" && !previewProduct &&
+    (previewUpload || /^\/(ops\/shop-codes|me\/shop-code|me\/shop-setup|me\/paper-prices|ops\/shops\/[^/]+\/paper-prices|(?:ops|me)\/(?:shop-photos|preview-products))(?:\/|$)/.test(route));
   if (hiddenPreview || (error.kind === "forbidden" && !path.startsWith("/auth/"))) notifyForbidden(error);
   return error;
 }
