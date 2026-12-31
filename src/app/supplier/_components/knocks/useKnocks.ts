@@ -46,15 +46,26 @@ export function useKnocks(id?: string, request?: () => [] | [ShopRequest]) {
   const [now, setNow] = useState(Date.now);
   const disabled = useRef(false);
   const waitingUntil = useRef(0);
+  // A read can outlive the page. Its answer, and any read queued behind it, is dropped.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const load = useSerializedLoad(
     useCallback(async () => {
+      if (!mounted.current) return;
       if (request) setRefreshing(true);
       try {
         const rows = id
           ? [(await getShopKnock(id)).knock]
           : (await listShopKnocks(...(request?.() ?? []))).knocks;
+        if (!mounted.current) return;
         disabled.current = false;
         const visible = rows.length && (await canAnswer(access)) ? rows : [];
+        if (!mounted.current) return;
         waitingUntil.current = visible.reduce(
           (end, row) =>
             row.status === "waiting" ? Math.max(end, Date.parse(row.expiresAt)) : end,
@@ -63,6 +74,7 @@ export function useKnocks(id?: string, request?: () => [] | [ShopRequest]) {
         setRead({ scope, rows: visible });
         setNow(Date.now());
       } catch (err) {
+        if (!mounted.current) return;
         waitingUntil.current = 0;
         // A 404 means Knocks are switched off. A refused preview owner
         // read cannot confirm an empty inbox.
@@ -76,7 +88,7 @@ export function useKnocks(id?: string, request?: () => [] | [ShopRequest]) {
             : "Could not load knocks. Check your connection and try again.",
         });
       } finally {
-        if (request) setRefreshing(false);
+        if (request && mounted.current) setRefreshing(false);
       }
     }, [access, id, scope, request]),
   );

@@ -24,7 +24,11 @@ vi.mock("@/lib/api/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api/client")>(
     "@/lib/api/client",
   );
-  return { ...actual, listJobs: listJobsMock };
+  return {
+    ...actual,
+    listJobs: listJobsMock,
+    listShopKnocks: async () => ({ count: 0, knocks: [] }),
+  };
 });
 
 vi.mock("next/navigation", () => ({
