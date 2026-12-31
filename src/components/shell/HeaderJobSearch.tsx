@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
+import { navigationHeld } from "@/lib/leave-guard";
 import { BOARD_PATH, boardSearchHref, useAddressSearch } from "@/lib/board-search";
 
 /**
@@ -44,7 +45,8 @@ function HeaderJobSearchInner() {
   const submit = () => {
     if (onBoard) return;
     const q = query.trim();
-    router.push(q ? `/supplier/jobs?q=${encodeURIComponent(q)}` : "/supplier/jobs");
+    const href = q ? `/supplier/jobs?q=${encodeURIComponent(q)}` : "/supplier/jobs";
+    if (!navigationHeld(href)) router.push(href);
   };
 
   return (

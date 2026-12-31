@@ -156,6 +156,7 @@ it("keeps ordinary navigation and direct links closed, including PIN and fenced 
 });
 
 it("staff only see and send the service switches and cannot reuse an owner response", async () => {
+  history.replaceState({}, "", "/supplier/paper-prices?section=plans");
   const user = userEvent.setup();
   const staff = { ...shop, role: "staff" } as const;
   const limited = {
@@ -176,7 +177,7 @@ it("staff only see and send the service switches and cannot reuse an owner respo
       }),
     );
   const view = render(page());
-  await screen.findByLabelText("Documents sizes and prices");
+  await screen.findByRole("heading", { name: "Plans", level: 2 });
   view.rerender(page(staff));
   expect(screen.queryByText("Sizes and prices")).toBeNull();
   await user.click(await screen.findByText("Try again"));
@@ -674,4 +675,68 @@ it("returns from guided pricing only after a successful save", async () => {
   expect(replace).not.toHaveBeenCalled();
   await user.click(save());
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/supplier/dashboard"));
+});
+it.each([
+  ["documents", "Documents"],
+  ["plans", "Plans"],
+  ["scanCopy", "Scan and copy"],
+])(
+  "opens the governed %s editor without a setup redirect or additional draft",
+  async (section, title) => {
+    history.replaceState({}, "", "/supplier/paper-prices?section=" + section);
+    request.mockResolvedValueOnce(reply(saved));
+    render(page());
+    expect(await screen.findByRole("heading", { name: title, level: 2 })).toBeVisible();
+    expect(screen.getByLabelText("Back to services")).toBeVisible();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toMatch(/\/me\/paper-prices$/);
+    expect(request.mock.calls[0][1].headers["X-GRIDGO-Shop-Id"]).toBe("one");
+    expect(replace).not.toHaveBeenCalled();
+  },
+);
+
+it("cancels a price write awaiting credentials when the shop changes", async () => {
+  request
+    .mockResolvedValueOnce(reply(saved))
+    .mockResolvedValueOnce(reply({ ...saved, shopId: "two" }));
+  const view = render(page());
+  fireEvent.click(await screen.findByLabelText("Documents sizes and prices"));
+  fill("Office A4 Full colour", "12");
+  let resume!: () => void;
+  setTokenProvider(
+    () =>
+      new Promise<null>((resolve) => {
+        resume = () => resolve(null);
+      }),
+  );
+  fireEvent.click(save());
+  await waitFor(() => expect(resume).toBeDefined());
+  setTokenProvider(() => null);
+  view.rerender(page({ ...shop, id: "two" }));
+  resume();
+  await screen.findByLabelText("Documents sizes and prices");
+  expect(
+    request.mock.calls.map(([, init]) => [init.method, init.headers["X-GRIDGO-Shop-Id"]]),
+  ).toEqual([
+    ["GET", "one"],
+    ["GET", "two"],
+  ]);
+});
+
+it("stays on the service list after a save once the shop left the linked section", async () => {
+  history.replaceState({}, "", "/supplier/paper-prices?section=plans&from=products");
+  const user = userEvent.setup();
+  request
+    .mockResolvedValueOnce(reply(saved))
+    .mockResolvedValueOnce(
+      reply({ ...saved, version: "new", services: { ...services, scanCopy: false } }),
+    );
+  render(page());
+  await user.click(await screen.findByLabelText("Back to services"));
+  expect(window.location.search).toBe("?from=products");
+  await user.click(toggle("Scan and copy"));
+  await user.click(save());
+  expect(await screen.findByText("Changes saved.")).toBeVisible();
+  expect(screen.getByLabelText("Plans sizes and prices")).toBeVisible();
+  expect(screen.queryByLabelText("Back to services")).toBeNull();
 });

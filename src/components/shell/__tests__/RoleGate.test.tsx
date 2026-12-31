@@ -2,12 +2,13 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useDesignPreview } from "@/lib/auth/design-preview";
 import { RoleGate } from "@/components/shell/RoleGate";
+import { decideProduct, type PreviewProduct } from "@/lib/api/preview-products";
 import { ApiError, apiRequest, isTestOperationsSession, requestBlob } from "@/lib/api/client";
 
 const {
@@ -542,9 +543,12 @@ describe("design preview", () => {
 
   it.each([
     ["supplier", "/me/shop-code/sign.pdf"],
+    ["supplier", "/me/preview-products/preview"],
+    ["super_admin", "/ops/preview-products?status=pending"],
+    ["ops_admin", "/ops/preview-products"],
     ["super_admin", "/ops/shop-codes"],
     ["ops_admin", "/ops/shop-codes/signs.pdf"],
-  ] as const)("clears %s signs immediately on a hidden route and rechecks the role", async (role, path) => {
+  ] as const)("clears %s preview immediately on hidden %s and rechecks the role", async (role, path) => {
     const next = deferred();
     getPortalRoleProjectionMock.mockResolvedValueOnce({ ...projection(role), user })
       .mockReturnValueOnce(next.promise);
@@ -567,6 +571,37 @@ describe("design preview", () => {
     }
   });
 
+  it("keeps the preview when one product is missing and ends it when its list refuses", async () => {
+    getPortalRoleProjectionMock.mockResolvedValue({ ...projection("ops_admin"), user });
+    render(<RoleGate allow="ops_admin"><PreviewProbe /></RoleGate>);
+    expect(await screen.findByText("ops_admin")).toBeVisible();
+    let open = true;
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      open && String(url).includes("?status=")
+        ? Response.json({ items: [] })
+        : Response.json({ error: "not_found" }, { status: 404 }));
+    const decide = () => decideProduct(
+      { id: "gone", version: 1 } as PreviewProduct,
+      { status: "needs_revision", reason: "Fix" },
+      new AbortController().signal,
+    );
+    try {
+      await act(async () => {
+        await expect(decide()).rejects.toMatchObject({ code: "product_not_found" });
+      });
+      expect(screen.getByText("ops_admin")).toBeVisible();
+      expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(1);
+      open = false;
+      getPortalRoleProjectionMock.mockResolvedValue(projection("ops_admin"));
+      await act(async () => {
+        await expect(decide()).rejects.toMatchObject({ code: "not_found" });
+      });
+      expect(screen.getByText("ordinary")).toBeVisible();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it.each([
     { user: { ...user, id: "different" } },
     { user, membership: { role: "super_admin" } },
@@ -579,13 +614,213 @@ describe("design preview", () => {
     expect(await screen.findByText("ordinary")).toBeVisible();
   });
 
-  it("revokes preview on a failed foreground check but keeps ordinary work open", async () => {
-    getPortalRoleProjectionMock.mockResolvedValueOnce({ ...projection("super_admin"), user })
-      .mockRejectedValueOnce(new Error("Offline"));
-    render(<RoleGate allow="super_admin"><PreviewProbe /></RoleGate>);
-    expect(await screen.findByText("super_admin")).toBeVisible();
+function PreviewDraftProbe() {
+  const preview = useDesignPreview();
+  const [draft, setDraft] = React.useState("");
+  return (
+    <div>
+      <output>{preview ?? "ordinary"}</output>
+      {preview ? (
+        <input
+          aria-label="Unsaved setting"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+  it("recovers automatically from a single 503 on visibilitychange while keeping unsaved edits and restoring focus after natural blur", async () => {
+    getPortalRoleProjectionMock
+      .mockResolvedValueOnce({ ...projection("supplier"), user })
+      .mockRejectedValueOnce(new ApiError(503, { error: "service_unavailable" }))
+      .mockResolvedValueOnce({ ...projection("supplier"), user });
+    render(<RoleGate allow="supplier"><PreviewDraftProbe /></RoleGate>);
+    const input = await screen.findByLabelText("Unsaved setting");
+    input.focus();
+    fireEvent.change(input, { target: { value: "A4 B&W 3.50" } });
+    expect(input).toHaveValue("A4 B&W 3.50");
+    // Simulate natural blur when the user switches away to another tab.
+    input.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+
+    await waitFor(() => expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(3));
+    expect(screen.getByText("supplier")).toBeVisible();
+    expect(screen.getByLabelText("Unsaved setting")).toHaveValue("A4 B&W 3.50");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
+  it("masks all layers including sibling portals after retry exhaustion, focuses Check again, and restores ordinary field focus on refocus", async () => {
+    getPortalRoleProjectionMock
+      .mockResolvedValueOnce({ ...projection("supplier"), user })
+      .mockRejectedValueOnce(new ApiError(503, { error: "service_unavailable" }))
+      .mockRejectedValueOnce(new ApiError(503, { error: "service_unavailable" }))
+      .mockResolvedValueOnce({ ...projection("supplier"), user });
+    const siblingPortal = document.createElement("div");
+    siblingPortal.setAttribute("data-testid", "open-dialog-portal");
+    document.body.appendChild(siblingPortal);
+    try {
+      render(<RoleGate allow="supplier"><PreviewDraftProbe /></RoleGate>);
+      const input = await screen.findByLabelText("Unsaved setting");
+      input.focus();
+      fireEvent.change(input, { target: { value: "kept draft" } });
+      input.blur();
+
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Couldn’t confirm preview access",
+      });
+      expect(dialog).toBeVisible();
+      expect(dialog).toHaveAccessibleDescription(/unsaved changes will be lost/i);
+      expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(3);
+      // Underlying content and sibling portals are masked and inert while uncertain.
+      expect(screen.getByTestId("shell-supplier").parentElement).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      expect(siblingPortal).toHaveAttribute("aria-hidden", "true");
+      expect(siblingPortal.inert).toBe(true);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole("button", { name: "Check again" }),
+        ),
+      );
+
+      // Refocusing the window triggers a fresh check, unmasks all layers, and restores focus.
+      act(() => { window.dispatchEvent(new Event("focus")); });
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(4);
+      expect(screen.getByLabelText("Unsaved setting")).toHaveValue("kept draft");
+      expect(siblingPortal).not.toHaveAttribute("aria-hidden");
+      expect(siblingPortal.inert).toBe(false);
+      await waitFor(() => expect(document.activeElement).toBe(input));
+    } finally {
+      siblingPortal.remove();
+    }
+  });
+
+  it("restores ordinary field focus and draft after two 503s when the user clicks Check again", async () => {
+    getPortalRoleProjectionMock
+      .mockResolvedValueOnce({ ...projection("supplier"), user })
+      .mockRejectedValueOnce(new ApiError(503, { error: "service_unavailable" }))
+      .mockRejectedValueOnce(new ApiError(503, { error: "service_unavailable" }))
+      .mockResolvedValueOnce({ ...projection("supplier"), user });
+    render(<RoleGate allow="supplier"><PreviewDraftProbe /></RoleGate>);
+    const input = await screen.findByLabelText("Unsaved setting");
+    input.focus();
+    fireEvent.change(input, { target: { value: "retry button draft" } });
+
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await screen.findByRole("alertdialog", { name: "Couldn’t confirm preview access" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(4);
+    expect(screen.getByLabelText("Unsaved setting")).toHaveValue("retry button draft");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
+  it("does not show a loader or recheck on a focus-only return during ordinary verified access", async () => {
+    getPortalRoleProjectionMock.mockResolvedValueOnce({ ...projection("supplier"), user });
+    render(<RoleGate allow="supplier"><PreviewDraftProbe /></RoleGate>);
+    const input = await screen.findByLabelText("Unsaved setting");
+    input.focus();
+
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Checking portal access…")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("clears preview and draft immediately without retry on confirmed refusal or disabled preview", async () => {
+    getPortalRoleProjectionMock
+      .mockResolvedValueOnce({ ...projection("supplier"), user })
+      .mockResolvedValueOnce(projection("supplier"));
+    render(<RoleGate allow="supplier"><PreviewDraftProbe /></RoleGate>);
+    const input = await screen.findByLabelText("Unsaved setting");
+    fireEvent.change(input, { target: { value: "must disappear" } });
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
     expect(await screen.findByText("ordinary")).toBeVisible();
+    expect(screen.queryByLabelText("Unsaved setting")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(getPortalRoleProjectionMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("navigates away from a preview-only route without triggering notFound when leaving preview", async () => {
+    const onNotFound = vi.fn();
+    function PreviewOnlyRoute() {
+      const preview = useDesignPreview();
+      if (preview !== "supplier") {
+        onNotFound();
+        return <p>404 page</p>;
+      }
+      return <PreviewDraftProbe />;
+    }
+
+    pathnameRef.current = "/supplier/paper-prices";
+    getPortalRoleProjectionMock
+      .mockResolvedValueOnce({ ...projection("supplier"), user })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockRejectedValueOnce(new Error("Offline"));
+
+    const view = render(
+      <RoleGate allow="supplier">
+        <PreviewOnlyRoute />
+      </RoleGate>,
+    );
+    const input = await screen.findByLabelText("Unsaved setting");
+    fireEvent.change(input, { target: { value: "discard me" } });
+
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await screen.findByRole("alertdialog", { name: "Couldn’t confirm preview access" });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Leave preview (discard changes)" }),
+    );
+    expect(replaceMock).toHaveBeenCalledWith("/supplier/dashboard");
+    // The preview-only child is unmounted before navigation settles, so notFound never runs.
+    expect(onNotFound).not.toHaveBeenCalled();
+    expect(screen.queryByText("404 page")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Unsaved setting")).not.toBeInTheDocument();
+    expect(screen.getByText("Returning to workspace…")).toBeVisible();
+
+    // Once Next.js completes navigation to the workspace home, ordinary content mounts cleanly.
+    pathnameRef.current = "/supplier/dashboard";
+    view.rerender(
+      <RoleGate allow="supplier">
+        <PreviewProbe />
+      </RoleGate>,
+    );
+    expect(await screen.findByText("ordinary")).toBeVisible();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("discards unsaved state in place when leaving preview from the workspace home", async () => {
+    pathnameRef.current = "/admin/overview";
+    getPortalRoleProjectionMock
+      .mockResolvedValueOnce({ ...projection("super_admin"), user })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockRejectedValueOnce(new Error("Offline"));
+    render(<RoleGate allow="super_admin"><PreviewDraftProbe /></RoleGate>);
+    const input = await screen.findByLabelText("Unsaved setting");
+    fireEvent.change(input, { target: { value: "home draft" } });
+
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await screen.findByRole("alertdialog", { name: "Couldn’t confirm preview access" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Leave preview (discard changes)" }),
+    );
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(await screen.findByText("ordinary")).toBeVisible();
+    expect(screen.queryByLabelText("Unsaved setting")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("drops the last account immediately while another account is checked", async () => {

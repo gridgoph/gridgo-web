@@ -338,9 +338,14 @@ If a screen still needs a capability the GRIDGO API does not expose, show an hon
 
 See `gridgo-api/docs/DESIGN_PREVIEW_API.md` and `SHOP_CODES_API.md`. The fixed
 workspace response controls the in-memory preview in `RoleGate`. A matching
-account and literal `user.designPreview.enabled === true` are required. A failed
-check removes the preview, including on return to the tab. PIN workers and
-fenced test Operations stay outside it. The ordinary navigation is unchanged.
+account and literal `user.designPreview.enabled === true` are required. Any
+confirmed refusal, disabled preview, hidden preview 404, or account/role change
+removes the preview immediately (a 404 on one preview product is checked against
+its list first, see Products below); a transient 5xx/network failure on tab return
+for the same verified principal and role masks all layers (including open
+portals) behind an opaque modal alert while retrying once before waiting for
+refocus or explicit action. PIN workers and fenced test Operations stay outside
+it. The ordinary navigation is unchanged.
 
 - In design preview, the sidebar brand header (`SidebarHeader`) and page header
   share `--gg-preview-header-height` (`4.5rem`) and a 1 px subtle bottom divider
@@ -419,6 +424,9 @@ Never fill individual holes in a saved row, infer a missing rate or copy
 option prices into the PATCH. Editing a single Light price sends only that
 tier. Approval stays with the existing catalogue review flow.
 
+`?section=` opens a section on arrival. Back to services drops it from the URL,
+because every save remounts the form and would otherwise reopen the section.
+
 A size in `readOnlySizes` stays locked even if the listing is editable.
 `readOnlyReason` applies to the whole listing. Owners and managers can open
 the original listing prices or Add products. Operations must return a changed
@@ -459,6 +467,227 @@ Treat `productSelection` as the source of truth for those lines without
 re-reading `options`, recalculating prices, fetching latest listing terms or
 showing internal IDs. Legacy and non-preview orders omit `productSelection` and
 keep their existing display.
+
+## Products in design preview
+
+The active owner can open Products at `/supplier/products`. The existing Listings
+entry and editor remain available. The picker reads preview options for active
+categories, examples, types and eligible shop services, plus the artwork registry.
+Documents, Plans and Scan and copy link to the corresponding Paper and prices
+section even without a service. Never make a draft or review mapping for these.
+Added opens the existing product, with Copy for a separate draft. Retired paper
+rows still allow deletion. Only the shop's ready uploads become product photos.
+
+A type with a `starter` shows its short name. Search also matches the
+registered name, code, examples and description. A missing service leads to
+`/supplier/services`. Adding a product never declares a service. Keep the
+registered category and choose a service when more than one fits.
+
+Each new selection starts an independent private draft. Copy only the
+starter's name, description, groups, shop pricing, production time and file
+formats. Label the example prices as editable. If a format is no longer
+offered, ask for a fresh selection. Without a starter the editor keeps
+its blank defaults. Never seed saved drafts, copies or approved terms.
+The API supplies client rates and configured totals, including the cheapest
+required choices.
+
+On a known type with a matching illustration, **Use example as cover**
+renders the bundled illustration as a PNG and uploads it as a normal
+`catalog_item_photo`. Wait for the selected shop's ready file ID.
+Review still checks the cover. A custom product needs the shop's own photo,
+even after a reviewer assigns a type.
+
+The price step uses the read-only price preview before photos and timing.
+Keep malformed peso entries visible across blur and step changes. While a
+rate, extra or rush fee is invalid, pause quotes and block draft saves. Only
+integer centavos go to the API. Any selected file type without upload
+support requires an artwork link, even alongside PDF or other uploads.
+Try an order and the completed preview use server totals without creating a cart.
+Single-item client rates, table cells, option extras and rush charges are labeled
+as one-off estimates ("for 1" / "up to") so larger orders crossing into lower
+service-fee bands do not appear to multiply one-off figures; live totals and
+tier amounts remain exact server values.
+Sample dimensions remain editable if the minimum rounds to zero. A single
+required fee is already included in the client rate. Compare the latest rush time
+to the earliest standard time using the service dayMinutes for mixed units.
+Changing standard time keeps the rush fee. If the current rush is too
+slow, the editor selects the last eligible faster choice. With no faster
+choice, keep the fee visible and ask the owner to change the standard time
+or turn off rush. An inconsistent schedule omits dayMinutes, so never assume
+a working day.
+After a private save, compare published and saved rates by mode and threshold
+or cell ID. Only the saved submitAction enables Save changes or Send for review.
+Retry submission against that same version. The API keeps `needs_revision` and
+its reason when a returned product is saved, so the editor passes the outcome
+(`Outcome`) to `Products`. Never infer a submission from `needs_revision`. The
+batch receipt counts the products sent in that run. That includes a product a
+later save finds pending or approved, and one whose own submission lost its
+reply and is already back from review (`returned`). It stops counting once the
+shop saves a correction over the returned version, with any save button, because
+that correction still has to be sent. An edit undone before saving is no
+correction, and neither is another submission that never arrived. A resent
+correction GRIDGO returns counts again, even with the same reason.
+
+Once the editor has shown a return, leaving without a newer one is `unsent`. The
+batch still counts it, but a single product says it is not sent to GRIDGO yet.
+
+**Live** on the board means clients can see the product. `standing` therefore
+takes the services from the shop's choices and says **Service not live** when
+the approved version's service is missing, unusable or not live. Reviewers have
+no such list, so their labels do not change. Returning to the tab reads products
+and choices together.
+
+The picker keeps its ticks, search and category while the shop opens an Added
+product. A trip to service setup or Paper and prices keeps them in page memory
+only, for the same account, shop and picker entry, and rebuilds each pick from
+the fresh choices (`repick`). Nothing is kept once a create was sent, because
+its drafts may exist. A search without a match suggests types up to two letters
+away and never ticks one. Table pricing starts from size and material names for
+the type (`axesFor`), always without prices, so untouched names are never saved.
+
+Use `Controls` for a fieldset that locks while busy. The switch is not a native
+form control, so a plain fieldset leaves it looking and reading as available.
+Pass `explain` a fallback for a request that saves nothing. Its default text
+speaks of a change that could not be confirmed.
+
+The API cannot store a table cell or quantity step without a price. Before a
+save would lose a size, material or step, list it and ask. A blank cell whose
+size and material are priced elsewhere is simply unavailable and needs no
+warning. The API also stores one way to charge. The open editor keeps the terms
+of the others, and the rush offer that Ask me for a price turns off, and
+restores them on the way back. `otherTerms` lists each of those values, and
+every save asks before dropping them. Cancelling sends nothing and keeps them.
+A confirmed save forgets them.
+
+After `product_stale` the edit cannot be saved over the newer version. **Save as
+a new draft** keeps it as a separate product (`separate` outcome) and leaves the
+other version alone, also in the batch flow. A removed product uses the same
+button with the `restored` outcome. If creating the draft fails, the form and
+the conflict stay. Discarding asks first.
+
+A lost reply is not a failed write. `recovery.ts` holds the open editor's
+unconfirmed writes. After `product_stale` it reads the product before calling
+the change someone else's:
+
+- The stored draft matches the edit (`sameDraft`): treat it as saved.
+- The only change since is this editor's own lost save: save over that version.
+- The only change since is its own lost submission: load that version and say
+  that saving withdraws the review. The next press saves.
+- The same submission sent again: show it as sent.
+- Anything else, including a second version step, is a real conflict.
+- The product cannot be read: report it as unconfirmed and offer a retry.
+
+However the editor closes, an unanswered write makes `Products` read the board
+before anything can be opened. The board also keeps each product's unanswered
+writes, so a product opened again after a failed read still recognises its own.
+
+**Save draft and exit** without edits sends nothing. After an unanswered write
+it reads the product first. Pending or approved counts as sent, and a draft
+missing after its own lost delete counts as deleted. If that read fails, the
+editor stays open and claims nothing. Any other missing product is a removal
+elsewhere, and its details stay on screen.
+
+Deleting a draft from the editor uses the same recovery. Its own lost save is
+deleted too, and its own lost submission stops the delete and says so. Any other
+stale version keeps the edits and offers a new draft. A draft that is already
+gone counts as deleted.
+
+`createSwitch` does the same for hiding and showing a product: after a lost
+reply it reads the product, and accepts only its own single change.
+
+Reviewers use `decide`. After a lost reply it looks for the next version in the
+review list for each unanswered decision, with the same reason or type. If an
+earlier decision was recorded instead of the latest one, say so and keep the
+typed message. If the list cannot be read, or shows nothing, the decision stays
+unconfirmed. Never say then that the message was not sent. Back and links wait
+while a decision is on its way.
+
+Creating has no idempotency key. After an unconfirmed create, look on the board
+for a draft with the same content that this page had not loaded before. Each
+retry checks again first, creates nothing if the board cannot be read, and saves later edits
+into the draft it finds. A first request that arrives after that check can still
+leave two drafts; only an API key can rule that out. Lost access closes the
+editor at any of these reads. `sameDraft` mirrors the API's `productForm`
+tidying, so update both together.
+
+**Add a product** uses `createStarter` from the same file, for one pick and for
+a batch. It belongs to one board, so it ends with the shop, account or preview.
+After an unconfirmed create it reads the board and claims a matching draft that
+this page had not loaded before the first attempt. If it finds one, the batch
+continues. Otherwise the picker keeps the selection, names every product still
+unconfirmed, including earlier picks, and counts only the drafts it knows are
+saved. The next press skips those,
+checks the board before creating, and creates nothing if it cannot be read.
+Leaving the picker keeps the warning on the board with a refresh. A definite
+refusal still ends the batch on the board. The limit above applies here too: a
+first request that arrives after the check can still leave two drafts.
+
+Neither check can tell who made a draft. If another tab or device adds an
+identical one after this page loaded, and this page's own request is lost, that
+draft can be opened as this page's. Opening it writes nothing. Saves carry its
+version, so an edit made there afterwards is a conflict, not overwritten. A
+draft already edited there no longer matches and is left alone. When two match,
+one is opened and the other stays on the board. This is a browser-side aid, not
+duplicate protection: that needs a request key in the API.
+
+Copies use `createCopier`. The API refuses a copy whose name is in use, but not
+other saves with a used name. After an unconfirmed copy it opens a draft with
+that name that this page had not loaded before. If another device made one with
+the same name, that draft may be opened instead. If there is
+none, the dialog keeps the name and the next press checks the board first.
+Closing the dialog reads the board.
+
+Unsaved edits, and a removed product even without edits, are guarded on in-page
+Back, on links that leave the page (`useLeaveGuard`) and on closing the tab.
+Code that calls `router.push` in the shell must ask `navigationHeld` from
+`src/lib/leave-guard.ts` first, as notifications and header job search do.
+Never use it for sign-out or an access redirect. Losing access still closes the
+editor and its confirmation at once. Browser Back to a page before Products
+cannot be held. After a longer Back jump, **Discard changes** repeats the whole
+jump (`jump` in `useProductHistory`). A reviewer's typed message is guarded in the same ways, also on
+Reload queue.
+
+Never show a stored code or service ID. `changes` and `detailLines` take
+`Names`: `shopNames` for the shop, and the taxonomy plus the public format
+registry for reviewers. `serviceName` numbers the services in one category, so
+the editor and the comparison agree. A value without a name says so, and two
+values with the same name still show as changed. The review API sends neither a
+shop name or public reference nor service names. The queue therefore shows the
+shop ID, and a reviewer sees only that the service changed.
+
+A deleted product and a closed preview return the same `404 not_found`.
+`src/lib/api/preview-products.ts` therefore reads the board or review queue
+after a 404 on one product. If the list is refused, the preview closes. If it
+loads without the product, the call fails with `product_not_found`. The editor
+keeps the form and offers a new draft, and a reviewer keeps the typed message.
+If the list cannot be read, keep the form and let the person retry. A
+`product_not_found` from the API itself is handled the same way.
+
+Browser history stores navigation
+keys only and the current shop owns all drafts and in-flight requests.
+Finishing a flow (`finish`) steps back to the board and changes the key, so
+Forward never reopens finished work. An entry with another key becomes the
+board in place, which keeps the browser position and the step count equal.
+Do not ignore such an entry: the next `finish` would land on the wrong step
+and leave the editor on "Working…".
+
+Operations and Super Admin use `/ops/product-reviews` and `/admin/product-reviews`.
+Approval requires loading and checking every photo. Reviewers map new types
+within the submitted category. A return needs a reason the shop can read.
+On tab return, recheck access and keep review input only for the same shop,
+product, version and status.
+If that check gets no answer, a 408, a 429 or a server fault, keep the open review
+and its message, block both decisions and offer **Try again**. A 401, 403 or 404
+closes the queue at once. Any other refusal drops the review.
+Saving a pending item withdraws it. Until approval, the earlier approved version
+retains its own rates and visibility. Every change sends the displayed version.
+
+See `gridgo-api/docs/PREVIEW_PRODUCTS_API.md`, `src/lib/api/preview-products.ts`
+and `src/components/preview-products/`. Run `node scripts/preview-products.mjs`
+with Playwright and Chromium installed to capture the ordinary and preview
+pages with synthetic data in ignored `out/products/`. Set `PLAYWRIGHT_PATH`
+to an external Playwright package directory or `CHROMIUM` to a browser binary
+if needed. The harness intercepts all requests, including the document.
 
 ## Navigation contract
 
@@ -645,3 +874,24 @@ inbox remains available under its existing rules.
 Run `node scripts/preview-shop-work.mjs` with Playwright and Chromium available
 to capture ordinary and preview Messages views in `out/m5`. The harness intercepts all
 requests. Set PLAYWRIGHT_PATH and CHROMIUM to use existing local installations.
+
+### RoleGate transient preview rechecks
+
+On tab return (`visibilitychange`), `RoleGate` rechecks the fixed role projection.
+If an already-verified preview session hits a transient 5xx or network error for
+the same principal and role, `RoleGate` opens a top-layer `AlertDialog` with an
+opaque `z-[200]` backdrop and marks every other `document.body` layer (including
+open Base UI `Dialog`/`Sheet` portals) `inert` and `aria-hidden`, performs one
+immediate bounded retry, and keeps the mounted component state so unsaved form
+edits survive a single blip. If the retry also fails, the alert focuses "Check
+again", describes the draft state, and automatically rechecks on window focus or
+reconnect (without rechecking on focus-only returns during ordinary verified
+access); successful verification restores focus to the last focused control
+(tracked across natural tab blur via `focusin`) once the alert finishes closing.
+Leaving preview warns that unsaved changes will be lost, immediately clears
+preview state and unmounts preview children (preventing preview-only `notFound()`
+404s from interrupting navigation), and replaces the route with
+`homeForRole(allow)` (or remounts the workspace when already at home). Confirmed
+refusals (401/403/404, disabled preview), account or role changes (which remount
+the tree and discard drafts), ordinary sessions and shared PIN locks never wait
+on a transient retry.
