@@ -18,6 +18,7 @@ import { ArtworkAttachments } from "@/components/orders/ArtworkAttachments";
 import { ArtworkGuidanceRecord } from "@/components/orders/ArtworkGuidanceRecord";
 import { DesignLinkLead, DesignLinkList } from "@/components/orders/DesignLinks";
 import { PrintLayoutRecord } from "@/components/orders/PrintLayoutRecord";
+import { ProductSelectionRecord } from "@/components/orders/ProductSelectionRecord";
 import { CoverSpineRecord } from "@/components/orders/CoverSpineRecord";
 import { EvidencePlate } from "@/components/orders/EvidencePreview";
 import { ExactColoursRecord } from "@/components/orders/ExactColours";
@@ -28,6 +29,7 @@ import { jobFileEvidence } from "@/lib/evidence";
 import { formatDateTime, formatPhp } from "@/lib/format";
 import { presentZone } from "@/lib/order-state";
 import type { Order } from "@/lib/api/types";
+import { allLinesHaveProductSelection } from "@/lib/product-selection";
 import { describeQuantity, orderQuantityUnit } from "@/lib/quantity";
 
 type Props = {
@@ -55,20 +57,29 @@ export const NOT_SPECIFIED = "Not specified";
  */
 export function OrderMeta({ order, showMoney = true, fromJobDetails = false }: Props) {
   const details = fromJobDetails ? jobDetailsOf(order) : null;
+  const allSelection = allLinesHaveProductSelection(order);
   /*
    An icon per field, so the grid can be scanned by shape instead of read
    label by label. They are distinct glyphs on purpose — a repeated icon
    teaches nothing and would be decoration.
   */
   const rows: { label: string; value: string; icon: LucideIcon }[] = [
-    { label: "Quantity", value: describeQuantity(order.quantity, orderQuantityUnit(order)), icon: Hash },
-    { label: "Size", value: order.size || "—", icon: Ruler },
-    {
-      label: "Material",
-      value: details ? details.material : order.material || "—",
-      icon: Layers,
-    },
-    { label: "Finish", value: order.finish || "—", icon: Sparkles },
+    ...(allSelection
+      ? []
+      : [
+          {
+            label: "Quantity",
+            value: describeQuantity(order.quantity, orderQuantityUnit(order)),
+            icon: Hash,
+          },
+          { label: "Size", value: order.size || "—", icon: Ruler },
+          {
+            label: "Material",
+            value: details ? details.material : order.material || "—",
+            icon: Layers,
+          },
+          { label: "Finish", value: order.finish || "—", icon: Sparkles },
+        ]),
     { label: "Zone", value: details ? details.zone : presentZone(order.zone), icon: MapPin },
     { label: "Deadline", value: formatDateTime(order.deadline), icon: CalendarClock },
     ...(order.promiseBy && !fromJobDetails
@@ -120,6 +131,7 @@ export function OrderMeta({ order, showMoney = true, fromJobDetails = false }: P
 
   return (
     <div className="flex flex-col gap-4">
+      <ProductSelectionRecord order={order} />
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {rows.map((row) => {
           const Icon = row.icon;

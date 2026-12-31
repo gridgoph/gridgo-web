@@ -6,7 +6,7 @@ import type { Order } from "@/lib/api/types";
 import { groupPositionLabel, shopModeLabel, shopModeOf } from "@/lib/baskets";
 import { clientLabel } from "@/lib/client-name";
 import { orderReference } from "@/lib/order-reference";
-import { describeQuantity } from "@/lib/quantity";
+import { orderDisplayQuantity } from "@/lib/product-selection";
 import { sampleTagFilterText } from "@/lib/sample-first";
 
 /** The Order column of an Operations queue: title, shop mode, client, id, quantity. */
@@ -42,7 +42,7 @@ export function QueueOrderCell({
         <OrderReference id={order.id} />
       </p>
       <p className="text-caption text-text-muted m-0 mt-0.5 truncate">
-        {describeQuantity(order.quantity, order.unit)}
+        {orderDisplayQuantity(order)}
         {order.material ? ` · ${order.material}` : ""}
         {order.requestFulfillment?.fulfillmentMode === "pickup" ? " · Pick-up" : ""}
       </p>

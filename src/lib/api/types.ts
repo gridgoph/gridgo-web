@@ -1126,6 +1126,59 @@ export type ProductionItem = {
    * absent on an older API. Read through `@/lib/cover-spine`.
    */
   coverSpine?: CoverSpineRecord | null;
+  /**
+   * Immutable confirmed product selection on placed preview product orders.
+   * Present for production parties only; omitted for riders and non-preview
+   * orders. Read through `@/lib/product-selection`.
+   */
+  productSelection?: OrderProductSelection | null;
+  /**
+   * Accepted Ask terms alongside `productSelection` on accepted Ask preview
+   * product orders. Omitted for riders, fixed-price orders without Ask terms,
+   * and non-preview orders. Read through `@/lib/product-selection`.
+   */
+  agreedTerms?: OrderProductAgreedTerms | null;
+};
+
+export type OrderProductSelectionMode =
+  | "each"
+  | "table"
+  | "pack"
+  | "area"
+  | "length"
+  | "unit"
+  | "job"
+  | "ask";
+
+export type OrderProductSelectionChoice = {
+  id?: string;
+  group: string;
+  name: string;
+};
+
+export type OrderProductSelection = {
+  productId: string;
+  version: number;
+  name: string;
+  description?: string;
+  mode: OrderProductSelectionMode;
+  quantity: number;
+  choices: OrderProductSelectionChoice[];
+  rush?: boolean;
+  cellId?: string;
+  size?: string;
+  material?: string;
+  packQty?: number;
+  widthMilli?: number;
+  heightMilli?: number;
+  lengthMilli?: number;
+  unit?: string;
+};
+
+export type OrderProductAgreedTerms = {
+  use?: string;
+  placement?: string;
+  recommendedOptions?: string;
 };
 
 // ---- Hardbound cover and spine ----

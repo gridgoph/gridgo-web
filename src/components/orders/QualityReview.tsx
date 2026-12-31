@@ -311,8 +311,8 @@ export function QualityReview({
           </tr>
         </thead>
         <tbody>
-          {comparison.rows.map((row) => (
-            <tr key={row.item} className="border-b border-outline-subtle align-baseline">
+          {comparison.rows.map((row, index) => (
+            <tr key={`${row.item}:${index}`} className="border-b border-outline-subtle align-baseline">
               <th scope="row" className="text-body text-text-secondary py-2 pr-3 [font-weight:inherit]">{row.item}</th>
               <td className="text-body text-text-secondary py-2 pr-3">{row.ordered}</td>
               <td className="text-body text-text-secondary py-2 pr-3">{row.file}</td>
@@ -369,7 +369,7 @@ export function QualityReview({
         {(
           [
             ["Quantity", money.quantity],
-            ["Unit price", money.unitPrice],
+            [money.unitPriceLabel, money.unitPrice],
             ["Total", money.total],
           ] as const
         ).map(([label, value]) => (

@@ -9,6 +9,7 @@ import type {
   SupplierService,
   UpdateSupplierServiceInput,
 } from "@/lib/api/types";
+import { orderCapacityUnitCount } from "@/lib/product-selection";
 import {
   DEFAULT_DAY_MINUTES,
   readServiceLineTime,
@@ -86,7 +87,7 @@ export function committedLoad(jobs: Order[]): CommittedLoad {
   const committing = jobs.filter((j) => isCapacityCommitting(j.state));
   return {
     jobCount: committing.length,
-    unitCount: committing.reduce((sum, j) => sum + (j.quantity || 0), 0),
+    unitCount: committing.reduce((sum, j) => sum + orderCapacityUnitCount(j), 0),
     jobs: committing,
   };
 }
